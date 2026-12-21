@@ -1,4 +1,7 @@
+import path from "node:path";
 import { app, Menu, shell } from "electron";
+
+const licenses = app.isPackaged ? path.join(process.resourcesPath, "licenses") : path.join(import.meta.dirname, "licenses");
 
 export function setMenu(onScan: () => void) {
   Menu.setApplicationMenu(
@@ -23,7 +26,10 @@ export function setMenu(onScan: () => void) {
       { role: "windowMenu" },
       {
         role: "help",
-        submenu: [{ label: "Wi-Fi Detective on GitHub", click: () => void shell.openExternal("https://github.com/byrness/wifi-detective") }],
+        submenu: [
+          { label: "Wi-Fi Detective on GitHub", click: () => void shell.openExternal("https://github.com/byrness/wifi-detective") },
+          { label: "Third-Party Licenses", click: () => void shell.openPath(path.join(licenses, "THIRD-PARTY-NOTICES.txt")) },
+        ],
       },
     ]),
   );
