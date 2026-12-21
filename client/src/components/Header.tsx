@@ -28,10 +28,12 @@ export function Header({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (e.key !== "/" || t.closest("input, textarea") || document.querySelector("[role=dialog]")) return;
+      const cmdK = e.key.toLowerCase() === "k" && e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+      const slash = e.key === "/" && !(e.target as HTMLElement).closest("input, textarea");
+      if (!(cmdK || slash) || !input.current || document.querySelector("[role=dialog]")) return;
       e.preventDefault();
-      input.current?.focus();
+      input.current.focus();
+      input.current.select();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -61,12 +63,13 @@ export function Header({
                 ref={input}
                 type="search"
                 aria-label="Search devices"
+                aria-keyshortcuts="Meta+K /"
                 placeholder="Search devices"
                 value={query}
                 onChange={(e) => onQuery(e.target.value)}
                 className="w-full min-w-0 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-500 sm:text-sm dark:text-white dark:placeholder:text-slate-400"
               />
-              <kbd className="hidden font-sans text-xs text-slate-400 group-focus-within:hidden sm:block">/</kbd>
+              <kbd className="hidden font-sans text-xs text-slate-400 group-focus-within:hidden sm:block">⌘K</kbd>
             </label>
           )}
         </div>
