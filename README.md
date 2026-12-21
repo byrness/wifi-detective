@@ -133,6 +133,10 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. Only
 - Before a new version changes the database structure, it saves a copy in `backups/` inside that folder and keeps the newest three. An older version won't open data from a newer one.
 - Only scan networks you own or have permission to test.
 
+## Contributing
+
+Bug reports, new checks and fixes are welcome. Start with the [contributing guide](CONTRIBUTING.md), and never post real network details in an issue or pull request.
+
 ## Releasing
 
 1. Change `version` in `package.json`, and commit it.
