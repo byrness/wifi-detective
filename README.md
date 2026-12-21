@@ -54,6 +54,13 @@ Each scan produces a 0–100 security score, a prioritized list of findings with
 - Scan data is stored locally in a SQLite database, `data/wifi-detective.db` (Node's built-in `node:sqlite`, so nothing extra to install). It keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. The `data/` folder is git-ignored because it's a detailed map of your home network. Stop the server and delete the folder to start fresh.
 - Only scan networks you own or have permission to test.
 
+## Credits
+
+- [Nmap](https://nmap.org) powers the optional version detection, privileged scans and DHCP check. It isn't included here: you install it yourself, and it has [its own license](https://nmap.org/npsl/). This project isn't affiliated with or endorsed by the Nmap Project.
+- [oui-data](https://github.com/silverwind/oui-data) provides the manufacturer lookup, from the IEEE's public registry (BSD-2-Clause).
+- [Inter](https://github.com/rsms/inter) and [Lexend](https://github.com/googlefonts/lexend) are the typefaces (SIL Open Font License 1.1).
+- [Lucide](https://lucide.dev) provides the icons (ISC).
+
 ## License
 
-[MIT](LICENSE)
+Wi-Fi Detective's own code is under the [MIT license](LICENSE). Its dependencies keep their own licenses.
