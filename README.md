@@ -1,6 +1,6 @@
 # Wi-Fi Detective 🔍
 
-A Mac app that scans your home network for unknown devices and risky services. You can also run it from source and use it in your browser.
+A Mac app, built with [Electron](https://www.electronjs.org), that scans your home network for unknown devices and risky services. You can also run it from source and use it in your browser.
 
 ![stack](https://img.shields.io/badge/TypeScript-Node%20%2B%20React-8b7bff)
 
@@ -27,6 +27,7 @@ pnpm start            # builds the dashboard and serves it at http://127.0.0.1:4
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Development with hot reload, with the dashboard on http://127.0.0.1:5173 |
+| `pnpm test` | Runs the automated tests |
 | `pnpm app:start` | Opens the Mac app without packaging it |
 | `pnpm app:build` | Builds the installer in `release/` |
 
@@ -48,9 +49,9 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 
 ### Deep scan
 
-Open any device and press **Run deep scan** (about 90 seconds) to dig further:
+Open any device and press **Run deep scan** (usually two to three minutes) to dig further:
 
-- Checks **all 65,535 TCP ports** and grabs each service's greeting, which often reveals software and OS versions (for example `OpenSSH … Debian`).
+- Tries **all 65,535 TCP ports**, checking known and common ones more carefully, and grabs each service's greeting, which often reveals software and OS versions (for example `OpenSSH … Debian`).
 - Queries **UDP discovery services** directly: Bonjour, NetBIOS machine name, SNMP with the default `public` password, UPnP.
 - Measures **ping patterns**: TTL for an OS guess, plus response-time swings that suggest a power-saving IoT radio.
 - **Optional nmap integration:** if [nmap](https://nmap.org) is installed (`brew install nmap`), the open ports are also fingerprinted with nmap's version detection and its "default and safe" scripts, which give exact software versions and checks like anonymous FTP. It runs without root (TCP connect scan), so OS fingerprinting and UDP scans aren't used. The app detects nmap automatically, and the device panel shows install instructions when it's missing.
@@ -62,10 +63,12 @@ Each scan produces a 0–100 security score, a prioritized list of findings with
 
 ## Architecture
 
-Wi-Fi Detective is one Node process that scans the network, stores the results and serves the dashboard. The Mac app runs that same process inside [Electron](https://www.electronjs.org) and shows the dashboard in its own window. It's TypeScript throughout: an Express server, a React dashboard built with Vite and Tailwind, and a shared set of types that keeps the two in step.
+At the center of Wi-Fi Detective is a small server that scans the network, stores the results and serves the dashboard. It starts in one of two ways: inside the Electron Mac app, which shows the dashboard in its own window, or from Node, for use in your browser. Everything past that point is the same code. It's TypeScript throughout: an Express server, a React dashboard built with Vite and Tailwind, and a shared set of types that keeps the two in step.
 
 ```mermaid
 flowchart TB
+  MAC["Mac app (Electron)<br/>electron/main.ts"]
+  WEB["Browser mode (Node)<br/>server/index.ts"]
   UI["Dashboard<br/>in the app window or your browser<br/>client/"]
   subgraph app["Wi-Fi Detective server, on 127.0.0.1 only"]
     API["API and live updates<br/>server/app.ts"]
@@ -75,6 +78,8 @@ flowchart TB
   TERM["Your Terminal<br/>optional sudo nmap"]
   LAN["Devices on your network"]
 
+  MAC -- "starts" --> API
+  WEB -- "starts" --> API
   UI <-- "HTTP and live events" --> API
   API --> SCAN
   API <--> STORE
@@ -83,6 +88,28 @@ flowchart TB
   TERM -- "scans" --> LAN
   TERM -- "result file" --> API
 ```
+
+### How the Mac app works
+
+`electron/main.ts` starts the server inside Electron's main process, then opens a window that loads the dashboard from it over `127.0.0.1`, just as a browser would.
+
+| | Mac app | Browser mode |
+| --- | --- | --- |
+| Starts from | `electron/main.ts` | `server/index.ts` |
+| Runs on | The Node built into Electron, so there's nothing else to install | Your own Node |
+| Address | `127.0.0.1:4546`, or any free port if that's taken | `127.0.0.1:4545`, or the port in `PORT` |
+| Data | `~/Library/Application Support/Wi-Fi Detective/data` | `data/`, or the folder in `WIFI_DETECTIVE_DATA` |
+
+- **Scanning stays in the main process,** so macOS links the local network permission to Wi-Fi Detective itself.
+- **It only scans while it's open.** Closing the window quits the app. If a scan is running, it asks first, then stops any `ping` or nmap commands it started.
+- **Only one copy runs at a time,** because two would share one database. Opening it again brings the first window forward.
+
+`pnpm app:build` packages it in four steps:
+
+1. Vite builds the dashboard into `dist/`, and bundles the server and Electron code into `dist-electron/`.
+2. `electron/licenses.mjs` collects the license notices of everything bundled, and stops the build if one is missing.
+3. [electron-builder](https://www.electron.build) puts these together with Electron. `electron/after-pack.mjs` then removes the camera, microphone, Bluetooth and audio capture entries that Electron adds, since the app uses none of them.
+4. The result is signed without an Apple certificate and saved as a `.dmg` in `release/`.
 
 ### What happens in a network scan
 
@@ -94,7 +121,7 @@ flowchart TB
 6. **Analyze:** classify each device, apply the risk rules and calculate the score.
 7. **Save and compare:** store the scan, then compare it with the previous one to mark what's new and what's resolved.
 
-A deep scan is a separate path for one device, in `server/scanner/deep.ts`. Only one scan of either kind runs at a time. Privileged scans run outside the app, in your Terminal.
+A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It checks known and common ports gently first, because small devices ignore many connections when they arrive quickly, then sweeps every port. Only one scan of either kind runs at a time. Privileged scans run outside the app, in your Terminal.
 
 ### Where things are
 
@@ -102,6 +129,9 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. Only
 | --- | --- |
 | `client/src/` | React dashboard. `api.ts` handles all communication with the server |
 | `electron/` | The Mac app: window, menus, icon, license notices and packaging checks |
+| `electron-builder.yml`, `vite.electron.config.ts` | How the Mac app is bundled and packaged |
+| `.github/workflows/release.yml` | Builds and checks the installer for a release |
+| `tests/` | Automated tests, using made-up devices and databases |
 | `shared/types.ts` | Types used by both the server and the dashboard |
 | `server/app.ts` | API routes, live updates and importing privileged scan results |
 | `server/index.ts` | Starts the server for browser mode |
@@ -109,7 +139,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. Only
 | `server/scanner/scan.ts` | Runs the steps above in order |
 | `server/scanner/network.ts`, `discovery.ts` | Network details and finding devices |
 | `server/scanner/access.ts` | Checks that macOS allows access to the local network |
-| `server/scanner/ports.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
+| `server/scanner/ports.ts`, `tcp.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
 | `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |
 | `server/scanner/deep.ts`, `privileged.ts` | Single-device deep scans, and `sudo` commands and their results |
 
@@ -117,7 +147,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. Only
 
 - **The app never needs root.** Checks that do need it are handed to you as a command to run, and the app only reads the result file.
 - **A blocked scan never looks like a clean one.** If macOS refuses local network access, the scan stops and saves nothing, instead of giving a good score to a network it couldn't check.
-- **The app window is just a web page.** It has no access to Node or your files, and links open in your normal browser.
+- **The app window is just a web page.** It runs in Electron's sandbox with no access to Node or your files, can't use any permission except copying to the clipboard, and opens links in your normal browser.
 - **nmap is optional.** The built-in scanner works alone, and nmap adds detail to what it finds.
 - **Scan data stays on your machine.** The server makes one request to the internet per scan, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. The dashboard loads nothing from other sites; the research links open one only when you click them.
 - **Findings have stable IDs**, such as `port:<mac>:23`, which is how the app can tell a new issue from an ongoing or resolved one.
@@ -141,7 +171,7 @@ Bug reports, new checks and fixes are welcome. Start with the [contributing guid
 
 1. Change `version` in `package.json`, and commit it.
 2. Push a matching tag, such as `v0.2.0`.
-3. GitHub Actions builds the installer, runs `electron/check-package.sh` on it, and creates a draft release. Check the draft, then publish it.
+3. GitHub Actions runs the tests, builds the installer, runs `electron/check-package.sh` on it, and creates a draft release. Check the draft, then publish it.
 
 ## Credits
 
