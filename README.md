@@ -53,3 +53,7 @@ Each scan produces a 0–100 security score, a prioritized list of findings with
 - macOS hides the Wi-Fi network name (SSID) from command-line tools unless they have Location permission, so it may show as "Hidden".
 - Scan data is stored locally in a SQLite database, `data/wifi-detective.db` (Node's built-in `node:sqlite`, so nothing extra to install). It keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. The `data/` folder is git-ignored because it's a detailed map of your home network. Stop the server and delete the folder to start fresh.
 - Only scan networks you own or have permission to test.
+
+## License
+
+[MIT](LICENSE)

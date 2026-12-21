@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Scan your local Wi-Fi network for unknown devices and risky services, with a localhost web console.",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "scripts": {
