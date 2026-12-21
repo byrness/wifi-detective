@@ -1,0 +1,87 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 builds the Mac app and prepares a draft release. Someone still has to publish it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: macos-26 # Apple silicon
+    timeout-minutes: 20
+    permissions:
+      contents: read # dependencies run in this job, so it can't change the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the tag matches package.json
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but package.json says $version"
+            exit 1
+          fi
+      - name: Install pnpm
+        run: npm install -g "$(node -p "require('./package.json').packageManager")"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm app:build
+      - name: Check the packaged app
+        run: ./electron/check-package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: release/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  draft-release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the draft release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+      - name: Create the draft release
+        run: |
+          cat > notes.md <<NOTES
+          ## Install
+
+          For Macs with Apple silicon, on macOS 13 or later.
+
+          1. Download the \`.dmg\` file below, open it, and drag Wi-Fi Detective to Applications.
+          2. Open the app. macOS will block it, because it isn't signed with an Apple developer certificate.
+          3. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+          4. When you run your first scan, allow access to your local network.
+
+          SHA-256 of the installer:
+
+          \`\`\`
+          $(sha256sum *.dmg)
+          \`\`\`
+
+          NOTES
+          # Running the workflow again replaces the file instead of making a second draft
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" != "true" ]; then
+              echo "::error::$GITHUB_REF_NAME is already published"
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" *.dmg --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" *.dmg --draft --verify-tag --title "Wi-Fi Detective ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
+          fi
