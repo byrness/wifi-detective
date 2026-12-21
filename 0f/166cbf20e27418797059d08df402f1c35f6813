@@ -1,0 +1,23 @@
+LICENSE
+  s_ce71fe2124c175::t_dee8151648e37b 1-22
+README.md
+  s_ce71fe2124c175::t_ea6e6df7699e4a 56-59
+package.json
+  s_ce71fe2124c175::t_7a4995b475ebba 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0f166cbf20e27418797059d08df402f1c35f6813",
+  "prompts": {},
+  "sessions": {
+    "s_ce71fe2124c175": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b3997b6-5096-4bcb-a569-b93eef8c77bd",
+        "model": "unknown"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
