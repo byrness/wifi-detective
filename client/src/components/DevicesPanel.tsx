@@ -1,0 +1,117 @@
+import { useState } from "react";
+import { Check } from "lucide-react";
+import type { Device, DeviceKind } from "../../../shared/types.ts";
+import { deviceName, shortVendor } from "../format.ts";
+import { KIND_LABEL, KindIcon } from "./icons.tsx";
+import { FilterTabs, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
+
+type Filter = "all" | "untrusted" | "new" | "risky";
+
+export function DevicesPanel({
+  devices,
+  risky,
+  query,
+  kind,
+  onClear,
+  onSelect,
+}: {
+  devices: Device[];
+  risky: Set<string | undefined>;
+  query: string;
+  kind: DeviceKind | null;
+  onClear: () => void;
+  onSelect: (mac: string) => void;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const q = query.trim().toLowerCase();
+
+  const matching = devices.filter((d) => {
+    if (kind && d.kind !== kind) return false;
+    return !q || [deviceName(d), d.ip, d.mac, d.vendor, d.hostname, KIND_LABEL[d.kind]].join(" ").toLowerCase().includes(q);
+  });
+  const is: Record<Filter, (d: Device) => boolean> = {
+    all: () => true,
+    untrusted: (d) => !d.trusted,
+    new: (d) => d.isNew,
+    risky: (d) => risky.has(d.mac),
+  };
+  const shown = matching.filter(is[filter]);
+  const tab = (key: Filter, label: string) => ({ key, label, count: matching.filter(is[key]).length });
+
+  return (
+    <Section
+      id="devices"
+      title="Devices"
+      aside={
+        <FilterTabs
+          label="Filter devices"
+          value={filter}
+          onChange={setFilter}
+          tabs={[tab("all", "All"), tab("untrusted", "Not trusted"), tab("new", "New"), tab("risky", "With issues")]}
+        />
+      }
+    >
+      {(q || kind) && (
+        <p className="mb-4">
+          Showing {kind ? KIND_LABEL[kind].toLowerCase() : "devices"}
+          {q && <> matching “{query.trim()}”</>}.{" "}
+          <button type="button" className={linkCls} onClick={onClear}>
+            Show all devices
+          </button>
+        </p>
+      )}
+      {shown.length === 0 ? (
+        <p>No devices match.</p>
+      ) : (
+        <ul className={cx("divide-y divide-slate-200 border-y dark:divide-slate-800", rule)}>
+          {shown.map((d) => (
+            <li key={d.mac}>
+              <button
+                type="button"
+                onClick={() => onSelect(d.mac)}
+                className="grid w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-4 py-3.5 text-left hover:bg-slate-50 sm:grid-cols-[1.25rem_minmax(0,1fr)_9rem_6.5rem] xl:grid-cols-[1.25rem_minmax(0,1fr)_9rem_10rem_6.5rem] dark:hover:bg-slate-800/40"
+              >
+                <span className="text-slate-400 dark:text-slate-500" title={KIND_LABEL[d.kind]}>
+                  <KindIcon kind={d.kind} size={20} />
+                </span>
+                <span className="min-w-0">
+                  <span className={cx("block truncate font-medium", strong)}>{deviceName(d)}</span>
+                  <span className={cx("block truncate", muted)}>
+                    {d.isSelf
+                      ? "This computer"
+                      : d.isGateway
+                        ? "Your router"
+                        : (shortVendor(d.vendor) ?? (d.randomizedMac ? "Private MAC address" : "Unknown manufacturer"))}
+                  </span>
+                  <span className={cx("block font-mono text-[13px] sm:hidden", muted)}>{d.ip}</span>
+                </span>
+                <span className="hidden font-mono text-[13px] sm:block">{d.ip}</span>
+                <span className={cx("hidden truncate xl:block", muted)} title={d.openPorts.map((p) => `${p.port} ${p.service}`).join(", ")}>
+                  {d.openPorts.length === 0
+                    ? ""
+                    : `Port${d.openPorts.length > 1 ? "s" : ""} ${d.openPorts
+                        .slice(0, 3)
+                        .map((p) => p.port)
+                        .join(", ")}${d.openPorts.length > 3 ? ` +${d.openPorts.length - 3}` : ""}`}
+                </span>
+                <Status d={d} risky={risky.has(d.mac)} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function Status({ d, risky }: { d: Device; risky: boolean }) {
+  if (risky) return <span className="font-medium text-amber-700 dark:text-amber-400">Has an issue</span>;
+  if (d.isNew && !d.isSelf) return <span className="font-medium text-sky-700 dark:text-sky-400">New</span>;
+  if (d.trusted)
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <Check size={14} className="text-sky-600 dark:text-sky-400" aria-hidden /> Trusted
+      </span>
+    );
+  return <span className={muted}>Not trusted</span>;
+}

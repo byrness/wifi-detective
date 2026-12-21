@@ -1,0 +1,275 @@
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+
+export interface WifiInfo {
+  connected: boolean;
+  ssid: string | null; // macOS often redacts this without Location permission
+  security: string | null;
+  phyMode: string | null;
+  channel: string | null;
+  signalDbm: number | null;
+  noiseDbm: number | null;
+  txRate: number | null;
+  nearbyNetworks: { security: string | null; channel: string | null; signalDbm: number | null }[];
+}
+
+export interface NetworkInfo {
+  interface: string;
+  ip: string;
+  mac: string | null;
+  netmask: string;
+  cidr: string;
+  gateway: string | null;
+  dnsServers: string[];
+  publicIp: string | null;
+  wifi: WifiInfo | null;
+}
+
+export interface OpenPort {
+  port: number;
+  service: string;
+  banner?: string;
+  /** Structured identification, filled by nmap when available */
+  product?: string | null;
+  version?: string | null;
+  extrainfo?: string | null;
+  cpe?: string | null;
+  source?: "builtin" | "nmap";
+}
+
+export interface Device {
+  mac: string;
+  ip: string;
+  hostname: string | null;
+  vendor: string | null;
+  randomizedMac: boolean;
+  isGateway: boolean;
+  isSelf: boolean;
+  openPorts: OpenPort[];
+  upnp?: { friendlyName?: string; manufacturer?: string; model?: string; server?: string; igd?: boolean };
+  mdnsServices: string[];
+  kind: DeviceKind;
+  ttl: number | null;
+  osGuess: string | null;
+  netbiosName: string | null;
+  /** sysDescr returned by SNMP with the default "public" community, if any */
+  snmp: string | null;
+  // persisted metadata
+  firstSeen: string;
+  lastSeen: string;
+  trusted: boolean;
+  nickname: string | null;
+  isNew: boolean;
+  riskScore: number;
+}
+
+export type DeviceKind =
+  | "router"
+  | "computer"
+  | "phone"
+  | "tv"
+  | "speaker"
+  | "camera"
+  | "printer"
+  | "iot"
+  | "console"
+  | "nas"
+  | "unknown";
+
+export interface Finding {
+  id: string;
+  severity: Severity;
+  title: string;
+  detail: string;
+  recommendation: string;
+  deviceMac?: string;
+  category: "wifi" | "device" | "service" | "network";
+  /** When this finding (same id) was first seen in an unbroken run of scans */
+  firstSeenAt?: string;
+  isNew?: boolean;
+}
+
+export interface ScanResult {
+  id: string;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  network: NetworkInfo;
+  devices: Device[];
+  findings: Finding[];
+  /** Findings present in the previous network scan that are gone now */
+  resolvedFindings: Finding[];
+  nmapUsed: boolean;
+  score: number;
+}
+
+export interface ScanProgress {
+  phase: string;
+  percent: number;
+  message: string;
+}
+
+export interface ScanHistoryEntry {
+  id: string;
+  finishedAt: string;
+  deviceCount: number;
+  score: number;
+  findingCounts: Record<Severity, number>;
+}
+
+export interface AppState {
+  scanning: boolean;
+  progress: ScanProgress | null;
+  lastScan: ScanResult | null;
+  history: ScanHistoryEntry[];
+  knownDeviceCount: number;
+  deepScan: DeepScanStatus | null;
+  deepResults: Record<string, DeepScanResult>;
+  tools: ToolStatus;
+  privilegedRequests: Record<string, PrivilegedRequest>;
+  privilegedResults: Record<string, PrivilegedScanResult>;
+  dhcp: DhcpStatus;
+  networkCheckRequest: PrivilegedRequest | null;
+}
+
+// ---------- Deep scan ----------
+
+export interface PingStats {
+  sent: number;
+  received: number;
+  lossPct: number;
+  minMs: number | null;
+  avgMs: number | null;
+  maxMs: number | null;
+  jitterMs: number | null;
+  ttl: number | null;
+  duplicates: number;
+}
+
+export interface UdpService {
+  port: number;
+  service: string;
+  detail: string;
+}
+
+export interface Insight {
+  label: string;
+  text: string;
+  tone: "good" | "neutral" | "warn" | "bad";
+}
+
+export interface DeepScanResult {
+  mac: string;
+  ip: string;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  ping: PingStats;
+  osGuess: string;
+  openTcp: OpenPort[];
+  udp: UdpService[];
+  names: { source: string; name: string }[];
+  insights: Insight[];
+  findings: Finding[];
+  nmap?: NmapResult;
+}
+
+export interface DeepScanStatus {
+  mac: string;
+  progress: ScanProgress;
+}
+
+// ---------- External tools ----------
+
+export interface ToolStatus {
+  nmap: { installed: boolean; version: string | null; path: string | null };
+  brew: boolean;
+  checkedAt: string;
+}
+
+export interface NmapService {
+  port: number;
+  name: string | null;
+  product: string | null;
+  version: string | null;
+  extrainfo: string | null;
+  ostype: string | null;
+  cpe: string | null;
+  scripts: { id: string; output: string }[];
+}
+
+export interface NmapResult {
+  status: "ok" | "missing" | "skipped" | "error";
+  version?: string | null;
+  note?: string;
+  services: NmapService[];
+}
+
+// ---------- Privileged scan (user runs nmap with sudo; the app imports the XML) ----------
+
+export interface PrivilegedRequest {
+  mac: string;
+  ip: string;
+  command: string;
+  outputPath: string;
+  createdAt: string;
+}
+
+export interface UdpPort {
+  port: number;
+  state: "open" | "open|filtered";
+  service: string | null;
+  product: string | null;
+  version: string | null;
+  scripts: { id: string; output: string }[];
+}
+
+export interface OsMatch {
+  name: string;
+  accuracy: number;
+  family: string | null;
+  type: string | null;
+}
+
+export interface DhcpServer {
+  server: string;
+  offeredIp: string | null;
+  router: string | null;
+  dns: string | null;
+}
+
+export interface PrivilegedScanResult {
+  mac: string;
+  ip: string;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  nmapVersion: string | null;
+  command: string;
+  os: OsMatch[];
+  tcp: OpenPort[];
+  udp: UdpPort[];
+  /** UDP ports that didn't answer, so nmap can't tell if they're open or filtered */
+  udpOpenFiltered: number;
+  dhcpServers: DhcpServer[];
+  dhcpChecked: boolean;
+  findings: Finding[];
+}
+
+// ---------- Network-wide DHCP checks ----------
+
+export interface DhcpCheck {
+  id: string;
+  checkedAt: string;
+  /** "device-scan": came along with a device's privileged scan; "network-check": the quick network-only command */
+  source: "device-scan" | "network-check";
+  sourceMac: string | null;
+  gateway: string | null;
+  servers: DhcpServer[];
+}
+
+export interface DhcpStatus {
+  latest: DhcpCheck | null;
+  /** Latest check is older than staleAfterDays, so it no longer counts toward findings or the score */
+  stale: boolean;
+  staleAfterDays: number;
+}

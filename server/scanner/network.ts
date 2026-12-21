@@ -1,0 +1,130 @@
+import os from "node:os";
+import { run, normalizeMac } from "./util.ts";
+import type { NetworkInfo, WifiInfo } from "../../shared/types.ts";
+
+export function ipToInt(ip: string): number {
+  return ip.split(".").reduce((acc, o) => (acc << 8) + Number(o), 0) >>> 0;
+}
+
+export function intToIp(n: number): string {
+  return [24, 16, 8, 0].map((s) => (n >>> s) & 255).join(".");
+}
+
+function maskToPrefix(mask: string): number {
+  return ipToInt(mask).toString(2).replace(/0/g, "").length;
+}
+
+async function defaultRoute(): Promise<{ gateway: string | null; iface: string | null }> {
+  const out = await run("route", ["-n", "get", "default"]).catch(() => "");
+  const gateway = out.match(/gateway:\s+(\S+)/)?.[1] ?? null;
+  const iface = out.match(/interface:\s+(\S+)/)?.[1] ?? null;
+  return { gateway, iface };
+}
+
+async function dnsServers(): Promise<string[]> {
+  const out = await run("scutil", ["--dns"]).catch(() => "");
+  const servers = new Set<string>();
+  // Only the first resolver block is the system default; later ones are scoped (mDNS, VPN, etc.)
+  const first = out.split(/\nresolver #2/)[0] ?? out;
+  for (const m of first.matchAll(/nameserver\[\d+\]\s*:\s*(\S+)/g)) servers.add(m[1]!);
+  return [...servers];
+}
+
+async function wifiInfo(iface: string): Promise<WifiInfo | null> {
+  const out = await run("system_profiler", ["SPAirPortDataType"], 20_000).catch(() => "");
+  if (!out) return null;
+  const ifaceBlock = out.split(new RegExp(`\\n\\s+${iface}:\\n`))[1];
+  if (!ifaceBlock) return null;
+  const status = ifaceBlock.match(/Status:\s*(.+)/)?.[1]?.trim();
+  const [currentPart, otherPart = ""] = ifaceBlock.split(/Other Local Wi-Fi Networks:/);
+  const current = currentPart!.split(/Current Network Information:/)[1] ?? "";
+
+  const parseSignal = (s: string) => {
+    const m = s.match(/Signal \/ Noise:\s*(-?\d+) dBm \/ (-?\d+) dBm/);
+    return m ? { signal: Number(m[1]), noise: Number(m[2]) } : null;
+  };
+  const field = (block: string, name: string) =>
+    block.match(new RegExp(`${name}:\\s*(.+)`))?.[1]?.trim() ?? null;
+
+  const ssidRaw = current.match(/^\s+(.+):\s*$/m)?.[1]?.trim() ?? null;
+  const sig = parseSignal(current);
+
+  const nearbyNetworks = otherPart
+    .split(/\n\s{12}\S.*:\s*\n/)
+    .slice(1)
+    .map((block) => ({
+      security: field(block, "Security"),
+      channel: field(block, "Channel"),
+      signalDbm: parseSignal(block)?.signal ?? null,
+    }));
+
+  return {
+    connected: status === "Connected",
+    ssid: ssidRaw && ssidRaw !== "<redacted>" ? ssidRaw : null,
+    security: field(current, "Security"),
+    phyMode: field(current, "PHY Mode"),
+    channel: field(current, "Channel"),
+    signalDbm: sig?.signal ?? null,
+    noiseDbm: sig?.noise ?? null,
+    txRate: Number(field(current, "Transmit Rate")) || null,
+    nearbyNetworks,
+  };
+}
+
+async function publicIp(): Promise<string | null> {
+  try {
+    const res = await fetch("https://api.ipify.org", { signal: AbortSignal.timeout(3000) });
+    return res.ok ? (await res.text()).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getNetworkInfo(): Promise<NetworkInfo> {
+  const route = await defaultRoute();
+  const ifaces = os.networkInterfaces();
+  let ifaceName = route.iface;
+  let addr = ifaceName ? ifaces[ifaceName]?.find((a) => a.family === "IPv4" && !a.internal) : undefined;
+  if (!addr) {
+    for (const [name, list] of Object.entries(ifaces)) {
+      const found = list?.find((a) => a.family === "IPv4" && !a.internal);
+      if (found) {
+        ifaceName = name;
+        addr = found;
+        break;
+      }
+    }
+  }
+  if (!addr || !ifaceName) throw new Error("No active IPv4 network interface found");
+
+  const prefix = maskToPrefix(addr.netmask);
+  const network = intToIp((ipToInt(addr.address) & ipToInt(addr.netmask)) >>> 0);
+  const [dns, wifi, pub] = await Promise.all([dnsServers(), wifiInfo(ifaceName), publicIp()]);
+
+  return {
+    interface: ifaceName,
+    ip: addr.address,
+    mac: addr.mac && addr.mac !== "00:00:00:00:00:00" ? normalizeMac(addr.mac) : null,
+    netmask: addr.netmask,
+    cidr: `${network}/${prefix}`,
+    gateway: route.gateway,
+    dnsServers: dns,
+    publicIp: pub,
+    wifi,
+  };
+}
+
+/** Host addresses to sweep. Large subnets are capped to the /24 around our own address. */
+export function hostsToScan(net: NetworkInfo): string[] {
+  const [base, prefixStr] = net.cidr.split("/");
+  let prefix = Number(prefixStr);
+  let start = ipToInt(base!);
+  if (prefix < 24) {
+    prefix = 24;
+    start = (ipToInt(net.ip) & 0xffffff00) >>> 0;
+  }
+  const size = 2 ** (32 - prefix);
+  const hosts: string[] = [];
+  for (let i = 1; i < size - 1; i++) hosts.push(intToIp(start + i));
+  return hosts;
+}

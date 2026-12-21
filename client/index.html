@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wi-Fi Detective</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%230ea5e9' stroke-width='2.5' stroke-linecap='round'><circle cx='13.5' cy='13.5' r='10'/><path d='m21 21 7.5 7.5M8.5 11.5a7 7 0 0 1 10 0M11 14.7a3.5 3.5 0 0 1 5 0'/><circle cx='13.5' cy='17.7' r='.6'/></svg>" />
+    <script>
+      // Set the theme before first paint: saved choice, otherwise the system setting
+      (() => {
+        const saved = localStorage.getItem("theme");
+        const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.classList.toggle("dark", dark);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

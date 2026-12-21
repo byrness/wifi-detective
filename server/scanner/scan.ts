@@ -1,0 +1,164 @@
+import os from "node:os";
+import { randomUUID } from "node:crypto";
+import { getNetworkInfo, hostsToScan } from "./network.ts";
+import { pingSweep, readArpTable, reverseLookup, mdnsBrowse, ssdpDiscover, lookupVendor } from "./discovery.ts";
+import { scanPorts } from "./ports.ts";
+import { netbios, snmpPublic, guessOs } from "./probes.ts";
+import { nmapVersionScan, applyNmap } from "./nmap.ts";
+import { analyze, arpAnomalies, classifyDevice, deviceRiskScore } from "./analyze.ts";
+import { isRandomizedMac, mapLimit } from "./util.ts";
+import { store, type KnownDevice } from "../store.ts";
+import type { Device, OpenPort, ScanProgress, ScanResult } from "../../shared/types.ts";
+
+export async function runScan(progress: (p: ScanProgress) => void): Promise<ScanResult> {
+  const started = Date.now();
+  const report = (phase: string, percent: number, message: string) => progress({ phase, percent: Math.round(percent), message });
+
+  report("network", 2, "Reading network configuration…");
+  const net = await getNetworkInfo();
+
+  // Passive discovery first: Bonjour/UPnP replies are easy to miss while the sweep saturates the network
+  report("discover", 4, "Listening for Bonjour and UPnP announcements…");
+  const [mdns, ssdp] = await Promise.all([mdnsBrowse(5000), ssdpDiscover(4000)]);
+
+  const hosts = hostsToScan(net);
+  const ttls = await pingSweep(hosts, (done) =>
+    report("sweep", 12 + (done / hosts.length) * 28, `Probing ${net.cidr} — ${done}/${hosts.length} addresses`),
+  );
+
+  report("arp", 41, "Reading ARP table…");
+  let arp = await readArpTable(net.interface);
+
+  // Re-probe anything that announced itself but didn't make it into the ARP cache (sleepy devices)
+  const inArp = new Set(arp.map((e) => e.ip));
+  const hostSet = new Set(hosts);
+  const missing = [...new Set([...mdns.keys(), ...ssdp.keys()])].filter((ip) => hostSet.has(ip) && !inArp.has(ip) && ip !== net.ip);
+  if (missing.length) {
+    report("arp", 42, `Re-probing ${missing.length} quiet device(s)…`);
+    const extra = await pingSweep([...missing, ...missing], () => {});
+    for (const [ip, ttl] of extra) ttls.set(ip, ttl);
+    arp = await readArpTable(net.interface);
+  }
+
+  // Merge ARP entries into a device list keyed by MAC (first IP wins; duplicates are flagged separately)
+  const byMac = new Map<string, string>();
+  for (const e of arp) if (!byMac.has(e.mac)) byMac.set(e.mac, e.ip);
+  if (net.mac) byMac.set(net.mac, net.ip);
+  const ips = [...byMac.values()];
+  const others = ips.filter((ip) => ip !== net.ip);
+
+  // Names and one-packet UDP checks: router DNS, NetBIOS machine names, SNMP with the default community
+  report("names", 44, `Resolving names and probing UDP services on ${ips.length} devices…`);
+  const nb = new Map<string, string>();
+  const snmp = new Map<string, string>();
+  const [rdns] = await Promise.all([
+    reverseLookup(ips, net.gateway),
+    mapLimit(others, 32, async (ip) => {
+      const [n, s] = await Promise.all([netbios(ip), snmpPublic(ip)]);
+      if (n) nb.set(ip, n);
+      if (s) snmp.set(ip, s);
+    }),
+  ]);
+
+  let openPorts: Map<string, OpenPort[]> = await scanPorts(others, (done, total) =>
+    report("ports", 50 + (done / total) * 30, `Checking common services — ${done}/${total} probes`),
+  );
+
+  // nmap (optional): identify exact software versions on the ports we found open
+  const targets = new Map([...openPorts].map(([ip, ports]) => [ip, ports.map((p) => p.port)]));
+  const withPorts = [...targets.values()].filter((p) => p.length).length;
+  report("nmap", 81, withPorts ? `Identifying software on ${withPorts} device(s) with nmap…` : "Checking for nmap…");
+  const nmap = await nmapVersionScan(targets, (done, total) =>
+    report("nmap", 81 + (done / total) * 14, `Identifying software with nmap — ${done}/${total} devices`),
+  );
+  const nmapOs = new Map<string, string>();
+  if (nmap) {
+    openPorts = new Map([...openPorts].map(([ip, ports]) => [ip, applyNmap(ports, nmap.get(ip) ?? [])]));
+    for (const [ip, svcs] of nmap) {
+      const os = svcs.find((s) => s.ostype)?.ostype;
+      if (os) nmapOs.set(ip, os);
+    }
+  }
+
+  report("analyze", 96, "Analyzing risks…");
+  const now = new Date().toISOString();
+  const known: Record<string, KnownDevice> = store.known;
+  const hasPriorScan = store.hasPriorScan();
+
+  const devices: Device[] = [...byMac].map(([mac, ip]) => {
+    const k = known[mac];
+    const m = mdns.get(ip);
+    const s = ssdp.get(ip);
+    const isSelf = mac === net.mac;
+    const vendor = lookupVendor(mac);
+    const ports = openPorts.get(ip) ?? [];
+    const ttl = isSelf ? null : (ttls.get(ip) ?? null);
+    const base = {
+      mac,
+      ip,
+      hostname:
+        (isSelf ? os.hostname().replace(/\.local$/, "") : null) ??
+        m?.hostname?.replace(/\.local$/, "") ??
+        rdns.get(ip) ??
+        nb.get(ip) ??
+        k?.hostname ??
+        null,
+      vendor,
+      randomizedMac: isRandomizedMac(mac),
+      isGateway: ip === net.gateway,
+      isSelf,
+      openPorts: ports,
+      upnp: s
+        ? {
+            friendlyName: s.friendlyName ?? k?.upnpName ?? undefined,
+            manufacturer: s.manufacturer,
+            model: s.model,
+            server: s.server,
+            igd: [...s.st].some((st) => /InternetGatewayDevice|WANIPConnection/.test(st)),
+          }
+        : k?.upnpName
+          ? { friendlyName: k.upnpName }
+          : undefined,
+      mdnsServices: [...(m?.services ?? [])].sort(),
+      ttl,
+      osGuess: isSelf ? `${os.type() === "Darwin" ? "macOS" : os.type()} (this computer)` : ttl || ports.length ? guessOs(ttl, ports, vendor, nmapOs.get(ip) ?? null) : null,
+      netbiosName: nb.get(ip) ?? null,
+      snmp: snmp.get(ip) ?? null,
+      firstSeen: k?.firstSeen ?? now,
+      lastSeen: now,
+      trusted: k?.trusted ?? isSelf,
+      nickname: k?.nickname ?? null,
+      isNew: !k,
+    };
+    known[mac] = {
+      mac,
+      firstSeen: base.firstSeen,
+      lastSeen: now,
+      lastIp: ip,
+      trusted: base.trusted,
+      nickname: base.nickname,
+      hostname: base.hostname,
+      upnpName: base.upnp?.friendlyName ?? null,
+    };
+    return { ...base, kind: classifyDevice(base), riskScore: 0 };
+  });
+
+  const { findings, score } = analyze(arpAnomalies(arp, net.gateway, net.mac), net, devices, hasPriorScan);
+  for (const d of devices) d.riskScore = deviceRiskScore(d.mac, findings);
+
+  const result: ScanResult = {
+    id: randomUUID(),
+    startedAt: new Date(started).toISOString(),
+    finishedAt: new Date().toISOString(),
+    durationMs: Date.now() - started,
+    network: net,
+    devices,
+    findings,
+    resolvedFindings: [],
+    nmapUsed: !!nmap,
+    score,
+  };
+  store.recordScan(result, known);
+  report("done", 100, `Found ${devices.length} devices and ${findings.length} findings`);
+  return store.lastScan ?? result;
+}

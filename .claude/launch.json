@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "wifi-detective",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["start"],
+      "port": 4545,
+      "url": "http://127.0.0.1:4545"
+    }
+  ]
+}

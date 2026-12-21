@@ -1,0 +1,286 @@
+import type { Device, DeviceKind, Finding, NetworkInfo, Severity } from "../../shared/types.ts";
+import { versionFindings } from "./versions.ts";
+
+const has = (s: string | null | undefined, re: RegExp) => !!s && re.test(s);
+
+export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKind {
+  if (d.isGateway) return "router";
+  if (d.isSelf) return "computer";
+  const host = d.hostname ?? "";
+  if (/macbook|imac|mac-?mini|mac-?studio|\bmac\b|windows|desktop|laptop/i.test(host)) return "computer";
+  if (/iphone|ipad|android|galaxy|pixel|watch/i.test(host)) return "phone";
+  if (has([d.vendor, d.hostname].join(" "), /deco|eero|orbi|meraki|ubiquiti|unifi|mesh|netgear|linksys|arris|extender/i)) return "router";
+  const v = d.vendor ?? "";
+  const text = [v, d.hostname, d.upnp?.friendlyName, d.upnp?.model, d.upnp?.manufacturer, ...d.mdnsServices]
+    .filter(Boolean)
+    .join(" ");
+  const ports = new Set(d.openPorts.map((p) => p.port));
+
+  if (has(text, /hikvision|dahua|reolink|amcrest|wyze|arlo|ring|blink|eufy|camera|ipcam/i) || ports.has(37777))
+    return "camera";
+  if (has(text, /_ipp|_printer|_pdl-datastream|printer|epson|brother|canon|hewlett|lexmark|xerox/i) || ports.has(9100))
+    return "printer";
+  if (has(text, /synology|qnap|western digital|nas|_smb.*_afpovertcp|truenas/i)) return "nas";
+  if (has(text, /roku|samsung|_display|lg electronics|vizio|tcl|hisense|_googlecast|chromecast|_airplay.*appletv|apple ?tv|fire ?tv|_androidtvremote/i))
+    return "tv";
+  if (has(text, /sonos|bose|_raop|echo|amazon technologies|google home|nest audio|homepod/i)) return "speaker";
+  if (has(text, /nintendo|sony interactive|playstation|\bps[45]\b|xbox|valve/i)) return "console";
+  if (has(text, /espressif|irobot|roomba|tuya|shelly|tp-link.*kasa|lifx|philips lighting|signify|ecobee|nest labs|ezviz|broadlink|sonoff|_hap\b|_matter|wemo|belkin|ihome|govee|_hue/i))
+    return "iot";
+  if (ports.has(62078) || has(text, /iphone|ipad|android|galaxy|pixel|oneplus|xiaomi|_companion-link/i)) return "phone";
+  if (ports.has(445) || ports.has(22) || ports.has(3389) || has(text, /macbook|imac|mac mini|\bmac\b|_workstation|raspberry|-pi\b|desktop|laptop|_ssh|_sftp|_rfb|_smb|intel|dell|lenovo|asustek|microsoft|apple/i))
+    return "computer";
+  if (d.randomizedMac) return "phone";
+  return "unknown";
+}
+
+/** Findings get stable ids (e.g. "port:<mac>:23") so scans can be compared: new, ongoing, resolved. */
+export const f = (
+  id: string,
+  severity: Severity,
+  category: Finding["category"],
+  title: string,
+  detail: string,
+  recommendation: string,
+  deviceMac?: string,
+): Finding => ({ id, severity, category, title, detail, recommendation, deviceMac });
+
+const label = (d: Device) => d.nickname ?? d.hostname ?? d.upnp?.friendlyName ?? d.vendor ?? d.ip;
+
+interface PortRule {
+  severity: Severity;
+  title: string;
+  why: string;
+  fix: string;
+}
+
+const PORT_RULES: Record<number, PortRule> = {
+  23: {
+    severity: "high",
+    title: "Telnet is open",
+    why: "Telnet sends passwords in plain text and is a favorite target of IoT botnets like Mirai.",
+    fix: "Disable Telnet in the device's settings, update its firmware, or replace the device.",
+  },
+  2375: {
+    severity: "high",
+    title: "Unauthenticated Docker API exposed",
+    why: "Anyone on the network can run containers with root access on this host.",
+    fix: "Bind the Docker daemon to a Unix socket only, or protect it with TLS.",
+  },
+  21: {
+    severity: "medium",
+    title: "FTP server running",
+    why: "FTP transmits credentials and files unencrypted.",
+    fix: "Turn off FTP or switch to SFTP.",
+  },
+  7547: {
+    severity: "medium",
+    title: "TR-069 remote management port open",
+    why: "ISP remote-management services have had serious remote-takeover bugs.",
+    fix: "Make sure router firmware is current; ask your ISP if it can be disabled.",
+  },
+  3389: {
+    severity: "medium",
+    title: "Remote Desktop (RDP) is reachable",
+    why: "RDP is heavily targeted for brute-force and exploits.",
+    fix: "Disable it if unused, or require Network Level Authentication and a strong password.",
+  },
+  5900: {
+    severity: "medium",
+    title: "VNC screen sharing is reachable",
+    why: "VNC often uses weak passwords and may allow full control of the machine.",
+    fix: "Disable Screen Sharing if not needed, or restrict it to specific users.",
+  },
+  6379: {
+    severity: "medium",
+    title: "Redis database exposed",
+    why: "Redis has no authentication by default.",
+    fix: "Bind Redis to localhost or enable requirepass/ACLs.",
+  },
+  27017: {
+    severity: "medium",
+    title: "MongoDB exposed",
+    why: "Unauthenticated MongoDB instances are routinely wiped or ransomed.",
+    fix: "Bind to localhost or enable authentication.",
+  },
+  9200: {
+    severity: "medium",
+    title: "Elasticsearch exposed",
+    why: "Elasticsearch may expose all indexed data without authentication.",
+    fix: "Enable security features or bind to localhost.",
+  },
+  1883: {
+    severity: "low",
+    title: "Unencrypted MQTT broker",
+    why: "MQTT on 1883 is plain-text and frequently has no authentication, letting others control smart-home devices.",
+    fix: "Require authentication and use TLS (port 8883).",
+  },
+  3306: {
+    severity: "low",
+    title: "MySQL reachable on the network",
+    why: "Databases should rarely be exposed to every device on the LAN.",
+    fix: "Bind to localhost unless other machines need access.",
+  },
+  5432: {
+    severity: "low",
+    title: "PostgreSQL reachable on the network",
+    why: "Databases should rarely be exposed to every device on the LAN.",
+    fix: "Bind to localhost unless other machines need access.",
+  },
+  554: {
+    severity: "low",
+    title: "Video stream (RTSP) available",
+    why: "Camera streams are sometimes viewable without a password.",
+    fix: "Make sure the camera requires a strong password and has current firmware.",
+  },
+  37777: {
+    severity: "medium",
+    title: "Dahua DVR service exposed",
+    why: "This DVR protocol has a long history of authentication-bypass vulnerabilities.",
+    fix: "Update firmware and put the DVR on an isolated network.",
+  },
+};
+
+const SEVERITY_WEIGHT: Record<Severity, number> = { critical: 30, high: 15, medium: 7, low: 2, info: 0 };
+
+export function analyze(
+  extra: Finding[],
+  net: NetworkInfo, devices: Device[], hasPriorScan: boolean): { findings: Finding[]; score: number } {
+  const findings: Finding[] = [...extra];
+
+  // --- Wi-Fi ---
+  const sec = net.wifi?.security ?? "";
+  if (net.wifi?.connected) {
+    if (/^none$|open/i.test(sec) || sec === "") {
+      findings.push(
+        f("wifi:open", "critical", "wifi", "Wi-Fi network has no password", "Anyone nearby can join and see unencrypted traffic.", "Enable WPA3 or WPA2 (AES) in your router settings."),
+      );
+    } else if (/WEP/i.test(sec)) {
+      findings.push(f("wifi:wep", "critical", "wifi", "Wi-Fi uses WEP", "WEP can be cracked in minutes.", "Switch to WPA3 or WPA2 (AES)."));
+    } else if (/^WPA( Personal| Enterprise)?$|TKIP/i.test(sec)) {
+      findings.push(f("wifi:wpa1", "high", "wifi", "Wi-Fi uses outdated WPA/TKIP", `Security mode: ${sec}.`, "Switch to WPA2 (AES) or WPA3."));
+    } else if (/WPA2/i.test(sec) && !/WPA3/i.test(sec)) {
+      findings.push(
+        f("wifi:wpa2", "info", "wifi", "Wi-Fi uses WPA2", "WPA2 is still solid with a long, random passphrase.", "If all your devices support it, consider WPA3 or WPA2/WPA3 mixed mode."),
+      );
+    }
+    if (net.wifi.signalDbm !== null && net.wifi.signalDbm < -75) {
+      findings.push(f("wifi:weak-signal", "info", "wifi", "Weak Wi-Fi signal", `Signal is ${net.wifi.signalDbm} dBm.`, "Move closer to the router or add an access point."));
+    }
+    const openNearby = net.wifi.nearbyNetworks.filter((n) => !n.security || /none|open|WEP/i.test(n.security));
+    if (openNearby.length) {
+      findings.push(
+        f("wifi:open-nearby", "info", "wifi", `${openNearby.length} open/WEP network(s) nearby`, "Your devices could auto-join untrusted open networks with familiar names.", "Remove unused open networks from your devices' saved Wi-Fi lists."),
+      );
+    }
+  }
+
+  // --- Network level ---
+  if (net.gateway && net.dnsServers.length) {
+    const privateRe = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+    const odd = net.dnsServers.filter((s) => privateRe.test(s) && s !== net.gateway);
+    if (odd.length) {
+      findings.push(
+        f("network:dns-local", "low", "network", "DNS points to a non-router local address", `DNS servers: ${odd.join(", ")}. This is normal if you run Pi-hole/AdGuard; otherwise it could mean a rogue DHCP server.`, "Confirm you recognise this DNS server."),
+      );
+    }
+  }
+
+  // --- Per device ---
+  for (const d of devices) {
+    if (d.isSelf) continue;
+    const name = label(d);
+
+    for (const p of d.openPorts) {
+      const rule = PORT_RULES[p.port];
+      if (rule) findings.push(f(`port:${d.mac}:${p.port}`, rule.severity, "service", `${rule.title} on ${name}`, `${d.ip}:${p.port} — ${rule.why}`, rule.fix, d.mac));
+    }
+
+    findings.push(...versionFindings(d.mac, name, d.ip, d.openPorts));
+
+    if (d.snmp) {
+      findings.push(
+        f(
+          `snmp-public:${d.mac}`,
+          "medium",
+          "service",
+          `SNMP answers to the default “public” community on ${name}`,
+          `${d.ip}:161 reveals system details to anyone on the network: ${d.snmp.slice(0, 120)}`,
+          "Disable SNMP or change the community string; prefer SNMPv3.",
+          d.mac,
+        ),
+      );
+    }
+
+    if (d.isGateway) {
+      const web = d.openPorts.map((p) => p.port);
+      if (web.includes(80) && !web.includes(443)) {
+        findings.push(
+          f(`router-http:${d.mac}`, "low", "service", "Router admin page uses plain HTTP", "Your router's login page isn't encrypted, so the admin password could be sniffed on the LAN.", "Enable HTTPS admin if available and use a strong admin password.", d.mac),
+        );
+      }
+      if (d.upnp?.igd) {
+        findings.push(
+          f(`upnp-igd:${d.mac}`, "medium", "network", "UPnP port forwarding is enabled on the router", "Any device (including malware) can open ports on your router to the internet without asking.", "Disable UPnP in router settings unless a game console or app requires it.", d.mac),
+        );
+      }
+    }
+
+    if (d.isNew && hasPriorScan && !d.trusted) {
+      findings.push(
+        f(`device-new:${d.mac}`, "medium", "device", `New device joined: ${name}`, `${d.ip} (${d.mac}) wasn't seen in earlier scans.`, "If you don't recognise it, change your Wi-Fi password and check your router's client list.", d.mac),
+      );
+    } else if (!d.trusted && !d.vendor && !d.randomizedMac && !d.hostname) {
+      findings.push(
+        f(`device-unidentified:${d.mac}`, "low", "device", `Unidentified device at ${d.ip}`, `MAC ${d.mac} has no registered manufacturer and no hostname.`, "Find it in your router's client list; mark it trusted once identified.", d.mac),
+      );
+    }
+
+    if (d.kind === "camera" && !d.trusted) {
+      findings.push(
+        f(`device-camera:${d.mac}`, "info", "device", `Camera detected: ${name}`, "Cameras are high-value targets and often run outdated firmware.", "Keep it updated and consider putting IoT devices on a guest network.", d.mac),
+      );
+    }
+  }
+
+  const score = scoreFindings(findings);
+  const order: Severity[] = ["critical", "high", "medium", "low", "info"];
+  findings.sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity));
+  return { findings, score };
+}
+
+/** ARP-level anomaly check: one MAC answering for several IPs (possible ARP spoofing / MITM). */
+export function arpAnomalies(
+  arp: { ip: string; mac: string }[],
+  gateway: string | null,
+  selfMac: string | null,
+): Finding[] {
+  const ipsByMac = new Map<string, string[]>();
+  for (const e of arp) ipsByMac.set(e.mac, [...(ipsByMac.get(e.mac) ?? []), e.ip]);
+  const out: Finding[] = [];
+  for (const [mac, ips] of ipsByMac) {
+    if (ips.length < 2 || mac === selfMac) continue;
+    const gw = gateway && ips.includes(gateway);
+    out.push(
+      f(
+        `arp:${mac}`,
+        gw ? "high" : "low",
+        "network",
+        gw ? "Router's MAC address is claimed by another IP" : `One device answers for ${ips.length} IP addresses`,
+        `${mac} → ${ips.join(", ")}. ${gw ? "This is a classic sign of ARP spoofing (a man-in-the-middle attack), though mesh systems and range extenders can also cause it." : "Often harmless (range extenders, VMs, stale cache) but can indicate ARP spoofing."}`,
+        gw ? "Identify the device behind these IPs. If it isn't your mesh/extender, disconnect it and change your Wi-Fi password." : "Re-scan; if it persists, identify the device.",
+        mac,
+      ),
+    );
+  }
+  return out;
+}
+
+export function deviceRiskScore(mac: string, findings: Finding[]): number {
+  return findings.filter((x) => x.deviceMac === mac).reduce((s, x) => s + SEVERITY_WEIGHT[x.severity], 0);
+}
+
+export function scoreFindings(findings: Finding[]): number {
+  const penalty = findings.reduce((s, x) => s + SEVERITY_WEIGHT[x.severity], 0);
+  return Math.max(0, Math.min(100, 100 - penalty));
+}

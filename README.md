@@ -1,0 +1,55 @@
+# Wi-Fi Detective 🔍
+
+A local web console that scans your home network for unknown devices and risky services.
+
+![stack](https://img.shields.io/badge/TypeScript-Node%20%2B%20React-8b7bff)
+
+## Quick start
+
+Needs macOS, Node 22.13 or newer, and [pnpm](https://pnpm.io/installation) (`npm install -g pnpm`).
+
+```bash
+pnpm install
+pnpm start            # builds the UI and serves it at http://127.0.0.1:4545
+```
+
+For development with hot reload (UI on http://127.0.0.1:5173):
+
+```bash
+pnpm dev
+```
+
+The server binds to `127.0.0.1` only and rejects requests whose `Host` header isn't localhost, so the console is never reachable from other machines.
+
+## What it checks
+
+| Area | How |
+| --- | --- |
+| **Device discovery** | Ping sweep of your subnet + ARP table, Bonjour/mDNS browsing, UPnP/SSDP discovery, reverse DNS via your router |
+| **Identification** | MAC manufacturer lookup (IEEE OUI database), hostnames, advertised services, UPnP model info, HTTP page titles |
+| **Risky services** | SNMP with the default `public` community, NetBIOS names, and TCP probes of ~30 common ports: Telnet, FTP, RDP, VNC, exposed databases, Docker API, TR-069, camera/DVR ports… |
+| **Wi-Fi security** | Encryption mode (open / WEP / WPA / WPA2 / WPA3), signal strength, nearby open networks |
+| **Network anomalies** | One MAC claiming several IPs (possible ARP spoofing), DNS pointing at an unexpected local server, UPnP port-forwarding on the router, router admin over plain HTTP |
+| **Software versions** | When nmap is installed, every scan identifies the software and version on each open port and checks it against a small built-in list of well-known vulnerabilities (offline; nothing is sent anywhere) |
+| **Change tracking** | Remembers every device it has seen; new devices since the last scan are flagged until you mark them **trusted** |
+
+### Deep scan
+
+Open any device and press **Run deep scan** (about 90 seconds) to dig further:
+
+- Checks **all 65,535 TCP ports** and grabs each service's greeting, which often reveals software and OS versions (for example `OpenSSH … Debian`).
+- Queries **UDP discovery services** directly: Bonjour, NetBIOS machine name, SNMP with the default `public` password, UPnP.
+- Measures **ping patterns**: TTL for an OS guess, plus response-time swings that suggest a power-saving IoT radio.
+- **Optional nmap integration:** if [nmap](https://nmap.org) is installed (`brew install nmap`), the open ports are also fingerprinted with nmap's version detection and its "default and safe" scripts, which give exact software versions and checks like anonymous FTP. It runs without root (TCP connect scan), so OS fingerprinting and UDP scans aren't used. The app detects nmap automatically, and the device panel shows install instructions when it's missing.
+- **Privileged scan (optional, needs nmap):** some checks need root: scanning the top 100 UDP ports, OS fingerprinting, and finding every DHCP server on the network (a second one is a classic man-in-the-middle setup). The app never runs as root. Instead, **Prepare command** gives you a `sudo nmap …` command to run yourself in Terminal. When nmap finishes writing its result file to `data/privileged/`, the app imports it automatically and shows the OS fingerprint, open UDP services and any findings (TFTP, IPMI, outdated software). Its DHCP result goes to the dashboard (below).
+- **DHCP check (network-wide, needs nmap):** the "DHCP servers" section lists every DHCP server found and when it was checked. Any server other than your router becomes a high-severity finding on the dashboard and lowers the score. **Check now** gives a quick `sudo nmap --script broadcast-dhcp-discover` command (about 10 seconds); every privileged device scan also updates it. A check older than 7 days is marked "Not checked recently" and stops counting toward findings and the score.
+- Explains what it found in plain language, flags extra risks (open SNMP, network ADB, hidden Telnet), and links to a lookup of the manufacturer prefix.
+
+Each scan produces a 0–100 security score, a prioritized list of findings with fixes, and a history chart.
+
+## Notes
+
+- macOS only for now (uses `arp`, `route`, `scutil`, `system_profiler`). No root/sudo needed.
+- macOS hides the Wi-Fi network name (SSID) from command-line tools unless they have Location permission, so it may show as "Hidden".
+- Scan data is stored locally in a SQLite database, `data/wifi-detective.db` (Node's built-in `node:sqlite`, so nothing extra to install). It keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. The `data/` folder is git-ignored because it's a detailed map of your home network. Stop the server and delete the folder to start fresh.
+- Only scan networks you own or have permission to test.

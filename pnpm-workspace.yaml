@@ -1,0 +1,4 @@
+# pnpm blocks dependency install scripts unless they're listed here.
+# esbuild's script is only an optimisation/fallback, so it stays blocked.
+allowBuilds:
+  esbuild: false

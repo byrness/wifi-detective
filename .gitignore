@@ -1,0 +1,8 @@
+node_modules
+dist
+# Local scan data: a map of your home network. Never commit it.
+data/
+
+.DS_Store
+.claude/settings.local.json
+*.log
