@@ -3,7 +3,7 @@
   "productName": "Wi-Fi Detective",
   "version": "0.1.0",
   "private": true,
-  "description": "Scan your local Wi-Fi network for unknown devices and risky services, with a localhost web console.",
+  "description": "Scan your home network for unknown devices and risky services. Runs as a Mac app or in your browser.",
   "license": "MIT",
   "type": "module",
   "main": "dist-electron/main.js",
