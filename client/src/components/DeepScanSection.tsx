@@ -52,8 +52,8 @@ export function DeepScanSection({
       ) : (
         !result && (
           <p className="leading-6">
-            Checks all 65,535 TCP ports, asks the device to identify itself over UDP, and works out its likely operating system. Takes about a
-            minute and a half.
+            Tries all 65,535 TCP ports, asks the device to identify itself over UDP, and works out its likely operating system. Usually takes
+            two to three minutes.
           </p>
         )
       )}

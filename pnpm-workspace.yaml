@@ -1,4 +1,5 @@
 # pnpm blocks dependency install scripts unless they're listed here.
-# esbuild's script is only an optimisation/fallback, so it stays blocked.
+# esbuild's script is only an optimisation/fallback, and electron-winstaller is for Windows, so both stay blocked.
 allowBuilds:
+  electron-winstaller: false
   esbuild: false

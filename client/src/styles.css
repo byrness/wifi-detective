@@ -12,7 +12,6 @@
 @layer base {
   html {
     color-scheme: light;
-    scroll-padding-top: 6rem;
   }
   html.dark {
     color-scheme: dark;
@@ -26,10 +25,5 @@
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-sky-500;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    html {
-      scroll-behavior: smooth;
-    }
   }
 }

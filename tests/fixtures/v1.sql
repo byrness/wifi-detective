@@ -1,0 +1,100 @@
+-- A made-up database exactly as version 1 of its structure created it. Don't change it: it stands in for real old data.
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE devices (
+    mac         TEXT PRIMARY KEY,
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL,
+    last_ip     TEXT,
+    trusted     INTEGER NOT NULL DEFAULT 0,
+    nickname    TEXT,
+    hostname    TEXT,      -- last known name, used when a device is quiet in a later scan
+    upnp_name   TEXT
+  );
+INSERT INTO devices VALUES('00:00:5e:00:53:01','2026-01-01T10:00:00.000Z','2026-01-02T10:00:00.000Z','192.0.2.1',1,'Example router','router.example',NULL);
+INSERT INTO devices VALUES('00:00:5e:00:53:02','2026-01-01T10:00:00.000Z','2026-01-02T10:00:00.000Z','192.0.2.2',0,NULL,'printer.example',NULL);
+CREATE TABLE scans (
+    id           TEXT PRIMARY KEY,
+    kind         TEXT NOT NULL CHECK (kind IN ('network', 'deep')),
+    target_mac   TEXT,     -- deep scans only
+    started_at   TEXT NOT NULL,
+    finished_at  TEXT NOT NULL,
+    duration_ms  INTEGER NOT NULL,
+    score        INTEGER,
+    nmap_used    INTEGER NOT NULL DEFAULT 0,
+    network_json TEXT,     -- NetworkInfo snapshot (network scans)
+    details_json TEXT      -- deep-scan extras, or summary for imported history
+  );
+INSERT INTO scans VALUES('scan-1','network',NULL,'2026-01-01T09:59:00.000Z','2026-01-01T10:00:00.000Z',60000,85,1,'{"gateway":"192.0.2.1","dnsServers":[],"wifi":null}',NULL);
+INSERT INTO scans VALUES('scan-2','network',NULL,'2026-01-02T09:59:00.000Z','2026-01-02T10:00:00.000Z',60000,85,1,'{"gateway":"192.0.2.1","dnsServers":[],"wifi":null}',NULL);
+INSERT INTO scans VALUES('deep-1','deep','00:00:5e:00:53:02','2026-01-02T11:00:00.000Z','2026-01-02T11:01:30.000Z',90000,NULL,1,NULL,'{"ip":"192.0.2.2","ping":{"received":20},"osGuess":"Linux"}');
+CREATE TABLE observations (
+    scan_id        TEXT NOT NULL REFERENCES scans (id) ON DELETE CASCADE,
+    mac            TEXT NOT NULL,
+    ip             TEXT NOT NULL,
+    hostname       TEXT,
+    vendor         TEXT,
+    kind           TEXT NOT NULL,
+    randomized_mac INTEGER NOT NULL,
+    is_gateway     INTEGER NOT NULL,
+    is_self        INTEGER NOT NULL,
+    is_new         INTEGER NOT NULL,
+    ttl            INTEGER,
+    os_guess       TEXT,
+    netbios_name   TEXT,
+    snmp           TEXT,
+    upnp_json      TEXT,
+    mdns_json      TEXT,
+    PRIMARY KEY (scan_id, mac)
+  );
+INSERT INTO observations VALUES('scan-1','00:00:5e:00:53:01','192.0.2.1','router.example','Example Corp','router',0,1,0,0,64,NULL,NULL,NULL,NULL,'[]');
+INSERT INTO observations VALUES('scan-1','00:00:5e:00:53:02','192.0.2.2','printer.example','Example Corp','printer',0,0,0,0,64,NULL,NULL,NULL,NULL,'[]');
+INSERT INTO observations VALUES('scan-2','00:00:5e:00:53:01','192.0.2.1','router.example','Example Corp','router',0,1,0,0,64,NULL,NULL,NULL,NULL,'[]');
+INSERT INTO observations VALUES('scan-2','00:00:5e:00:53:02','192.0.2.2','printer.example','Example Corp','printer',0,0,0,0,64,NULL,NULL,NULL,NULL,'[]');
+CREATE TABLE services (
+    scan_id   TEXT NOT NULL REFERENCES scans (id) ON DELETE CASCADE,
+    mac       TEXT NOT NULL,
+    proto     TEXT NOT NULL DEFAULT 'tcp',
+    port      INTEGER NOT NULL,
+    service   TEXT NOT NULL,
+    banner    TEXT,
+    product   TEXT,
+    version   TEXT,
+    extrainfo TEXT,
+    cpe       TEXT,
+    source    TEXT NOT NULL CHECK (source IN ('builtin', 'nmap')),
+    PRIMARY KEY (scan_id, mac, proto, port)
+  );
+INSERT INTO services VALUES('deep-1','00:00:5e:00:53:02','tcp',23,'Telnet','login:',NULL,NULL,NULL,NULL,'builtin');
+INSERT INTO services VALUES('scan-1','00:00:5e:00:53:02','tcp',23,'Telnet','login:',NULL,NULL,NULL,NULL,'builtin');
+INSERT INTO services VALUES('scan-2','00:00:5e:00:53:02','tcp',23,'Telnet','login:',NULL,NULL,NULL,NULL,'builtin');
+CREATE TABLE script_results (
+    scan_id   TEXT NOT NULL REFERENCES scans (id) ON DELETE CASCADE,
+    mac       TEXT NOT NULL,
+    port      INTEGER NOT NULL,
+    script_id TEXT NOT NULL,
+    output    TEXT NOT NULL
+  );
+INSERT INTO script_results VALUES('deep-1','00:00:5e:00:53:02',23,'banner','login:');
+CREATE TABLE findings (
+    scan_id        TEXT NOT NULL REFERENCES scans (id) ON DELETE CASCADE,
+    finding_key    TEXT NOT NULL,   -- stable across scans, e.g. port:<mac>:23
+    severity       TEXT NOT NULL,
+    category       TEXT NOT NULL,
+    mac            TEXT,
+    title          TEXT NOT NULL,
+    detail         TEXT NOT NULL,
+    recommendation TEXT NOT NULL,
+    first_seen_at  TEXT NOT NULL,
+    PRIMARY KEY (scan_id, finding_key)
+  );
+INSERT INTO findings VALUES('scan-1','port:00:00:5e:00:53:02:23','high','service','00:00:5e:00:53:02','Telnet is open on printer.example','192.0.2.2:23','Disable Telnet','2026-01-01T10:00:00.000Z');
+INSERT INTO findings VALUES('scan-2','port:00:00:5e:00:53:02:23','high','service','00:00:5e:00:53:02','Telnet is open on printer.example','192.0.2.2:23','Disable Telnet','2026-01-01T10:00:00.000Z');
+CREATE INDEX scans_kind_time ON scans (kind, finished_at);
+CREATE INDEX scans_target ON scans (target_mac, finished_at);
+CREATE INDEX observations_mac ON observations (mac);
+CREATE INDEX services_mac_port ON services (mac, port);
+CREATE INDEX script_results_scan ON script_results (scan_id, mac, port);
+CREATE INDEX findings_key ON findings (finding_key);
+COMMIT;
+PRAGMA user_version = 1;

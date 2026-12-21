@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { getDb, tx, DATA_DIR } from "./db.ts";
+import { dataDir, getDb, tx } from "./db.ts";
 import { scoreFindings, deviceRiskScore } from "./scanner/analyze.ts";
 import { dhcpFindings, NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
 import type {
@@ -549,7 +549,7 @@ function legacyFindingKey(f: Finding): string {
 }
 
 function importLegacyJson() {
-  const file = path.join(DATA_DIR, "state.json");
+  const file = path.join(dataDir(), "state.json");
   if (!fs.existsSync(file)) return;
   const hasData = (db().prepare("SELECT COUNT(*) AS n FROM scans").get() as Row).n as number;
   if (hasData) return;

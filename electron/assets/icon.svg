@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1e293b" />
+      <stop offset="1" stop-color="#0b1120" />
+    </linearGradient>
+  </defs>
+  <!-- macOS icon grid: an 824pt rounded square centered in 1024 -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" />
+  <rect x="102" y="102" width="820" height="820" rx="183" stroke="#fff" stroke-opacity=".1" stroke-width="4" />
+  <g transform="translate(224 224) scale(18)" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round">
+    <circle cx="13.5" cy="13.5" r="10" />
+    <path d="m21 21 7.5 7.5" />
+    <path d="M8.5 11.5a7 7 0 0 1 10 0M11 14.7a3.5 3.5 0 0 1 5 0" stroke-width="2" />
+    <circle cx="13.5" cy="17.9" r="1.2" fill="#38bdf8" stroke="none" />
+  </g>
+</svg>

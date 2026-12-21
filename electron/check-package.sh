@@ -1,0 +1,46 @@
+#!/bin/bash
+# Checks the packaged app before it's released: the installer is intact, nothing private is inside, and the app opens.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail() { echo "FAILED: $1" >&2; exit 1; }
+
+dmg=$(ls release/*.dmg)
+work=$(mktemp -d)
+pid=""
+cleanup() {
+  [ -n "$pid" ] && kill "$pid" 2> /dev/null && wait "$pid" 2> /dev/null
+  hdiutil detach "$work/dmg" > /dev/null 2>&1
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+hdiutil verify -quiet "$dmg" || fail "the installer is damaged"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/dmg" "$dmg"
+cp -R "$work/dmg/Wi-Fi Detective.app" "$work/"
+app="$work/Wi-Fi Detective.app"
+resources="$app/Contents/Resources"
+
+codesign --verify --deep --strict "$app" || fail "the signature is invalid"
+echo "ok: installer and signature"
+
+[ -s "$resources/licenses/THIRD-PARTY-NOTICES.txt" ] && [ -s "$resources/LICENSES.chromium.html" ] || fail "license notices are missing"
+echo "ok: license notices"
+
+# Scan data is a map of someone's network, and build paths contain a username
+[ -z "$(find "$app" -name "*.db" -o -name "*.db-wal")" ] || fail "a database is in the package"
+if grep -aq "wifi-detective.db-wal\|<nmaprun " "$resources/app.asar"; then fail "scan data is in the package"; fi
+if grep -raqF "$HOME" "$app"; then fail "the package contains this computer's home folder path"; fi
+echo "ok: no scan data or home folder path"
+
+if curl -s -o /dev/null http://127.0.0.1:4546/; then fail "port 4546 is in use; quit Wi-Fi Detective first"; fi
+"$app/Contents/MacOS/Wi-Fi Detective" --user-data-dir="$work/data" > "$work/log" 2>&1 &
+pid=$!
+for _ in $(seq 60); do
+  curl -sf -o /dev/null http://127.0.0.1:4546/api/state && break
+  kill -0 "$pid" 2> /dev/null || { cat "$work/log"; fail "the app closed while starting"; }
+  sleep 0.5
+done
+curl -sf http://127.0.0.1:4546/api/state | grep -q '"lastScan":null' || { cat "$work/log"; fail "the app didn't start with an empty database"; }
+curl -sf http://127.0.0.1:4546/ | grep -q "<title>Wi-Fi Detective</title>" || fail "the dashboard didn't load"
+echo "ok: the app opens and shows the dashboard"

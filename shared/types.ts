@@ -118,6 +118,8 @@ export interface ScanHistoryEntry {
 
 export interface AppState {
   scanning: boolean;
+  /** The last scan stopped because macOS refused access to the local network */
+  networkBlocked: boolean;
   progress: ScanProgress | null;
   lastScan: ScanResult | null;
   history: ScanHistoryEntry[];

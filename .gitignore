@@ -1,7 +1,13 @@
 node_modules
 dist
+dist-electron/
+release/
 # Local scan data: a map of your home network. Never commit it.
 data/
+# Scan results and databases, wherever they end up
+*.xml
+*.db
+*.db-*
 
 .DS_Store
 .claude/settings.local.json

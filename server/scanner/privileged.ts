@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DATA_DIR } from "../db.ts";
+import { dataDir } from "../db.ts";
 import { attr } from "./nmap.ts";
 import { PORTS } from "./ports.ts";
 import { versionFindings } from "./versions.ts";
@@ -11,8 +11,8 @@ import type { DhcpCheck, DhcpServer, Finding, OpenPort, OsMatch, PrivilegedScanR
  * their own Terminal, and the app imports the XML file it writes. Root access stays with the user.
  */
 
-export const PRIV_DIR = path.join(DATA_DIR, "privileged");
-const IMPORTED_DIR = path.join(PRIV_DIR, "imported");
+const privDir = () => path.join(dataDir(), "privileged");
+const importedDir = () => path.join(privDir(), "imported");
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const IFACE = /^[a-z]+\d+$/;
@@ -22,8 +22,8 @@ export const macToFile = (mac: string) => mac.replace(/:/g, "-");
 export function buildCommand(opts: { nmapPath: string; ip: string; mac: string; iface: string }): { command: string; outputPath: string } {
   if (!IPV4.test(opts.ip)) throw new Error("Invalid IP address");
   if (!IFACE.test(opts.iface)) throw new Error("Invalid interface name");
-  fs.mkdirSync(PRIV_DIR, { recursive: true });
-  const outputPath = path.join(PRIV_DIR, `${macToFile(opts.mac)}.xml`);
+  fs.mkdirSync(privDir(), { recursive: true });
+  const outputPath = path.join(privDir(), `${macToFile(opts.mac)}.xml`);
   const args = [
     "-sS", // SYN scan of TCP
     "-sU", // UDP scan
@@ -50,8 +50,8 @@ export const NETWORK_CHECK_KEY = "network";
  */
 export function buildNetworkCheckCommand(opts: { nmapPath: string; iface: string }): { command: string; outputPath: string } {
   if (!IFACE.test(opts.iface)) throw new Error("Invalid interface name");
-  fs.mkdirSync(PRIV_DIR, { recursive: true });
-  const outputPath = path.join(PRIV_DIR, `${NETWORK_CHECK_KEY}.xml`);
+  fs.mkdirSync(privDir(), { recursive: true });
+  const outputPath = path.join(privDir(), `${NETWORK_CHECK_KEY}.xml`);
   const command = `sudo ${shellQuote(opts.nmapPath)} --script broadcast-dhcp-discover -e ${opts.iface} -oX ${shellQuote(outputPath)}`;
   return { command, outputPath };
 }
@@ -223,7 +223,7 @@ function completeXml(file: string): string | null {
 export function pendingResultFiles(macs: string[]): { mac: string; xml: string; file: string }[] {
   const out: { mac: string; xml: string; file: string }[] = [];
   for (const mac of macs) {
-    const file = path.join(PRIV_DIR, `${macToFile(mac)}.xml`);
+    const file = path.join(privDir(), `${macToFile(mac)}.xml`);
     const xml = completeXml(file);
     if (xml) out.push({ mac, xml, file });
   }
@@ -232,7 +232,7 @@ export function pendingResultFiles(macs: string[]): { mac: string; xml: string; 
 
 /** Move an imported file aside (works even though sudo made root its owner: only the folder's permissions matter). */
 export function archiveResultFile(file: string, suffix = "") {
-  fs.mkdirSync(IMPORTED_DIR, { recursive: true });
+  fs.mkdirSync(importedDir(), { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  fs.renameSync(file, path.join(IMPORTED_DIR, `${path.basename(file, ".xml")}-${stamp}${suffix}.xml`));
+  fs.renameSync(file, path.join(importedDir(), `${path.basename(file, ".xml")}-${stamp}${suffix}.xml`));
 }
