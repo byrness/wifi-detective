@@ -52,31 +52,23 @@ Each scan produces a 0–100 security score, a prioritized list of findings with
 Wi-Fi Detective is one Node process that scans the network, stores the results and serves the dashboard. It's TypeScript throughout: an Express server, a React dashboard built with Vite and Tailwind, and a shared set of types that keeps the two in step.
 
 ```mermaid
-flowchart LR
-  subgraph browser["Your browser"]
-    UI["Dashboard<br/>client/"]
-  end
-  subgraph app["Wi-Fi Detective, on 127.0.0.1 only"]
+flowchart TB
+  UI["Dashboard in your browser<br/>client/"]
+  subgraph app["Wi-Fi Detective server, on 127.0.0.1 only"]
     API["API and live updates<br/>server/index.ts"]
     SCAN["Scanner<br/>server/scanner/"]
-    STORE["Store<br/>server/store.ts"]
-    DB[("SQLite<br/>data/")]
+    STORE[("Store and SQLite<br/>server/store.ts")]
   end
-  LAN["Devices on<br/>your network"]
-  TERM["Terminal<br/>you run sudo nmap"]
-  XML["Result file<br/>data/privileged/"]
+  TERM["Your Terminal<br/>optional sudo nmap"]
+  LAN["Devices on your network"]
 
-  UI -- "actions (HTTP)" --> API
-  API -- "progress and results (SSE)" --> UI
+  UI <-- "HTTP and live events" --> API
   API --> SCAN
-  API --> STORE
+  API <--> STORE
   SCAN --> STORE
-  STORE --> DB
-  SCAN -- "ping, ARP, Bonjour, UPnP,<br/>TCP and UDP probes, nmap" --> LAN
-  UI -. "command to copy" .-> TERM
-  TERM --> LAN
-  TERM --> XML
-  XML -- "imported automatically" --> API
+  SCAN -- "scans" --> LAN
+  TERM -- "scans" --> LAN
+  TERM -- "result file" --> API
 ```
 
 ### What happens in a network scan
