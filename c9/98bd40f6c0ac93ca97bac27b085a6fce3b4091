@@ -1,0 +1,31 @@
+electron/licenses.mjs
+  s_ce71fe2124c175::t_2b06d64d15329e 1-48,50-53,55
+  s_ce71fe2124c175::t_2927410c03baa0 49,54,56
+electron/assets/icon.svg
+  s_ce71fe2124c175::t_ba66e12979ad1a 1-17
+electron/menu.ts
+  s_ce71fe2124c175::t_2b06d64d15329e 1,4-5,29-32
+electron-builder.yml
+  s_ce71fe2124c175::t_2927410c03baa0 13
+  s_ce71fe2124c175::t_2b06d64d15329e 4,8,10-12,15-16,18-21,27-30
+package.json
+  s_ce71fe2124c175::t_2b06d64d15329e 15,27,43-45
+pnpm-lock.yaml
+  s_ce71fe2124c175::t_c386a5dd455571 200,241-249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c998bd40f6c0ac93ca97bac27b085a6fce3b4091",
+  "prompts": {},
+  "sessions": {
+    "s_ce71fe2124c175": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b3997b6-5096-4bcb-a569-b93eef8c77bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
