@@ -5,10 +5,10 @@ import { DeviceDrawer } from "./components/DeviceDrawer.tsx";
 import { DevicesPanel } from "./components/DevicesPanel.tsx";
 import { FindingsPanel } from "./components/FindingsPanel.tsx";
 import { Header } from "./components/Header.tsx";
-import { Hero } from "./components/Hero.tsx";
 import { HistoryChart } from "./components/HistoryChart.tsx";
 import { DhcpPanel, NetworkPanel } from "./components/NetworkPanel.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { Summary } from "./components/Summary.tsx";
 import { cx, muted, rule } from "./components/ui.tsx";
 
 export function App() {
@@ -42,7 +42,7 @@ export function App() {
           Connecting to the scanner…
         </p>
       ) : (
-        <Hero
+        <Summary
           scan={scan}
           issues={actionable.length}
           risky={risky}

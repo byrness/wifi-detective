@@ -1,0 +1,195 @@
+import type { Device, ScanProgress, ScanResult } from "../../../shared/types.ts";
+import { deviceName, timeAgo } from "../format.ts";
+import { Button, Progress, cx } from "./ui.tsx";
+
+const PANEL = "rounded-2xl bg-slate-950/50 p-5 ring-1 ring-white/10 sm:p-6";
+
+export function Summary({
+  scan,
+  issues,
+  risky,
+  scanning,
+  busy,
+  connected,
+  progress,
+  error,
+  onScan,
+  onSelect,
+}: {
+  scan: ScanResult | null;
+  issues: number;
+  risky: Set<string | undefined>;
+  scanning: boolean;
+  busy: boolean;
+  connected: boolean;
+  progress: ScanProgress | null;
+  error: string | null;
+  onScan: () => void;
+  onSelect: (mac: string) => void;
+}) {
+  const count = (test: (d: Device) => boolean) => scan?.devices.filter(test).length ?? 0;
+  const untrusted = count((d) => !d.trusted);
+  const arrivals = count((d) => d.isNew);
+
+  const action = scanning ? (
+    <Progress message={progress?.message ?? "Starting…"} percent={progress?.percent ?? 0} onDark />
+  ) : (
+    <Button variant="primary" onClick={onScan} disabled={busy || !connected}>
+      {scan ? "Scan again" : "Scan network"}
+    </Button>
+  );
+  const failure = error && (
+    <p role="alert" className="mt-3 text-red-400">
+      The scan failed: {error}
+    </p>
+  );
+
+  return (
+    <div className="bg-slate-900 dark:border-b dark:border-slate-800">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <h1 className="sr-only">Network overview</h1>
+        {!scan ? (
+          <div className={cx(PANEL, "max-w-2xl")}>
+            <h2 className="font-display text-xl tracking-tight text-white">No scans yet</h2>
+            <p className="mt-2 mb-6 leading-6 text-slate-400">
+              A scan finds every device on your network, checks for risky open services and reviews your Wi-Fi security. It takes about a minute,
+              and the results stay on this computer.
+            </p>
+            {action}
+            {failure}
+          </div>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section aria-label="Security score" className={cx(PANEL, "flex flex-col justify-between gap-6")}>
+              <div className="flex items-center gap-5 sm:gap-7">
+                <ScoreDonut score={scan.score} />
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-display text-xl tracking-tight text-white sm:text-2xl">{scoreLabel(scan.score)}</h2>
+                  <p className="mt-1 mb-4 text-slate-400">
+                    {busy && !scanning
+                      ? "Waiting for the deep scan to finish"
+                      : `Scanned ${timeAgo(scan.finishedAt)}, took ${Math.round(scan.durationMs / 1000)}s`}
+                  </p>
+                  {action}
+                  {failure}
+                </div>
+              </div>
+              <dl className="grid grid-cols-2 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-4">
+                <Stat label="Devices online" value={scan.devices.length} />
+                <Stat label="New" value={arrivals} tone={arrivals ? "text-sky-400" : undefined} />
+                <Stat label="Not trusted" value={untrusted} />
+                <Stat label={issues === 1 ? "Issue" : "Issues"} value={issues} tone={issues ? "text-amber-400" : undefined} />
+              </dl>
+            </section>
+            <AddressMap cidr={scan.network.cidr} devices={scan.devices} risky={risky} onSelect={onSelect} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function scoreLabel(score: number) {
+  if (score >= 90) return "Looking good";
+  if (score >= 75) return "Mostly secure";
+  if (score >= 50) return "Needs attention";
+  return "At risk";
+}
+
+function Stat({ label, value, tone = "text-white" }: { label: string; value: number; tone?: string }) {
+  return (
+    <div className="flex flex-col-reverse">
+      <dt className="text-[13px] text-slate-400">{label}</dt>
+      <dd className={cx("font-display text-2xl tabular-nums", tone)}>{value}</dd>
+    </div>
+  );
+}
+
+function ScoreDonut({ score }: { score: number }) {
+  const r = 50;
+  const length = 2 * Math.PI * r;
+  const color = score >= 90 ? "text-emerald-400" : score >= 75 ? "text-sky-400" : score >= 50 ? "text-amber-400" : "text-red-400";
+  return (
+    <div role="img" aria-label={`Security score ${score} out of 100`} className="relative size-28 shrink-0 sm:size-36">
+      <svg viewBox="0 0 120 120" className="size-full -rotate-90" fill="none" strokeWidth="11">
+        <circle cx="60" cy="60" r={r} className="stroke-slate-800" />
+        {score > 0 && (
+          <circle
+            cx="60"
+            cy="60"
+            r={r}
+            stroke="currentColor"
+            strokeDasharray={`${(length * score) / 100} ${length}`}
+            className={cx("transition-[stroke-dasharray] duration-500", color)}
+          />
+        )}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-display text-3xl leading-none text-white tabular-nums sm:text-4xl">{score}</span>
+        <span className="mt-1 text-[13px] text-slate-400">of 100</span>
+      </div>
+    </div>
+  );
+}
+
+const CELL = {
+  issue: "bg-amber-400 hover:bg-amber-300",
+  trusted: "bg-sky-400 hover:bg-sky-300",
+  untrusted: "bg-slate-400 hover:bg-slate-200",
+};
+
+/** All 256 addresses in the scanned /24, with a clickable cell wherever a device answered. */
+function AddressMap({
+  cidr,
+  devices,
+  risky,
+  onSelect,
+}: {
+  cidr: string;
+  devices: Device[];
+  risky: Set<string | undefined>;
+  onSelect: (mac: string) => void;
+}) {
+  const byHost = new Map(devices.map((d) => [Number(d.ip.split(".")[3]), d]));
+  return (
+    <figure className={PANEL}>
+      <figcaption className="mb-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <span className="font-medium text-white">Address map</span>
+        <span className="font-mono text-[13px] text-slate-400">{cidr}</span>
+      </figcaption>
+      <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1 sm:grid-cols-[repeat(32,minmax(0,1fr))] sm:gap-[5px]">
+        {Array.from({ length: 256 }, (_, i) => {
+          const d = byHost.get(i);
+          if (!d) return <span key={i} className="aspect-square rounded-[3px] bg-slate-800" />;
+          const state = risky.has(d.mac) ? "issue" : d.trusted ? "trusted" : "untrusted";
+          const label = `${deviceName(d)}, ${d.ip}${state === "issue" ? ", has an issue" : state === "trusted" ? ", trusted" : ", not trusted yet"}`;
+          return (
+            <button
+              key={i}
+              type="button"
+              title={label}
+              aria-label={label}
+              onClick={() => onSelect(d.mac)}
+              className={cx("aspect-square rounded-[3px]", CELL[state])}
+            />
+          );
+        })}
+      </div>
+      <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-400">
+        <Key className="bg-sky-400">Trusted</Key>
+        <Key className="bg-slate-400">Not trusted yet</Key>
+        <Key className="bg-amber-400">Has an issue</Key>
+        <Key className="bg-slate-800">No answer</Key>
+      </ul>
+    </figure>
+  );
+}
+
+function Key({ className, children }: { className: string; children: React.ReactNode }) {
+  return (
+    <li className="flex items-center gap-2">
+      <span className={cx("size-2.5 rounded-[3px]", className)} aria-hidden />
+      {children}
+    </li>
+  );
+}
