@@ -8,6 +8,7 @@ export function Summary({
   scan,
   issues,
   risky,
+  blocked,
   scanning,
   busy,
   connected,
@@ -19,6 +20,7 @@ export function Summary({
   scan: ScanResult | null;
   issues: number;
   risky: Set<string | undefined>;
+  blocked: boolean;
   scanning: boolean;
   busy: boolean;
   connected: boolean;
@@ -48,6 +50,7 @@ export function Summary({
     <div className="bg-slate-900 dark:border-b dark:border-slate-800">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <h1 className="sr-only">Network overview</h1>
+        {blocked && !scanning && <BlockedNotice hasResults={!!scan} />}
         {!scan ? (
           <div className={cx(PANEL, "max-w-2xl")}>
             <h2 className="font-display text-xl tracking-tight text-white">No scans yet</h2>
@@ -85,6 +88,32 @@ export function Summary({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const isDesktopApp = navigator.userAgent.includes("Electron");
+
+function BlockedNotice({ hasResults }: { hasResults: boolean }) {
+  return (
+    <div role="alert" className={cx(PANEL, "mb-6 ring-amber-400/60!")}>
+      <h2 className="font-display text-xl tracking-tight text-amber-400">macOS is blocking the scan</h2>
+      <p className="mt-2 max-w-3xl leading-6 text-slate-300">
+        Wi-Fi Detective can’t reach the devices on your network, so the scan was stopped.
+        {hasResults && " The results below are from an earlier scan."}
+      </p>
+      <p className="mt-2 max-w-3xl leading-6 text-slate-300">
+        In System Settings, go to Privacy &amp; Security, then Local Network. Turn on{" "}
+        {isDesktopApp ? "Wi-Fi Detective" : "the app you started it from, such as Terminal or node"}, then scan again.
+      </p>
+      <a
+        href="x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"
+        target="_blank"
+        rel="noreferrer"
+        className="mt-4 inline-block font-medium text-sky-400 hover:text-sky-300"
+      >
+        Open Local Network settings
+      </a>
     </div>
   );
 }

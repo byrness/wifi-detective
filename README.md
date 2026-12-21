@@ -55,7 +55,7 @@ Wi-Fi Detective is one Node process that scans the network, stores the results a
 flowchart TB
   UI["Dashboard in your browser<br/>client/"]
   subgraph app["Wi-Fi Detective server, on 127.0.0.1 only"]
-    API["API and live updates<br/>server/index.ts"]
+    API["API and live updates<br/>server/app.ts"]
     SCAN["Scanner<br/>server/scanner/"]
     STORE[("Store and SQLite<br/>server/store.ts")]
   end
@@ -89,7 +89,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. Only
 | --- | --- |
 | `client/src/` | React dashboard. `api.ts` handles all communication with the server |
 | `shared/types.ts` | Types used by both the server and the dashboard |
-| `server/index.ts` | API routes, live updates and importing privileged scan results |
+| `server/app.ts` | API routes, live updates and importing privileged scan results |
 | `server/store.ts`, `server/db.ts` | Saving and reading scans, database setup and migrations |
 | `server/scanner/scan.ts` | Runs the steps above in order |
 | `server/scanner/network.ts`, `discovery.ts` | Network details and finding devices |

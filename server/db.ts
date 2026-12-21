@@ -2,8 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-export const DATA_DIR = process.env.WIFI_DETECTIVE_DATA ?? path.resolve(import.meta.dirname, "../data");
-export const DB_FILE = path.join(DATA_DIR, "wifi-detective.db");
+let dir: string | null = null;
+let closed = false;
+
+/** Must be called before the database is first used. */
+export function setDataDir(d: string) {
+  dir = d;
+}
+
+/** Folder holding the database and privileged scan files. */
+export function dataDir(): string {
+  if (!dir) throw new Error("The data folder hasn't been set");
+  return dir;
+}
 
 /**
  * Schema migrations, applied in order. PRAGMA user_version records how many have run.
@@ -153,19 +164,64 @@ const MIGRATIONS: (string | Migration)[] = [
   `,
 ];
 
+const KEEP_BACKUPS = 3;
+
+/** The database was last used by a newer version, whose structure this one doesn't know. */
+export class DatabaseTooNewError extends Error {
+  constructor() {
+    super("Your scan data was last used by a newer version of Wi-Fi Detective. Install the latest version to open it. Your data hasn't been changed.");
+  }
+}
+
 let db: DatabaseSync | null = null;
 
 export function getDb(): DatabaseSync {
   if (db) return db;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  db = new DatabaseSync(DB_FILE);
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
-  migrate(db);
+  if (closed) throw new Error("The database is closed"); // e.g. a scan finishing while the app quits
+  fs.mkdirSync(dataDir(), { recursive: true });
+  const opened = new DatabaseSync(path.join(dataDir(), "wifi-detective.db"));
+  try {
+    const version = schemaVersion(opened);
+    if (version > MIGRATIONS.length) throw new DatabaseTooNewError();
+    opened.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
+    if (version > 0 && version < MIGRATIONS.length) upgradeWithBackup(opened, version);
+    else migrate(opened);
+  } catch (e) {
+    opened.close();
+    throw e;
+  }
+  db = opened;
   return db;
 }
 
+const schemaVersion = (d: DatabaseSync) => Number((d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+
+/** Saves a complete copy before the structure changes, and keeps the newest few. If the copy fails, nothing is upgraded. */
+function upgradeWithBackup(d: DatabaseSync, version: number) {
+  const folder = path.join(dataDir(), "backups");
+  fs.mkdirSync(folder, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const backup = path.join(folder, `${stamp}-v${version}.db`);
+  d.prepare("VACUUM INTO ?").run(backup);
+  try {
+    migrate(d);
+  } catch (e) {
+    // Nothing changed, so this copy is redundant. Without this, retrying would push out older backups.
+    if (schemaVersion(d) === version) fs.rmSync(backup);
+    throw e;
+  }
+  const backups = fs.readdirSync(folder).filter((f) => /^\d{4}-.*-v\d+\.db$/.test(f)).sort(); // names start with the date
+  for (const old of backups.slice(0, -KEEP_BACKUPS)) fs.rmSync(path.join(folder, old));
+}
+
+export function closeDb() {
+  closed = true;
+  db?.close();
+  db = null;
+}
+
 function migrate(d: DatabaseSync) {
-  const current = Number((d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+  const current = schemaVersion(d);
   for (let i = current; i < MIGRATIONS.length; i++) {
     const m = MIGRATIONS[i]!;
     const { sql, foreignKeysOff } = typeof m === "string" ? { sql: m, foreignKeysOff: false } : m;

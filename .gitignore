@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-electron/
+release/
 # Local scan data: a map of your home network. Never commit it.
 data/
 

@@ -1,15 +1,20 @@
 {
   "name": "wifi-detective",
+  "productName": "Wi-Fi Detective",
   "version": "0.1.0",
   "private": true,
   "description": "Scan your local Wi-Fi network for unknown devices and risky services, with a localhost web console.",
   "license": "MIT",
   "type": "module",
+  "main": "dist-electron/main.js",
   "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "concurrently -k -n server,client -c cyan,magenta \"NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx watch server/index.ts\" \"vite\"",
     "build": "vite build",
     "start": "vite build && NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/index.ts",
+    "app:compile": "vite build && vite build -c vite.electron.config.ts",
+    "app:start": "pnpm app:compile && electron .",
+    "app:build": "pnpm app:compile && electron-builder --mac --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "engines": {
@@ -36,6 +41,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",

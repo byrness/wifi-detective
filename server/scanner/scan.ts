@@ -1,8 +1,9 @@
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { getNetworkInfo, hostsToScan } from "./network.ts";
-import { pingSweep, readArpTable, reverseLookup, mdnsBrowse, ssdpDiscover, lookupVendor } from "./discovery.ts";
+import { pingSweep, readArpTable, reverseLookup, mdnsBrowse, ssdpDiscover, lookupVendor, type ArpEntry } from "./discovery.ts";
 import { scanPorts } from "./ports.ts";
+import { requireLocalNetwork } from "./access.ts";
 import { netbios, snmpPublic, guessOs } from "./probes.ts";
 import { nmapVersionScan, applyNmap } from "./nmap.ts";
 import { analyze, arpAnomalies, classifyDevice, deviceRiskScore } from "./analyze.ts";
@@ -16,6 +17,11 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
 
   report("network", 2, "Reading network configuration…");
   const net = await getNetworkInfo();
+
+  // Without permission the scan would find nothing wrong because it couldn't look, so check before and after the sweep
+  const waiting = () => report("access", 3, "Waiting for you to allow local network access…");
+  const neighbors = (entries: ArpEntry[]) => entries.map((e) => e.ip).filter((ip) => ip !== net.ip && ip !== net.gateway);
+  await requireLocalNetwork(neighbors(await readArpTable(net.interface)), waiting);
 
   // Passive discovery first: Bonjour/UPnP replies are easy to miss while the sweep saturates the network
   report("discover", 4, "Listening for Bonjour and UPnP announcements…");
@@ -40,12 +46,15 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
     arp = await readArpTable(net.interface);
   }
 
+  const others = neighbors(arp);
+  if (!others.some((ip) => ttls.has(ip) || mdns.has(ip) || ssdp.has(ip))) await requireLocalNetwork(others, waiting, 0);
+
   // Merge ARP entries into a device list keyed by MAC (first IP wins; duplicates are flagged separately)
   const byMac = new Map<string, string>();
   for (const e of arp) if (!byMac.has(e.mac)) byMac.set(e.mac, e.ip);
   if (net.mac) byMac.set(net.mac, net.ip);
   const ips = [...byMac.values()];
-  const others = ips.filter((ip) => ip !== net.ip);
+  const targetIps = ips.filter((ip) => ip !== net.ip);
 
   // Names and one-packet UDP checks: router DNS, NetBIOS machine names, SNMP with the default community
   report("names", 44, `Resolving names and probing UDP services on ${ips.length} devices…`);
@@ -53,14 +62,14 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
   const snmp = new Map<string, string>();
   const [rdns] = await Promise.all([
     reverseLookup(ips, net.gateway),
-    mapLimit(others, 32, async (ip) => {
+    mapLimit(targetIps, 32, async (ip) => {
       const [n, s] = await Promise.all([netbios(ip), snmpPublic(ip)]);
       if (n) nb.set(ip, n);
       if (s) snmp.set(ip, s);
     }),
   ]);
 
-  let openPorts: Map<string, OpenPort[]> = await scanPorts(others, (done, total) =>
+  let openPorts: Map<string, OpenPort[]> = await scanPorts(targetIps, (done, total) =>
     report("ports", 50 + (done / total) * 30, `Checking common services — ${done}/${total} probes`),
   );
 

@@ -46,6 +46,7 @@ export function App() {
           scan={scan}
           issues={actionable.length}
           risky={risky}
+          blocked={state.networkBlocked}
           scanning={scanning}
           busy={busy}
           connected={connected}

@@ -1,0 +1,16 @@
+appId: io.github.byrness.wifi-detective
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+npmRebuild: false # no native modules
+mac:
+  target: dir
+  category: public.app-category.utilities
+  identity: "-" # ad-hoc signature: enough to run, not enough to skip Gatekeeper's warning
+  hardenedRuntime: false
+  extendInfo:
+    NSLocalNetworkUsageDescription: Wi-Fi Detective scans your network to find devices and check them for risks.
+afterPack: ./electron/after-pack.mjs
