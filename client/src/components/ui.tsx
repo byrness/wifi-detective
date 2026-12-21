@@ -59,7 +59,7 @@ export function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className={cx("border-t py-12 first:border-t-0 first:pt-0", rule)}>
+    <section aria-labelledby={`${id}-title`}>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <h2 id={`${id}-title`} className={cx("font-display text-2xl tracking-tight", strong)}>
           {title}

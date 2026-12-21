@@ -1,17 +1,20 @@
-import { useState } from "react";
 import { Check } from "lucide-react";
 import type { Device, DeviceKind } from "../../../shared/types.ts";
 import { deviceName, shortVendor } from "../format.ts";
 import { KIND_LABEL, KindIcon } from "./icons.tsx";
+import { kindCounts } from "./Sidebar.tsx";
 import { FilterTabs, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
 
-type Filter = "all" | "untrusted" | "new" | "risky";
+export type DeviceFilter = "all" | "untrusted" | "new" | "risky";
 
 export function DevicesPanel({
   devices,
   risky,
   query,
   kind,
+  onKind,
+  filter,
+  onFilter,
   onClear,
   onSelect,
 }: {
@@ -19,24 +22,26 @@ export function DevicesPanel({
   risky: Set<string | undefined>;
   query: string;
   kind: DeviceKind | null;
+  onKind: (k: DeviceKind | null) => void;
+  filter: DeviceFilter;
+  onFilter: (f: DeviceFilter) => void;
   onClear: () => void;
   onSelect: (mac: string) => void;
 }) {
-  const [filter, setFilter] = useState<Filter>("all");
   const q = query.trim().toLowerCase();
 
   const matching = devices.filter((d) => {
     if (kind && d.kind !== kind) return false;
     return !q || [deviceName(d), d.ip, d.mac, d.vendor, d.hostname, KIND_LABEL[d.kind]].join(" ").toLowerCase().includes(q);
   });
-  const is: Record<Filter, (d: Device) => boolean> = {
+  const is: Record<DeviceFilter, (d: Device) => boolean> = {
     all: () => true,
     untrusted: (d) => !d.trusted,
     new: (d) => d.isNew,
     risky: (d) => risky.has(d.mac),
   };
   const shown = matching.filter(is[filter]);
-  const tab = (key: Filter, label: string) => ({ key, label, count: matching.filter(is[key]).length });
+  const tab = (key: DeviceFilter, label: string) => ({ key, label, count: matching.filter(is[key]).length });
 
   return (
     <Section
@@ -46,11 +51,26 @@ export function DevicesPanel({
         <FilterTabs
           label="Filter devices"
           value={filter}
-          onChange={setFilter}
+          onChange={onFilter}
           tabs={[tab("all", "All"), tab("untrusted", "Not trusted"), tab("new", "New"), tab("risky", "With issues")]}
         />
       }
     >
+      <label className="mb-5 flex items-center gap-3 lg:hidden">
+        Device type
+        <select
+          value={kind ?? ""}
+          onChange={(e) => onKind((e.target.value || null) as DeviceKind | null)}
+          className="rounded-lg bg-white px-3 py-2 text-base text-slate-900 ring-1 ring-slate-300 sm:text-sm dark:bg-slate-800 dark:text-white dark:ring-slate-600"
+        >
+          <option value="">All devices ({devices.length})</option>
+          {kindCounts(devices, kind).map(({ k, count }) => (
+            <option key={k} value={k}>
+              {KIND_LABEL[k]} ({count})
+            </option>
+          ))}
+        </select>
+      </label>
       {(q || kind) && (
         <p className="mb-4">
           Showing {kind ? KIND_LABEL[kind].toLowerCase() : "devices"}

@@ -30,6 +30,7 @@ export function DeviceDrawer({
   privRequest,
   privResult,
   onClose,
+  onGoToDhcp,
 }: {
   device: Device;
   findings: Finding[];
@@ -40,6 +41,7 @@ export function DeviceDrawer({
   privRequest: PrivilegedRequest | null;
   privResult: PrivilegedScanResult | null;
   onClose: () => void;
+  onGoToDhcp: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(d.nickname ?? "");
@@ -194,11 +196,7 @@ export function DeviceDrawer({
           device={d}
           request={privRequest}
           result={privResult}
-          onGoToDhcp={() => {
-            onClose();
-            // wait for the panel to unmount, which unlocks page scrolling
-            setTimeout(() => document.getElementById("dhcp")?.scrollIntoView(), 50);
-          }}
+          onGoToDhcp={onGoToDhcp}
         />
       )}
     </dialog>

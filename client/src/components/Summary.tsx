@@ -1,25 +1,11 @@
 import type { Device, ScanProgress, ScanResult } from "../../../shared/types.ts";
 import { deviceName, timeAgo } from "../format.ts";
-import { Button, Progress, cx } from "./ui.tsx";
+import { Button, ErrorText, Progress, cx, muted, rule, strong } from "./ui.tsx";
 
-const PANEL = "rounded-2xl bg-slate-950/50 p-5 ring-1 ring-white/10 sm:p-6";
+const PANEL = "rounded-2xl bg-slate-900 p-5 ring-1 ring-white/10 sm:p-6 dark:bg-slate-950/50";
 
-export function Summary({
-  scan,
-  issues,
-  risky,
-  blocked,
-  scanning,
-  busy,
-  connected,
-  progress,
-  error,
-  onScan,
-  onSelect,
-}: {
+interface Status {
   scan: ScanResult | null;
-  issues: number;
-  risky: Set<string | undefined>;
   blocked: boolean;
   scanning: boolean;
   busy: boolean;
@@ -27,19 +13,60 @@ export function Summary({
   progress: ScanProgress | null;
   error: string | null;
   onScan: () => void;
-  onSelect: (mac: string) => void;
-}) {
-  const count = (test: (d: Device) => boolean) => scan?.devices.filter(test).length ?? 0;
-  const untrusted = count((d) => !d.trusted);
-  const arrivals = count((d) => d.isNew);
+}
 
-  const action = scanning ? (
-    <Progress message={progress?.message ?? "Starting…"} percent={progress?.percent ?? 0} onDark />
+const lastScan = ({ scan, busy, scanning }: Status) =>
+  busy && !scanning ? "Waiting for the deep scan to finish" : scan && `Scanned ${timeAgo(scan.finishedAt)}, took ${Math.round(scan.durationMs / 1000)}s`;
+
+function ScanAction({ scan, scanning, busy, connected, progress, onScan, onDark }: Status & { onDark?: boolean }) {
+  return scanning ? (
+    <Progress message={progress?.message ?? "Starting…"} percent={progress?.percent ?? 0} onDark={onDark} />
   ) : (
     <Button variant="primary" onClick={onScan} disabled={busy || !connected}>
       {scan ? "Scan again" : "Scan network"}
     </Button>
   );
+}
+
+/** The score and scan button, kept in reach on every view except the overview. */
+export function StatusBar(status: Status & { scan: ScanResult }) {
+  const { scan, scanning, blocked, error } = status;
+  return (
+    <div className={cx("mb-8 border-b pb-6", rule)}>
+      {blocked && !scanning && <BlockedNotice hasResults />}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <a href="#overview" className="group flex items-center gap-3" aria-label={`Security score ${scan.score} out of 100, go to the overview`}>
+          <span className={cx("font-display text-2xl tabular-nums", scoreColor(scan.score, true))}>{scan.score}</span>
+          <span className={cx("font-medium group-hover:underline", strong)}>{scoreLabel(scan.score)}</span>
+        </a>
+        {!scanning && <span className={cx("mr-auto", muted)}>{lastScan(status)}</span>}
+        <div className={cx(scanning && "min-w-64 flex-1")}>
+          <ScanAction {...status} />
+        </div>
+      </div>
+      {error && (
+        <div className="mt-3">
+          <ErrorText>The scan failed: {error}</ErrorText>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Summary({
+  issues,
+  risky,
+  onSelect,
+  ...status
+}: Status & {
+  issues: number;
+  risky: Set<string | undefined>;
+  onSelect: (mac: string) => void;
+}) {
+  const { scan, scanning, blocked, error } = status;
+  const count = (test: (d: Device) => boolean) => scan?.devices.filter(test).length ?? 0;
+  const untrusted = count((d) => !d.trusted);
+  const arrivals = count((d) => d.isNew);
   const failure = error && (
     <p role="alert" className="mt-3 text-red-400">
       The scan failed: {error}
@@ -47,48 +74,42 @@ export function Summary({
   );
 
   return (
-    <div className="bg-slate-900 dark:border-b dark:border-slate-800">
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <h1 className="sr-only">Network overview</h1>
-        {blocked && !scanning && <BlockedNotice hasResults={!!scan} />}
-        {!scan ? (
-          <div className={cx(PANEL, "max-w-2xl")}>
-            <h2 className="font-display text-xl tracking-tight text-white">No scans yet</h2>
-            <p className="mt-2 mb-6 leading-6 text-slate-400">
-              A scan finds every device on your network, checks for risky open services and reviews your Wi-Fi security. It takes about a minute,
-              and the results stay on this computer.
-            </p>
-            {action}
-            {failure}
-          </div>
-        ) : (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section aria-label="Security score" className={cx(PANEL, "flex flex-col justify-between gap-6")}>
-              <div className="flex items-center gap-5 sm:gap-7">
-                <ScoreDonut score={scan.score} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-xl tracking-tight text-white sm:text-2xl">{scoreLabel(scan.score)}</h2>
-                  <p className="mt-1 mb-4 text-slate-400">
-                    {busy && !scanning
-                      ? "Waiting for the deep scan to finish"
-                      : `Scanned ${timeAgo(scan.finishedAt)}, took ${Math.round(scan.durationMs / 1000)}s`}
-                  </p>
-                  {action}
-                  {failure}
-                </div>
+    <>
+      <h1 className="sr-only">Network overview</h1>
+      {blocked && !scanning && <BlockedNotice hasResults={!!scan} />}
+      {!scan ? (
+        <div className={cx(PANEL, "max-w-2xl")}>
+          <h2 className="font-display text-xl tracking-tight text-white">No scans yet</h2>
+          <p className="mt-2 mb-6 leading-6 text-slate-400">
+            A scan finds every device on your network, checks for risky open services and reviews your Wi-Fi security. It takes about a minute, and
+            the results stay on this computer.
+          </p>
+          <ScanAction {...status} onDark />
+          {failure}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <section aria-label="Security score" className={cx(PANEL, "space-y-6")}>
+            <div className="flex items-center gap-5 sm:gap-7">
+              <ScoreDonut score={scan.score} />
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-xl tracking-tight text-white sm:text-2xl">{scoreLabel(scan.score)}</h2>
+                <p className="mt-1 mb-4 text-slate-400">{lastScan(status)}</p>
+                <ScanAction {...status} onDark />
+                {failure}
               </div>
-              <dl className="grid grid-cols-2 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-4">
-                <Stat label="Devices online" value={scan.devices.length} />
-                <Stat label="New" value={arrivals} tone={arrivals ? "text-sky-400" : undefined} />
-                <Stat label="Not trusted" value={untrusted} />
-                <Stat label={issues === 1 ? "Issue" : "Issues"} value={issues} tone={issues ? "text-amber-400" : undefined} />
-              </dl>
-            </section>
-            <AddressMap cidr={scan.network.cidr} devices={scan.devices} risky={risky} onSelect={onSelect} />
-          </div>
-        )}
-      </div>
-    </div>
+            </div>
+            <dl className="grid grid-cols-2 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-4">
+              <Stat label="Devices online" value={scan.devices.length} />
+              <Stat label="New" value={arrivals} tone={arrivals ? "text-sky-400" : undefined} />
+              <Stat label="Not trusted" value={untrusted} />
+              <Stat label={issues === 1 ? "Issue" : "Issues"} value={issues} tone={issues ? "text-amber-400" : undefined} />
+            </dl>
+          </section>
+          <AddressMap cidr={scan.network.cidr} devices={scan.devices} risky={risky} onSelect={onSelect} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -100,7 +121,7 @@ function BlockedNotice({ hasResults }: { hasResults: boolean }) {
       <h2 className="font-display text-xl tracking-tight text-amber-400">macOS is blocking the scan</h2>
       <p className="mt-2 max-w-3xl leading-6 text-slate-300">
         Wi-Fi Detective can’t reach the devices on your network, so the scan was stopped.
-        {hasResults && " The results below are from an earlier scan."}
+        {hasResults && " The results shown are from an earlier scan."}
       </p>
       <p className="mt-2 max-w-3xl leading-6 text-slate-300">
         In System Settings, go to Privacy &amp; Security, then Local Network. Turn on{" "}
@@ -125,6 +146,14 @@ function scoreLabel(score: number) {
   return "At risk";
 }
 
+/** Darker shades are needed for text on the light theme's white background. */
+function scoreColor(score: number, onPage = false) {
+  if (score >= 90) return onPage ? "text-emerald-700 dark:text-emerald-400" : "text-emerald-400";
+  if (score >= 75) return onPage ? "text-sky-700 dark:text-sky-400" : "text-sky-400";
+  if (score >= 50) return onPage ? "text-amber-700 dark:text-amber-400" : "text-amber-400";
+  return onPage ? "text-red-700 dark:text-red-400" : "text-red-400";
+}
+
 function Stat({ label, value, tone = "text-white" }: { label: string; value: number; tone?: string }) {
   return (
     <div className="flex flex-col-reverse">
@@ -137,7 +166,6 @@ function Stat({ label, value, tone = "text-white" }: { label: string; value: num
 function ScoreDonut({ score }: { score: number }) {
   const r = 50;
   const length = 2 * Math.PI * r;
-  const color = score >= 90 ? "text-emerald-400" : score >= 75 ? "text-sky-400" : score >= 50 ? "text-amber-400" : "text-red-400";
   return (
     <div role="img" aria-label={`Security score ${score} out of 100`} className="relative size-28 shrink-0 sm:size-36">
       <svg viewBox="0 0 120 120" className="size-full -rotate-90" fill="none" strokeWidth="11">
@@ -149,7 +177,7 @@ function ScoreDonut({ score }: { score: number }) {
             r={r}
             stroke="currentColor"
             strokeDasharray={`${(length * score) / 100} ${length}`}
-            className={cx("transition-[stroke-dasharray] duration-500", color)}
+            className={cx("transition-[stroke-dasharray] duration-500", scoreColor(score))}
           />
         )}
       </svg>

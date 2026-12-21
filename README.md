@@ -127,7 +127,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 
 | Path | What it does |
 | --- | --- |
-| `client/src/` | React dashboard. `api.ts` handles all communication with the server |
+| `client/src/` | React dashboard. `views.ts` lists its pages, and `api.ts` handles all communication with the server |
 | `electron/` | The Mac app: window, menus, icon, license notices and packaging checks |
 | `electron-builder.yml`, `vite.electron.config.ts` | How the Mac app is bundled and packaged |
 | `.github/workflows/release.yml` | Builds and checks the installer for a release |

@@ -1,89 +1,102 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Device, DeviceKind } from "../../../shared/types.ts";
+import { VIEWS, type View } from "../views.ts";
 import { KIND_LABEL } from "./icons.tsx";
-import { cx, strong } from "./ui.tsx";
+import { cx, rule } from "./ui.tsx";
 
-const SECTIONS = [
-  ["findings", "Findings"],
-  ["devices", "Devices"],
-  ["network", "Network"],
-  ["dhcp", "DHCP servers"],
-  ["history", "Scan history"],
-] as const;
+interface NavProps {
+  view: View;
+  /** Devices was chosen from the menu, so show the full list even if it's already open */
+  onDevices: () => void;
+}
+
+/** Device types on this network, most common first. The chosen one stays listed even if a new scan finds none. */
+export const kindCounts = (devices: Device[], chosen: DeviceKind | null) =>
+  (Object.keys(KIND_LABEL) as DeviceKind[])
+    .map((k) => ({ k, count: devices.filter((d) => d.kind === k).length }))
+    .filter((x) => x.count > 0 || x.k === chosen)
+    .sort((a, b) => b.count - a.count);
 
 export function Sidebar({
+  view,
+  onDevices,
   devices,
   kind,
   onKind,
-}: {
+}: NavProps & {
   devices: Device[];
   kind: DeviceKind | null;
   onKind: (k: DeviceKind | null) => void;
 }) {
-  const [active, setActive] = useState<string>("findings");
-
-  useEffect(() => {
-    const onScroll = () => {
-      let current: string = SECTIONS[0][0];
-      for (const [id] of SECTIONS) if ((document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < 200) current = id;
-      const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      setActive(atEnd ? SECTIONS[SECTIONS.length - 1]![0] : current);
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  const kinds = (Object.keys(KIND_LABEL) as DeviceKind[])
-    .map((k) => ({ k, count: devices.filter((d) => d.kind === k).length }))
-    .filter((x) => x.count > 0)
-    .sort((a, b) => b.count - a.count);
-
+  const type = (k: DeviceKind | null, label: string, count: number) => (
+    <li key={label}>
+      <button
+        type="button"
+        aria-pressed={kind === k}
+        onClick={() => onKind(k)}
+        className={cx("flex w-full justify-between py-1.5 pl-8 text-left", kind === k ? ON : OFF)}
+      >
+        {label} <span className="tabular-nums">{count}</span>
+      </button>
+    </li>
+  );
   return (
-    <nav aria-label="Dashboard" className="sticky top-16 hidden max-h-[calc(100vh-4rem)] w-56 shrink-0 overflow-y-auto py-14 pl-1 lg:block">
-      <NavGroup title="This network">
-        {SECTIONS.map(([id, label]) => (
+    <nav aria-label="Dashboard" className="sticky top-16 hidden max-h-[calc(100vh-4rem)] w-56 shrink-0 overflow-y-auto py-10 pl-1 lg:block">
+      <ul className={cx("border-l", rule)}>
+        {VIEWS.map(([id, label]) => (
           <li key={id}>
-            <a href={`#${id}`} aria-current={active === id ? "location" : undefined} className={itemCls(active === id)}>
+            <a
+              href={`#${id}`}
+              aria-current={view === id ? "page" : undefined}
+              onClick={id === "devices" ? onDevices : undefined}
+              className={cx(
+                "-ml-px block border-l py-1.5 pl-4",
+                view === id ? cx("border-sky-500", ON) : cx("border-transparent hover:border-slate-400 dark:hover:border-slate-500", OFF),
+              )}
+            >
               {label}
             </a>
+            {id === "devices" && view === id && (
+              <ul aria-label="Device types" className="mb-2">
+                {type(null, "All devices", devices.length)}
+                {kindCounts(devices, kind).map(({ k, count }) => type(k, KIND_LABEL[k], count))}
+              </ul>
+            )}
           </li>
         ))}
-      </NavGroup>
-      <NavGroup title="Device types">
-        {kinds.map(({ k, count }) => (
-          <li key={k}>
-            <button
-              type="button"
-              aria-pressed={kind === k}
-              onClick={() => {
-                onKind(kind === k ? null : k);
-                document.getElementById("devices")?.scrollIntoView();
-              }}
-              className={cx(itemCls(kind === k), "flex w-full justify-between text-left")}
-            >
-              {KIND_LABEL[k]} <span className="tabular-nums">{count}</span>
-            </button>
-          </li>
-        ))}
-      </NavGroup>
+      </ul>
     </nav>
   );
 }
 
-const itemCls = (on: boolean) =>
-  cx(
-    "-ml-px block border-l py-1.5 pl-4",
-    on
-      ? "border-sky-500 font-medium text-sky-700 dark:text-sky-400"
-      : "border-transparent text-slate-500 hover:border-slate-400 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-500 dark:hover:text-white",
-  );
-
-function NavGroup({ title, children }: { title: string; children: React.ReactNode }) {
+/** Replaces the sidebar when the window is too narrow for it. */
+export function ViewTabs({ view, onDevices }: NavProps) {
+  const bar = useRef<HTMLElement>(null);
+  // Keep the current tab in sight when the row is wider than the window
+  useEffect(() => {
+    const tab = bar.current?.querySelector<HTMLElement>("[aria-current]");
+    if (tab) bar.current!.scrollLeft = tab.offsetLeft - (bar.current!.clientWidth - tab.offsetWidth) / 2;
+  }, [view]);
   return (
-    <div className="mb-9">
-      <h2 className={cx("mb-3 font-display font-medium", strong)}>{title}</h2>
-      <ul className="border-l border-slate-200 dark:border-slate-800">{children}</ul>
-    </div>
+    <nav
+      ref={bar}
+      aria-label="Dashboard"
+      className={cx("sticky top-16 z-20 flex gap-6 overflow-x-auto border-b bg-white px-4 [scrollbar-width:none] sm:px-6 lg:hidden dark:bg-slate-900", rule)}
+    >
+      {VIEWS.map(([id, label]) => (
+        <a
+          key={id}
+          href={`#${id}`}
+          aria-current={view === id ? "page" : undefined}
+          onClick={id === "devices" ? onDevices : undefined}
+          className={cx("shrink-0 border-b-2 py-3 whitespace-nowrap -outline-offset-2!", view === id ? cx("border-sky-500", ON) : cx("border-transparent", OFF))}
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
   );
 }
+
+const ON = "font-medium text-sky-700 dark:text-sky-400";
+const OFF = "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white";

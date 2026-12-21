@@ -49,7 +49,7 @@ export function Header({
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-        <a href="#top" className="flex items-center gap-3 lg:w-56" aria-label="Wi-Fi Detective, back to top">
+        <a href="#overview" className="flex items-center gap-3 lg:w-56" aria-label="Wi-Fi Detective, go to the overview">
           <Logo />
           <span className="hidden font-display text-base font-medium tracking-tight whitespace-nowrap text-slate-900 sm:block dark:text-white">
             Wi-Fi Detective
