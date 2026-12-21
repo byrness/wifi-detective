@@ -2,6 +2,7 @@ import net from "node:net";
 import dgram from "node:dgram";
 import { Resolver } from "node:dns/promises";
 import dnsPacket from "dns-packet";
+import { checkGently, probe, sweep } from "./tcp.ts";
 import { run, mapLimit } from "./util.ts";
 import { PORTS } from "./ports.ts";
 import { lookupVendor } from "./discovery.ts";
@@ -36,21 +37,6 @@ async function pingStats(ip: string, count = 20): Promise<PingStats> {
 }
 
 // ---------------------------------------------------------------- TCP
-
-function probe(ip: string, port: number, timeoutMs: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const sock = new net.Socket();
-    const done = (open: boolean) => {
-      sock.destroy();
-      resolve(open);
-    };
-    sock.setTimeout(timeoutMs);
-    sock.once("connect", () => done(true));
-    sock.once("timeout", () => done(false));
-    sock.once("error", () => done(false));
-    sock.connect(port, ip);
-  });
-}
 
 /** Connect, listen for a greeting, and if the service stays quiet, nudge it with an HTTP request. */
 function grabBanner(ip: string, port: number): Promise<string | undefined> {
@@ -99,31 +85,33 @@ function describeBanner(buf: Buffer): string | undefined {
   return printable.length >= 4 ? printable : `binary protocol (${buf.length} bytes)`;
 }
 
-async function fullTcpScan(ip: string, report: Report, from: number, to: number): Promise<OpenPort[]> {
-  const total = 65535;
-  const open: number[] = [];
-  let next = 1;
-  let done = 0;
-  let lastReport = 0;
-  await Promise.all(
-    Array.from({ length: 500 }, async () => {
-      while (next <= total) {
-        const port = next++;
-        if (await probe(ip, port, 700)) open.push(port);
-        done++;
-        if (done - lastReport >= 1000 || done === total) {
-          lastReport = done;
-          report({
-            phase: "tcp",
-            percent: Math.round(from + ((to - from) * done) / total),
-            message: `Checking all TCP ports — ${done.toLocaleString()}/${total.toLocaleString()}${open.length ? ` · ${open.length} open` : ""}`,
-          });
-        }
-      }
-    }),
-  );
-  open.sort((a, b) => a - b);
-  return mapLimit(open, 8, async (port) => ({ port, service: PORTS[port] ?? guessService(port), banner: await grabBanner(ip, port) }));
+interface TcpResult {
+  open: OpenPort[];
+  answerRate: number | null;
+}
+
+/** Checks the likely ports gently while the device is undisturbed, then sweeps all of them. */
+async function tcpScan(ip: string, previouslyOpen: number[], report: Report, from: number, to: number): Promise<TcpResult> {
+  const describe = (ports: number[]) =>
+    mapLimit(ports, 4, async (port): Promise<OpenPort> => ({ port, service: PORTS[port] ?? guessService(port), banner: await grabBanner(ip, port) }));
+
+  report({ phase: "tcp", percent: from, message: "Checking known and common TCP ports…" });
+  const likely = [...previouslyOpen, ...Object.keys(PORTS).map(Number), ...Object.keys(EXTRA_SERVICES).map(Number)];
+  const confirmed = await checkGently(likely, (port) => probe(ip, port, 1200));
+  const first = await describe(confirmed); // before the sweep, which can leave a small device unresponsive for a while
+
+  const sweepFrom = from + (to - from) * 0.15;
+  const { found, answerRate } = await sweep(confirmed, (port) => probe(ip, port, 700), (done, total, extra) => {
+    const open = confirmed.length + extra;
+    report({
+      phase: "tcp",
+      percent: Math.round(sweepFrom + ((to - sweepFrom) * done) / total),
+      message: `Checking all TCP ports — ${done.toLocaleString()}/${total.toLocaleString()}${open ? ` · ${open} open` : ""}`,
+    });
+  });
+  // Let the device recover before nmap talks to it
+  for (let i = 0; i < 5 && confirmed.length && !(await probe(ip, confirmed[0]!, 1200)); i++) await new Promise((r) => setTimeout(r, 1000));
+  return { open: [...first, ...(await describe(found))].sort((a, b) => a.port - b.port), answerRate };
 }
 
 const EXTRA_SERVICES: Record<number, string> = {
@@ -155,7 +143,66 @@ const guessService = (port: number) => EXTRA_SERVICES[port] ?? (port >= 49152 ? 
 
 const MODULE_MAKERS = /inpro|ampak|espressif|hon hai|azurewave|universal global|murata|realtek|mediatek|silicon labs|texas instruments|lite-on|liteon|gainspan|qualcomm|broadcom|chongqing|shenzhen|hui zhou|tuya|beken|winner micro/i;
 
-function interpret(d: Device, ping: PingStats, tcp: OpenPort[], udp: UdpService[], names: DeepScanResult["names"]): Insight[] {
+/** What the TCP results mean, without claiming more than the scan could see. */
+export function tcpInsights({
+  open,
+  answerRate,
+  previouslyOpen,
+  responded,
+}: {
+  open: OpenPort[];
+  answerRate: number | null;
+  previouslyOpen: number[];
+  /** The device answered something else, such as ping, so it's awake */
+  responded: boolean;
+}): Insight[] {
+  const out: Insight[] = [];
+  const missing = previouslyOpen.filter((port) => !open.some((p) => p.port === port));
+  if (open.length) {
+    const high = open.filter((p) => p.port > 1024 && !PORTS[p.port] && !EXTRA_SERVICES[p.port]);
+    out.push({
+      label: "Listening services",
+      text: `${open.length} open TCP port${open.length === 1 ? "" : "s"}${high.length ? `, including ${high.length} uncommon high port(s). Check the banners below for clues` : ""}.`,
+      tone: high.length ? "warn" : "neutral",
+    });
+  } else if (!responded || missing.length) {
+    out.push({
+      label: "No answer",
+      text: "Didn't accept a TCP connection on any port. It may be asleep or gone, so this doesn't show that it's safe. Try again while it's in use.",
+      tone: "neutral",
+    });
+  } else {
+    out.push({
+      label: "No listening services found",
+      text: "Didn't accept a TCP connection on any port. It probably only makes outbound connections (typically to its maker's cloud), which is low-risk.",
+      tone: "good",
+    });
+  }
+  if (missing.length && open.length) {
+    out.push({
+      label: "Not answering now",
+      text: `Port${missing.length === 1 ? "" : "s"} ${missing.join(", ")} ${missing.length === 1 ? "was" : "were"} open in an earlier scan but didn't answer this time. The service may have stopped, or the device may be busy.`,
+      tone: "neutral",
+    });
+  }
+  if (answerRate !== null && answerRate < 0.9) {
+    out.push({
+      label: "Some checks ignored",
+      text: `This device answered only ${Math.round(answerRate * 100)}% of repeat checks on ports known to be open, so uncommon ports may be missing. Well-known ports were checked more carefully.`,
+      tone: "neutral",
+    });
+  }
+  return out;
+}
+
+function interpret(
+  d: Device,
+  ping: PingStats,
+  { open: tcp, answerRate }: TcpResult,
+  previouslyOpen: number[],
+  udp: UdpService[],
+  names: DeepScanResult["names"],
+): Insight[] {
   const out: Insight[] = [];
   if (ping.received === 0) {
     out.push({ label: "Ping", text: "Didn't answer ping. It may block ICMP, or it may be asleep or gone.", tone: "neutral" });
@@ -176,20 +223,7 @@ function interpret(d: Device, ping: PingStats, tcp: OpenPort[], udp: UdpService[
     });
   }
 
-  if (tcp.length === 0) {
-    out.push({
-      label: "No listening services",
-      text: "Accepts no connections on any of the 65,535 TCP ports. It only makes outbound connections (typically to its maker's cloud), which is low-risk.",
-      tone: "good",
-    });
-  } else {
-    const high = tcp.filter((p) => p.port > 1024 && !PORTS[p.port] && !EXTRA_SERVICES[p.port]);
-    out.push({
-      label: "Listening services",
-      text: `${tcp.length} open TCP port${tcp.length === 1 ? "" : "s"}${high.length ? `, including ${high.length} uncommon high port(s). Check the banners below for clues` : ""}.`,
-      tone: high.length ? "warn" : "neutral",
-    });
-  }
+  out.push(...tcpInsights({ open: tcp, answerRate, previouslyOpen, responded: ping.received > 0 || udp.length > 0 }));
 
   const generic = /^(linux|localhost|android|unknown|espressif)$/i;
   if (!names.some((n) => !generic.test(n.name)) && !udp.length) {
@@ -217,7 +251,8 @@ function interpret(d: Device, ping: PingStats, tcp: OpenPort[], udp: UdpService[
 
 // ---------------------------------------------------------------- main
 
-export async function deepScan(d: Device, gateway: string | null, report: Report): Promise<DeepScanResult> {
+/** `previouslyOpen`: ports open in earlier scans, which are checked first and most carefully. */
+export async function deepScan(d: Device, previouslyOpen: number[], gateway: string | null, report: Report): Promise<DeepScanResult> {
   const started = Date.now();
   const ip = d.ip;
 
@@ -247,7 +282,8 @@ export async function deepScan(d: Device, gateway: string | null, report: Report
   if (mdns.hostname) names.push({ source: "Bonjour", name: mdns.hostname });
   if (nb) names.push({ source: "NetBIOS", name: nb });
 
-  const rawTcp = await fullTcpScan(ip, report, 15, 85);
+  const tcp = await tcpScan(ip, previouslyOpen, report, 15, 85);
+  const rawTcp = tcp.open;
 
   report({
     phase: "nmap",
@@ -320,7 +356,7 @@ export async function deepScan(d: Device, gateway: string | null, report: Report
     openTcp,
     udp,
     names,
-    insights: interpret(d, ping, openTcp, udp, names),
+    insights: interpret(d, ping, { ...tcp, open: openTcp }, previouslyOpen, udp, names),
     findings,
     nmap,
   };

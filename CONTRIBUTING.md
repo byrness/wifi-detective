@@ -64,6 +64,7 @@ The [architecture section](README.md#architecture) of the README explains how a 
 | Improve how devices are identified | `classifyDevice` in `server/scanner/analyze.ts` |
 | Change the database structure | Add a new entry at the end of `MIGRATIONS` in `server/db.ts`. Never edit one that has been released |
 | Change the dashboard | `client/src/components/` |
+| Add a test | `tests/`, using the made-up devices in `tests/helpers.ts` |
 
 ### Writing a check
 
@@ -84,12 +85,12 @@ These protect the people who use the app, so changes that break them won't be me
 
 ## Before you open a pull request
 
-There are no automated tests yet, so please check your change by hand and say in the pull request what you tested.
+Automated tests cover scoring, tracking findings between scans, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
 
-1. Run `pnpm typecheck`.
+1. Run `pnpm typecheck` and `pnpm test`. If you change how something is scored or stored, add or update a test.
 2. Run the kind of scan your change affects, and compare the result with what you know about your network.
 3. For dashboard changes, check light and dark themes and a narrow window.
-4. For database changes, open a copy of an older database and confirm that nothing is lost.
+4. For database changes, add a made-up database in the current structure to `tests/fixtures/` before you change it, and test the upgrade from it. Never edit the existing ones.
 5. For changes to the Mac app or its packaging, quit Wi-Fi Detective, then run `pnpm app:build` and `./electron/check-package.sh`.
 6. Read through your changes for network details.
 

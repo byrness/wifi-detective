@@ -134,8 +134,9 @@ app.post("/api/devices/:mac/deep-scan", (req, res) => {
   };
   const { network, devices } = store.lastScan!;
   const neighbors = devices.filter((d) => !d.isSelf && !d.isGateway).map((d) => d.ip);
+  const previouslyOpen = [...new Set([...device.openPorts, ...(store.deepResults[mac]?.openTcp ?? [])].map((p) => p.port))];
   requireLocalNetwork(neighbors, () => report({ phase: "access", percent: 0, message: "Waiting for you to allow local network access…" }))
-    .then(() => deepScan(device, network.gateway, report))
+    .then(() => deepScan(device, previouslyOpen, network.gateway, report))
     .then((result) => {
       networkBlocked = false;
       store.saveDeepResult(result);
