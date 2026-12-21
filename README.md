@@ -47,6 +47,71 @@ Open any device and press **Run deep scan** (about 90 seconds) to dig further:
 
 Each scan produces a 0–100 security score, a prioritized list of findings with fixes, and a history chart.
 
+## Architecture
+
+Wi-Fi Detective is one Node process that scans the network, stores the results and serves the dashboard. It's TypeScript throughout: an Express server, a React dashboard built with Vite and Tailwind, and a shared set of types that keeps the two in step.
+
+```mermaid
+flowchart LR
+  subgraph browser["Your browser"]
+    UI["Dashboard<br/>client/"]
+  end
+  subgraph app["Wi-Fi Detective, on 127.0.0.1 only"]
+    API["API and live updates<br/>server/index.ts"]
+    SCAN["Scanner<br/>server/scanner/"]
+    STORE["Store<br/>server/store.ts"]
+    DB[("SQLite<br/>data/")]
+  end
+  LAN["Devices on<br/>your network"]
+  TERM["Terminal<br/>you run sudo nmap"]
+  XML["Result file<br/>data/privileged/"]
+
+  UI -- "actions (HTTP)" --> API
+  API -- "progress and results (SSE)" --> UI
+  API --> SCAN
+  API --> STORE
+  SCAN --> STORE
+  STORE --> DB
+  SCAN -- "ping, ARP, Bonjour, UPnP,<br/>TCP and UDP probes, nmap" --> LAN
+  UI -. "command to copy" .-> TERM
+  TERM --> LAN
+  TERM --> XML
+  XML -- "imported automatically" --> API
+```
+
+### What happens in a network scan
+
+1. **Read the network:** find the router, subnet, DNS servers and Wi-Fi settings using macOS commands.
+2. **Listen:** collect Bonjour and UPnP announcements. This comes first because replies are easy to miss once the ping sweep starts.
+3. **Sweep:** ping every address (at most a /24, so 254 hosts), then read the ARP table to match IP addresses to MAC addresses.
+4. **Identify:** look up names, manufacturers and NetBIOS and SNMP replies.
+5. **Check ports:** try about 30 common TCP ports on each device. If nmap is installed, it then identifies the software on the open ones.
+6. **Analyze:** classify each device, apply the risk rules and calculate the score.
+7. **Save and compare:** store the scan, then compare it with the previous one to mark what's new and what's resolved.
+
+A deep scan is a separate path for one device, in `server/scanner/deep.ts`. Only one scan of either kind runs at a time. Privileged scans run outside the app, in your Terminal.
+
+### Where things are
+
+| Path | What it does |
+| --- | --- |
+| `client/src/` | React dashboard. `api.ts` handles all communication with the server |
+| `shared/types.ts` | Types used by both the server and the dashboard |
+| `server/index.ts` | API routes, live updates and importing privileged scan results |
+| `server/store.ts`, `server/db.ts` | Saving and reading scans, database setup and migrations |
+| `server/scanner/scan.ts` | Runs the steps above in order |
+| `server/scanner/network.ts`, `discovery.ts` | Network details and finding devices |
+| `server/scanner/ports.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
+| `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |
+| `server/scanner/deep.ts`, `privileged.ts` | Single-device deep scans, and `sudo` commands and their results |
+
+### Design choices
+
+- **The app never needs root.** Checks that do need it are handed to you as a command to run, and the app only reads the result file.
+- **nmap is optional.** The built-in scanner works alone, and nmap adds detail to what it finds.
+- **Scan data stays on your machine.** The server makes one request to the internet per scan, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. The dashboard loads nothing from other sites; the research links open one only when you click them.
+- **Findings have stable IDs**, such as `port:<mac>:23`, which is how the app can tell a new issue from an ongoing or resolved one.
+
 ## Notes
 
 - macOS only for now (uses `arp`, `route`, `scutil`, `system_profiler`). No root/sudo needed.
