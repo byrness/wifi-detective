@@ -1,0 +1,21 @@
+.github/workflows/release.yml
+  s_ce71fe2124c175::t_5f02c7ac1a5ee5 1-87
+electron/check-package.sh
+  s_ce71fe2124c175::t_5f02c7ac1a5ee5 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b718f90da3e61f086d07cd06ec7cdbc4e7855b4",
+  "prompts": {},
+  "sessions": {
+    "s_ce71fe2124c175": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b3997b6-5096-4bcb-a569-b93eef8c77bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
