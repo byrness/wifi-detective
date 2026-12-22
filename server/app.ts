@@ -40,6 +40,17 @@ app.use((req, res, next) => {
   next();
 });
 
+// Any web page can send a simple request here, such as one that starts a scan, even though it can't read the reply.
+// Browsers say which site is asking, so refuse changes asked for by any page but the dashboard. A request without
+// an Origin isn't from a web page.
+app.use((req, res, next) => {
+  const { origin, host } = req.headers;
+  if (req.method !== "GET" && req.method !== "HEAD" && origin !== undefined && origin !== `http://${host}`) {
+    return res.status(403).json({ error: "Only the dashboard can make changes." });
+  }
+  next();
+});
+
 // The demo shows made-up data, so it must never scan or read the real network into it
 let demo = false;
 app.use((req, res, next) => {
