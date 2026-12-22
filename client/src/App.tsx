@@ -31,6 +31,10 @@ export function App() {
   const scanning = state?.scanning ?? false;
   const busy = scanning || !!state?.deepScan;
 
+  const offline = state?.connection === "offline";
+  // Switching networks shows the new one, whatever was picked before
+  useEffect(() => setShownId(null), [current, state?.connection]);
+
   const actionable = useMemo(() => (scan?.findings ?? []).filter((f) => ["critical", "high", "medium"].includes(f.severity)), [scan]);
   const risky = useMemo(() => new Set(actionable.map((f) => f.deviceMac).filter(Boolean)), [actionable]);
   const selected = scan?.devices.find((d) => d.mac === selectedMac);
@@ -54,7 +58,7 @@ export function App() {
     if (view !== "devices") showAllDevices();
   }, [view]);
 
-  const status = { elsewhere, scan: state?.lastScan ?? null, blocked: !!state?.networkBlocked, scanning, busy, connected, progress, error, onScan };
+  const status = { elsewhere, offline, scan: state?.lastScan ?? null, blocked: !!state?.networkBlocked, scanning, busy, connected, progress, error, onScan };
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -64,7 +68,7 @@ export function App() {
         <p role="status" className="px-4 py-32 text-center text-base">
           Connecting to the scanner…
         </p>
-      ) : !scan && !elsewhere ? (
+      ) : !scan && !elsewhere && state.networks.length === 0 ? (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <Summary {...status} issues={0} risky={risky} onSelect={setSelectedMac} />
         </main>
@@ -75,15 +79,34 @@ export function App() {
             <Sidebar view={view} onDevices={showAllDevices} devices={scan?.devices ?? []} kind={kind} onKind={setKind} />
             <main className={cx("min-w-0 flex-1 py-6 lg:ml-10 lg:border-l lg:py-10 lg:pl-12", rule)}>
               {view !== "settings" && (
-                <NetworkBar networks={state.networks} current={current} shown={elsewhere ? shownId! : (current ?? "")} onShow={setShownId} />
+                <NetworkBar
+                  networks={state.networks}
+                  current={current}
+                  connection={state.connection}
+                  shown={elsewhere ? shownId! : current}
+                  onShow={setShownId}
+                />
               )}
-              {!scan || !shown ? (
-                view !== "settings" && (
-                  <p role="status" className="py-16 text-center">
-                    Loading…
-                  </p>
-                )
-              ) : view === "settings" ? null : view === "overview" ? (
+              {view === "settings" ? null : elsewhere && !shown ? (
+                <p role="status" className="py-16 text-center">
+                  Loading…
+                </p>
+              ) : !scan ? (
+                <Summary
+                  {...status}
+                  issues={0}
+                  risky={risky}
+                  onSelect={setSelectedMac}
+                  empty={
+                    offline
+                      ? ["Not connected to a network", "Connect to a network to scan it. Results from your other networks are in the list above."]
+                      : [
+                          "This network hasn’t been scanned yet",
+                          "Your Mac is on a network Wi-Fi Detective hasn’t seen before. Scanning it starts its own history. Results from your other networks are in the list above.",
+                        ]
+                  }
+                />
+              ) : view === "overview" ? (
                 <>
                   <Summary {...status} scan={scan} issues={actionable.length} risky={risky} onSelect={setSelectedMac} />
                   <p className={cx("mt-8", muted)}>Wi-Fi Detective only listens on this computer, and your scan data stays here.</p>

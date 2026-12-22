@@ -15,16 +15,18 @@ interface Status {
   onScan: () => void;
   /** The results shown are of a network this Mac isn't on now */
   elsewhere?: boolean;
+  /** This Mac isn't on any network, so there's nothing to scan */
+  offline?: boolean;
 }
 
 const lastScan = ({ scan, busy, scanning }: Status) =>
   busy && !scanning ? "Waiting for the deep scan to finish" : scan && `Scanned ${timeAgo(scan.finishedAt)}, took ${Math.round(scan.durationMs / 1000)}s`;
 
-function ScanAction({ scan, scanning, busy, connected, progress, onScan, onDark, elsewhere }: Status & { onDark?: boolean }) {
+function ScanAction({ scan, scanning, busy, connected, progress, onScan, onDark, elsewhere, offline }: Status & { onDark?: boolean }) {
   return scanning ? (
     <Progress message={progress?.message ?? "Starting…"} percent={progress?.percent ?? 0} onDark={onDark} />
   ) : (
-    <Button variant="primary" onClick={onScan} disabled={busy || !connected}>
+    <Button variant="primary" onClick={onScan} disabled={busy || !connected || offline}>
       {elsewhere ? "Scan connected network" : scan ? "Scan again" : "Scan network"}
     </Button>
   );
@@ -59,11 +61,14 @@ export function Summary({
   issues,
   risky,
   onSelect,
+  empty = ["No scans yet", "A scan finds every device on your network, checks for risky open services and reviews your Wi-Fi security. It takes about a minute, and the results stay on this computer."],
   ...status
 }: Status & {
   issues: number;
   risky: Set<string | undefined>;
   onSelect: (mac: string) => void;
+  /** Heading and text when there's no scan to show */
+  empty?: [string, string];
 }) {
   const { scan, scanning, blocked, error } = status;
   const count = (test: (d: Device) => boolean) => scan?.devices.filter(test).length ?? 0;
@@ -81,11 +86,8 @@ export function Summary({
       {blocked && !scanning && <BlockedNotice hasResults={!!scan} />}
       {!scan ? (
         <div className={cx(PANEL, "max-w-2xl")}>
-          <h2 className="font-display text-xl tracking-tight text-white">No scans yet</h2>
-          <p className="mt-2 mb-6 leading-6 text-slate-400">
-            A scan finds every device on your network, checks for risky open services and reviews your Wi-Fi security. It takes about a minute, and
-            the results stay on this computer.
-          </p>
+          <h2 className="font-display text-xl tracking-tight text-white">{empty[0]}</h2>
+          <p className="mt-2 mb-6 leading-6 text-slate-400">{empty[1]}</p>
           <ScanAction {...status} onDark />
           {failure}
         </div>

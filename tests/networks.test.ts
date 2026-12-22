@@ -162,4 +162,16 @@ test("networks", async (t) => {
     assert.ok(store.known[PHONE] && store.known[PRINTER]);
     assert.equal(store.known[ROUTER], undefined, "the home router was only ever seen at home");
   });
+
+  await t.test("the connected network is followed as the Mac moves, even before it's scanned", () => {
+    assert.equal(store.connection, "checking");
+    store.setConnection({ routerMac: OTHER_ROUTER, cidr: UPSTAIRS.cidr });
+    assert.deepEqual([store.connection, store.currentNetworkId], ["known", upstairs]);
+    // A network that's never been scanned has nothing to show yet, rather than another network's results
+    store.setConnection({ routerMac: "00:00:5e:00:53:21", cidr: "203.0.113.0/24" });
+    assert.deepEqual([store.connection, store.currentNetworkId, store.lastScan, store.history], ["new", null, null, []]);
+    assert.equal(store.dhcp.latest, null);
+    store.setConnection(null);
+    assert.deepEqual([store.connection, store.currentNetworkId], ["offline", null]);
+  });
 });

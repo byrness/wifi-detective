@@ -20,6 +20,7 @@ import {
   privilegedFindings,
 } from "./scanner/privileged.ts";
 import { stopCommands } from "./scanner/util.ts";
+import { readConnection, sameConnection, type Connection } from "./scanner/connection.ts";
 import { readWifiName, requestWifiAccess, setWifiHelper, wifiNameStatus } from "./scanner/wifi-name.ts";
 import { store } from "./store.ts";
 import type { AppState, DeepScanStatus, ScanProgress } from "../shared/types.ts";
@@ -65,6 +66,7 @@ function appState(): AppState {
     networkCheckRequest: store.networkCheckRequest,
     networks: store.networks,
     currentNetworkId: store.currentNetworkId,
+    connection: store.connection,
     settings: store.settings,
     wifiName: wifiNameStatus(),
   };
@@ -208,6 +210,23 @@ app.delete("/api/network/dhcp-check", (_req, res) => {
   broadcast("state", appState());
   res.json({ ok: true });
 });
+
+/** Every few seconds, look up which network this Mac is on, so switching networks shows straight away. */
+let connection: Connection | null | undefined;
+let lookingUp = false;
+async function watchConnection() {
+  if (lookingUp || closing) return;
+  lookingUp = true;
+  try {
+    const now = await readConnection();
+    if (now === undefined || sameConnection(now, connection)) return; // can't tell yet, or nothing changed
+    connection = now;
+    store.setConnection(now);
+    if (!closing) broadcast("state", appState());
+  } finally {
+    lookingUp = false;
+  }
+}
 
 /** Every few seconds, import any finished result file for a pending request. Only our own expected paths are read. */
 function importPrivilegedResults() {
@@ -360,6 +379,8 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
     return listen(0);
   });
   const importer = setInterval(importPrivilegedResults, 3000);
+  await watchConnection();
+  const watcher = setInterval(watchConnection, 4000);
 
   // Learn whether Location access is still allowed (an update can reset it), without asking for anything
   if (store.settings.wifiNames) void readWifiName().then(() => !closing && broadcast("state", appState()));
@@ -377,6 +398,7 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
       if (closing) return;
       closing = true;
       clearInterval(importer);
+      clearInterval(watcher);
       stopCommands();
       server.close();
       server.closeAllConnections();

@@ -12,6 +12,7 @@ import type {
   DeviceKind,
   Finding,
   NetworkInfo,
+  ConnectionStatus,
   NetworkSummary,
   NetworkView,
   NmapService,
@@ -146,8 +147,17 @@ function latestNetworkScanId(networkId: string | null): string | null {
   return r ? (r.id as string) : null;
 }
 
-/** The network of the latest scan, which is the one this Mac was connected to then. */
+type Connection = Pick<NetworkIdentity, "routerMac" | "cidr">;
+/** The network this Mac is on: null when it's on none, undefined until the server has looked */
+let connection: Connection | null | undefined;
+
+/**
+ * The saved network this Mac is on now, or null if it's on a network that hasn't been scanned, or none. Until the
+ * server has looked, the network of the latest scan.
+ */
 function currentNetworkId(): string | null {
+  if (connection === null) return null;
+  if (connection) return findNetwork(connection);
   const r = db().prepare("SELECT network_id FROM scans WHERE kind = 'network' ORDER BY finished_at DESC LIMIT 1").get() as Row | undefined;
   return r ? str(r.network_id) : null;
 }
@@ -912,6 +922,15 @@ export const store = {
   },
   get currentNetworkId() {
     return currentNetworkId();
+  },
+  setConnection(c: Connection | null) {
+    connection = c;
+  },
+  /** Whether this Mac is on a saved network, one not scanned yet, or none */
+  get connection(): ConnectionStatus {
+    if (connection === undefined) return "checking";
+    if (connection === null) return "offline";
+    return findNetwork(connection) ? "known" : "new";
   },
   get networks() {
     return readNetworks();

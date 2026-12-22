@@ -138,6 +138,9 @@ export interface NetworkSummary {
   scanCount: number;
 }
 
+/** known: on a saved network. new: on a network not scanned yet. offline: on none. checking: not looked yet */
+export type ConnectionStatus = "known" | "new" | "offline" | "checking";
+
 /** Whether trust and nicknames apply on every network, or are set for each one */
 export type TrustScope = "shared" | "network";
 
@@ -180,8 +183,9 @@ export interface AppState {
   dhcp: DhcpStatus;
   networkCheckRequest: PrivilegedRequest | null;
   networks: NetworkSummary[];
-  /** The network of the latest scan, which is the one this Mac was connected to then */
+  /** The saved network this Mac is on now. Null on a network that hasn't been scanned yet, or none */
   currentNetworkId: string | null;
+  connection: ConnectionStatus;
   settings: Settings;
   wifiName: WifiNameStatus;
 }
