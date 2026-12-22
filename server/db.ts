@@ -243,6 +243,37 @@ const MIGRATIONS: (string | Migration)[] = [
     PRIMARY KEY (network_id, finding_key)
   );
   `,
+
+  /* 7: the Health page: Wi-Fi signal between scans, and speed tests */ `
+  CREATE TABLE signal_readings (
+    network_id  TEXT NOT NULL REFERENCES networks (id) ON DELETE CASCADE,
+    at          TEXT NOT NULL,
+    signal_dbm  INTEGER NOT NULL,
+    PRIMARY KEY (network_id, at)
+  );
+  CREATE TABLE speed_tests (
+    network_id  TEXT NOT NULL REFERENCES networks (id) ON DELETE CASCADE,
+    at          TEXT NOT NULL,
+    down_mbps   REAL NOT NULL,
+    up_mbps     REAL NOT NULL,
+    idle_ms     REAL,
+    busy_ms     REAL,
+    bytes_used  INTEGER,
+    signal_dbm  INTEGER,         -- the Wi-Fi signal when it started, if on Wi-Fi
+    PRIMARY KEY (network_id, at)
+  );
+  `,
+
+  /* 8: how quickly the router and the internet reply, to tell where a slowdown is */ `
+  CREATE TABLE connection_checks (
+    network_id  TEXT NOT NULL REFERENCES networks (id) ON DELETE CASCADE,
+    at          TEXT NOT NULL,
+    quiet_json  TEXT NOT NULL,
+    busy_json   TEXT,            -- during a speed test, if it ran with one
+    signal_dbm  INTEGER,         -- NULL when not on Wi-Fi
+    PRIMARY KEY (network_id, at)
+  );
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

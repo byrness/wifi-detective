@@ -1,4 +1,4 @@
-import type { AutoScanHours, Finding } from "../shared/types.ts";
+import type { AutoScanHours, Finding, SignalMinutes } from "../shared/types.ts";
 
 const HOUR = 3_600_000;
 /** After an automatic scan that failed, wait this long before trying again */
@@ -9,6 +9,10 @@ export function scanDue({ hours, scannedAt, attemptedAt, now }: { hours: AutoSca
   // An hourly check that runs once a minute would otherwise slip a minute later each time
   return hours > 0 && now - scannedAt >= hours * HOUR - 30_000 && now - attemptedAt >= RETRY;
 }
+
+/** Whether it's time to check the Wi-Fi signal again. `checkedAt` is 0 before the first check. */
+export const signalDue = ({ minutes, checkedAt, now }: { minutes: SignalMinutes; checkedAt: number; now: number }): boolean =>
+  minutes > 0 && now - checkedAt >= minutes * 60_000 - 30_000; // as above, so it doesn't slip a minute each time
 
 export interface News {
   title: string;

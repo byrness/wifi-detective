@@ -136,6 +136,37 @@ function record(specs: Spec[], scan: number, when: string, cidrBase: string, rou
   );
 }
 
+/** Ten days of signal readings from a laptop that's closed overnight, and speed tests over a few months */
+function recordHealth(networkId: string) {
+  const MINUTES = 60_000;
+  const wave = (t: number, minutes: number) => Math.sin((t / (minutes * MINUTES)) * 2 * Math.PI);
+  for (let ago = 10 * DAY; ago >= 0; ago -= (ago > 2 * DAY ? 60 : 10) * MINUTES) {
+    const t = now - ago;
+    const hour = new Date(t).getHours();
+    if (hour < 7) continue;
+    const awayFromRouter = hour >= 14 && hour < 17 ? 18 : 0;
+    store.saveSignal(networkId, new Date(t).toISOString(), Math.round(-53 - awayFromRouter + 4 * wave(t, 170) + 2 * wave(t, 47)));
+  }
+  const tests = [
+    [150, 118, 11.6, 23, 164, -55],
+    [96, 121, 11.2, 22, 151, -53],
+    [40, 116, 11.9, 24, 170, -58],
+    [26, 229, 20.8, 20, 104, -56],
+    [19, 241, 21.7, 18, 92, -53],
+    [13, 187, 20.3, 21, 138, -63],
+    [8, 238, 21.4, 19, 96, -54],
+    [4, 91, 18.2, 24, 412, -72],
+    [0.1, 246, 22.1, 18, 88, -52],
+  ] as const;
+  for (const [daysAgo, downMbps, upMbps, idleMs, busyMs, signalDbm] of tests)
+    store.saveSpeedTest(networkId, { at: at(daysAgo), downMbps, upMbps, idleMs, busyMs, signalDbm, bytesUsed: Math.round(downMbps * 2e6) });
+  const d = (ms: number, lostPct = 0) => ({ ms, lostPct });
+  store.saveConnectionCheck(networkId, { at: at(8), quiet: { router: d(4), internet: d(17) }, busy: { router: d(9), internet: d(48) }, signalDbm: -54 });
+  store.saveConnectionCheck(networkId, { at: at(4), quiet: { router: d(38, 13), internet: d(61, 13) }, busy: { router: d(160, 17), internet: d(214, 21) }, signalDbm: -72 });
+  store.saveConnectionCheck(networkId, { at: at(3.9), quiet: { router: d(5), internet: d(18) }, busy: null, signalDbm: -55 });
+  store.saveConnectionCheck(networkId, { at: at(0.1), quiet: { router: d(4), internet: d(16) }, busy: { router: d(11), internet: d(138) }, signalDbm: -52 });
+}
+
 function printerDeepScan(): DeepScanResult {
   const finished = at(0.05);
   return {
@@ -190,6 +221,7 @@ try {
   for (const [i, d] of days.entries()) record(HOME, i, at(d), "192.0.2", HOME_ROUTER, "Home router", "Example Home");
   store.saveDeepResult(printerDeepScan());
   const home = store.lastScan!.networkId;
+  recordHealth(home);
   store.acceptFinding(home, "port:00:00:5e:00:53:0f:554", "Needed to view it from the TV. It has a strong password.");
   store.updateDevice("00:00:5e:00:53:10", { note: "In the hall cupboard. Backs up every night." }, home);
   for (const n of store.networks) store.renameNetwork(n.id, n.routerMac === HOME_ROUTER ? "Home" : "Upstairs");

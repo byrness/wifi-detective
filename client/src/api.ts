@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, LocationAccess, NetworkView, ScanProgress, Settings } from "../../shared/types.ts";
+import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, NetworkView, ScanProgress, Settings } from "../../shared/types.ts";
 
 export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
@@ -107,6 +107,35 @@ export const unacceptFinding = (networkId: string, key: string) =>
   send(`/api/networks/${encodeURIComponent(networkId)}/accepted/${encodeURIComponent(key)}`, "DELETE");
 export const reportUrl = (networkId: string, hideNames: boolean) =>
   `/api/networks/${encodeURIComponent(networkId)}/report${hideNames ? "?names=hidden" : ""}`;
+
+export const runSpeedTest = () => send("/api/speed-test", "POST");
+export const runConnectionCheck = () => send("/api/connection-check", "POST");
+
+/** How a network has been working. Fetched again when anything changes, and each minute for new signal readings. */
+export function useHealth(networkId: string, hours: HealthHours, state: AppState) {
+  const [health, setHealth] = useState<{ networkId: string; hours: HealthHours; data: NetworkHealth } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let stale = false;
+    const load = () =>
+      fetch(`/api/networks/${encodeURIComponent(networkId)}/health?hours=${hours}`)
+        .then((r) => (r.ok ? (r.json() as Promise<NetworkHealth>) : Promise.reject(new Error())))
+        .then((data) => {
+          if (stale) return;
+          setHealth({ networkId, hours, data });
+          setFailed(false);
+        })
+        .catch(() => !stale && setFailed(true));
+    void load();
+    const timer = setInterval(load, 60_000);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+    };
+  }, [networkId, hours, state]);
+  // The last chart stays up while another length of time loads, but never another network's
+  return { health: health?.networkId === networkId ? health : null, failed };
+}
 
 export interface DevicePatch {
   trusted?: boolean;

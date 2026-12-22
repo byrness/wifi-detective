@@ -6,6 +6,7 @@ import { DevicesPanel, type DeviceFilter } from "./components/DevicesPanel.tsx";
 import { FindingsPanel } from "./components/FindingsPanel.tsx";
 import { Header } from "./components/Header.tsx";
 import { ReportCard } from "./components/ReportCard.tsx";
+import { HealthPanel } from "./components/HealthPanel.tsx";
 import { HistoryChart } from "./components/HistoryChart.tsx";
 import { DhcpPanel, NetworkPanel } from "./components/NetworkPanel.tsx";
 import { NetworkBar } from "./components/NetworkBar.tsx";
@@ -38,7 +39,8 @@ export function App() {
       : undefined;
   const scan = shown?.lastScan ?? null;
   const scanning = state?.scanning ?? false;
-  const busy = scanning || !!state?.deepScan;
+  const healthTest = state?.healthTest ?? null;
+  const busy = scanning || !!healthTest || !!state?.deepScan;
 
   const offline = state?.connection === "offline";
   // Switching networks shows the new one, whatever was picked before
@@ -67,7 +69,7 @@ export function App() {
     if (view !== "devices") showAllDevices();
   }, [view]);
 
-  const status = { elsewhere, offline, scan: state?.lastScan ?? null, blocked: !!state?.networkBlocked, scanning, busy, connected, progress, error, onScan };
+  const status = { elsewhere, offline, scan: state?.lastScan ?? null, blocked: !!state?.networkBlocked, scanning, busy, healthTest, connected, progress, error, onScan };
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -121,7 +123,7 @@ export function App() {
                   <ReportCard networkId={scan.networkId} />
                   <p className={cx("mt-8", muted)}>Wi-Fi Detective only listens on this computer, and your scan data stays here.</p>
                 </>
-              ) : (
+              ) : view === "health" ? null : (
                 <StatusBar {...status} scan={scan} />
               )}
               {view === "settings" && <SettingsPanel state={state} onForgot={(id) => id === shownId && setShownId(null)} />}
@@ -150,6 +152,9 @@ export function App() {
                 />
               )}
               {scan && shown && view === "network" && <NetworkPanel net={scan.network} devices={scan.devices} onSelect={setSelectedMac} />}
+              {scan && shown && view === "health" && (
+                <HealthPanel key={scan.networkId} networkId={scan.networkId} state={state} busy={busy} offline={offline} elsewhere={joinName} />
+              )}
               {scan && shown && view === "dhcp" && (
                 <DhcpPanel
                   dhcp={shown.dhcp}

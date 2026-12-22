@@ -15,6 +15,8 @@ const SHOTS = [
   { name: "devices", hash: "devices", height: 1000 },
   { name: "device", hash: "devices", height: 1000, click: "office-printer" },
   { name: "deep-scan", hash: "devices", height: 1000, click: "office-printer", scroll: "Deep scan" },
+  { name: "health", hash: "health", height: 1200 },
+  { name: "slowdown", hash: "health", height: 610, scroll: "slowdown" },
   { name: "networks", hash: "settings", height: 820 },
 ];
 
@@ -47,11 +49,12 @@ app.whenReady().then(async () => {
       if (shot.scroll) {
         await win.webContents.executeJavaScript(
           `(() => {
-            const h = [...document.querySelectorAll("h3")].find((h) => h.textContent.includes(${JSON.stringify(shot.scroll)}));
+            const h = [...document.querySelectorAll("h2, h3")].find((h) => h.textContent.includes(${JSON.stringify(shot.scroll)}));
             let box = h?.parentElement;
             while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-            // Leave room for the panel's own header, which stays at the top
+            // Leave room for the header, which stays at the top of a panel and of the page
             if (box) box.scrollTop += h.getBoundingClientRect().top - box.getBoundingClientRect().top - 110;
+            else if (h) window.scrollBy(0, h.getBoundingClientRect().top - 95);
           })()`,
         );
         await wait(300);

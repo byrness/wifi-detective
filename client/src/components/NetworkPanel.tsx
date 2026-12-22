@@ -1,16 +1,9 @@
 import { useState } from "react";
 import type { Device, DhcpStatus, NetworkInfo, PrivilegedRequest } from "../../../shared/types.ts";
 import { cancelDhcpCheck, prepareDhcpCheck } from "../api.ts";
-import { deviceName, timeAgo } from "../format.ts";
+import { deviceName, signalQuality, timeAgo } from "../format.ts";
 import { PendingCommand } from "./PrivilegedSection.tsx";
 import { Button, ErrorText, Facts, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
-
-function signalQuality(dbm: number) {
-  if (dbm >= -55) return "Excellent";
-  if (dbm >= -65) return "Good";
-  if (dbm >= -75) return "Fair";
-  return "Weak";
-}
 
 const Mono = ({ children }: { children: React.ReactNode }) => <span className="font-mono text-[13px]">{children}</span>;
 

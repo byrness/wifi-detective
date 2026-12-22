@@ -1,4 +1,4 @@
-import type { Device, ScanProgress, ScanResult } from "../../../shared/types.ts";
+import type { AppState, Device, ScanProgress, ScanResult } from "../../../shared/types.ts";
 import { deviceName, timeAgo } from "../format.ts";
 import { Button, ErrorText, Progress, cx, muted, rule, strong } from "./ui.tsx";
 
@@ -9,6 +9,7 @@ interface Status {
   blocked: boolean;
   scanning: boolean;
   busy: boolean;
+  healthTest: AppState["healthTest"];
   connected: boolean;
   progress: ScanProgress | null;
   error: string | null;
@@ -19,8 +20,10 @@ interface Status {
   offline?: boolean;
 }
 
-const lastScan = ({ scan, busy, scanning }: Status) =>
-  busy && !scanning ? "Waiting for the deep scan to finish" : scan && `Scanned ${timeAgo(scan.finishedAt)}, took ${Math.round(scan.durationMs / 1000)}s`;
+const TEST_NAME = { speed: "speed test", connection: "connection check" };
+
+const lastScan = ({ scan, busy, scanning, healthTest }: Status) =>
+  busy && !scanning ? `Waiting for the ${healthTest ? TEST_NAME[healthTest] : "deep scan"} to finish` : scan && `Scanned ${timeAgo(scan.finishedAt)}, took ${Math.round(scan.durationMs / 1000)}s`;
 
 function ScanAction({ scan, scanning, busy, connected, progress, onScan, onDark, elsewhere, offline }: Status & { onDark?: boolean }) {
   return scanning ? (
@@ -32,7 +35,7 @@ function ScanAction({ scan, scanning, busy, connected, progress, onScan, onDark,
   );
 }
 
-/** The score and scan button, kept in reach on every view except the overview. */
+/** The score and scan button, kept in reach on the views a scan updates. */
 export function StatusBar(status: Status & { scan: ScanResult }) {
   const { scan, scanning, blocked, error } = status;
   return (
