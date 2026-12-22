@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { DhcpStatus, NetworkInfo, PrivilegedRequest } from "../../../shared/types.ts";
+import type { Device, DhcpStatus, NetworkInfo, PrivilegedRequest } from "../../../shared/types.ts";
 import { cancelDhcpCheck, prepareDhcpCheck } from "../api.ts";
-import { timeAgo } from "../format.ts";
+import { deviceName, timeAgo } from "../format.ts";
 import { PendingCommand } from "./PrivilegedSection.tsx";
-import { Button, ErrorText, Facts, Section, cx, muted, rule, strong } from "./ui.tsx";
+import { Button, ErrorText, Facts, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
 
 function signalQuality(dbm: number) {
   if (dbm >= -55) return "Excellent";
@@ -14,32 +14,101 @@ function signalQuality(dbm: number) {
 
 const Mono = ({ children }: { children: React.ReactNode }) => <span className="font-mono text-[13px]">{children}</span>;
 
-export function NetworkPanel({ net }: { net: NetworkInfo }) {
+export function NetworkPanel({ net, devices, onSelect }: { net: NetworkInfo; devices: Device[]; onSelect: (mac: string) => void }) {
   const w = net.wifi;
   const secure = !!w?.security && /WPA2|WPA3/.test(w.security);
+  const with6 = devices.filter((d) => d.ipv6?.length).length;
   return (
-    <Section id="network" title="Network">
-      <div className="grid gap-x-12 md:grid-cols-2">
-        <Facts
-          rows={[
-            ["Wi-Fi name", w?.ssid ?? "Hidden by macOS"],
-            ["Security", <span className={secure ? "" : "font-medium text-red-700 dark:text-red-400"}>{w?.security ?? "Unknown"}</span>],
-            ["Signal", w?.signalDbm != null ? `${signalQuality(w.signalDbm)} (${w.signalDbm} dBm)` : "Unknown"],
-            ["Channel", w?.channel ?? "Unknown"],
-            ["Standard", w?.phyMode ?? "Unknown"],
-          ]}
-        />
-        <div className={cx("border-t md:border-t-0", rule)}>
+    <div className="space-y-14">
+      <Section id="network" title="Network">
+        <div className="grid gap-x-12 md:grid-cols-2">
           <Facts
             rows={[
-              ["Router", <Mono>{net.gateway ?? "Unknown"}</Mono>],
-              ["This computer", <Mono>{net.ip}</Mono>],
-              ["Subnet", <Mono>{net.cidr}</Mono>],
-              ["Public IP", <Mono>{net.publicIp ?? "Unknown"}</Mono>],
-              ["DNS", <Mono>{net.dnsServers.join(", ") || "Unknown"}</Mono>],
+              ["Wi-Fi name", w?.ssid ?? "Hidden by macOS"],
+              ["Security", <span className={secure || !w?.security ? "" : "font-medium text-red-700 dark:text-red-400"}>{w?.security ?? "Unknown"}</span>],
+              ["Signal", w?.signalDbm != null ? `${signalQuality(w.signalDbm)} (${w.signalDbm} dBm)` : "Unknown"],
+              ["Channel", w?.channel ?? "Unknown"],
+              ["Standard", w?.phyMode ?? "Unknown"],
             ]}
           />
+          <div className={cx("border-t md:border-t-0", rule)}>
+            <Facts
+              rows={[
+                ["Router", <Mono>{net.gateway ?? "Unknown"}</Mono>],
+                ["This computer", <Mono>{net.ip}</Mono>],
+                ["Subnet", <Mono>{net.cidr}</Mono>],
+                ["Public IP", <Mono>{net.publicIp ?? "Unknown"}</Mono>],
+                ["DNS", <Mono>{net.dnsServers.join(", ") || "Unknown"}</Mono>],
+                ["IPv6", !net.ipv6 ? "Not checked yet" : net.ipv6.enabled ? `In use by ${with6} ${with6 === 1 ? "device" : "devices"}` : "Not in use"],
+              ]}
+            />
+          </div>
         </div>
+      </Section>
+      <PortForwards net={net} devices={devices} onSelect={onSelect} />
+    </div>
+  );
+}
+
+/** What the router lets in from the internet, as far as it will say. */
+function PortForwards({ net, devices, onSelect }: { net: NetworkInfo; devices: Device[]; onSelect: (mac: string) => void }) {
+  const open = net.portForwards?.filter((p) => p.enabled) ?? [];
+  return (
+    <Section id="forwards" title="Open to the internet">
+      <div className="max-w-3xl space-y-4 leading-6">
+        {!net.portForwards ? (
+          <p>
+            {net.portForwards === null
+              ? "Your router answered but didn’t share the ports it opens, so this couldn’t be checked."
+              : "Your router doesn’t offer this list, because UPnP is off or not supported, or the scan is from an older version."}{" "}
+            Look for “port forwarding” in its settings to check.
+          </p>
+        ) : open.length === 0 ? (
+          <p>Your router lists no open ports.</p>
+        ) : (
+          <>
+            <p>Anyone on the internet can reach these. Remove any you don’t need in your router’s settings.</p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className={cx("border-b text-xs", rule, muted)}>
+                  <tr>
+                    {["Port", "Goes to", "Its port", "Asked for by"].map((h) => (
+                      <th key={h} className="py-2 pr-4 font-medium">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {open.map((p) => {
+                    const d = devices.find((x) => x.ip === p.ip);
+                    return (
+                      <tr key={`${p.protocol}${p.externalPort}${p.ip}`} className="align-top">
+                        <td className={cx("py-2.5 pr-4 whitespace-nowrap tabular-nums", strong)}>
+                          {p.protocol} {p.externalPort}
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          {d ? (
+                            <button type="button" className={cx("text-left", linkCls)} onClick={() => onSelect(d.mac)}>
+                              {deviceName(d)}
+                            </button>
+                          ) : (
+                            <>
+                              <Mono>{p.ip}</Mono>, not found in this scan
+                            </>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-4 tabular-nums">{p.internalPort}</td>
+                        <td className="py-2.5 break-words">{p.description || <span className={muted}>Doesn’t say</span>}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {net.portForwards && <p className={muted}>Some routers leave out ports that were opened by hand in their settings.</p>}
       </div>
     </Section>
   );

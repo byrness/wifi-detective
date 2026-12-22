@@ -1,14 +1,15 @@
 import { Check } from "lucide-react";
 import type { Device, DeviceKind } from "../../../shared/types.ts";
-import { deviceName, shortVendor } from "../format.ts";
+import { deviceName, shortVendor, timeAgo } from "../format.ts";
 import { KIND_LABEL, KindIcon } from "./icons.tsx";
 import { kindCounts } from "./Sidebar.tsx";
 import { FilterTabs, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
 
-export type DeviceFilter = "all" | "untrusted" | "new" | "risky";
+export type DeviceFilter = "all" | "untrusted" | "new" | "risky" | "offline";
 
 export function DevicesPanel({
-  devices,
+  devices: online,
+  offline,
   risky,
   query,
   kind,
@@ -19,6 +20,8 @@ export function DevicesPanel({
   onSelect,
 }: {
   devices: Device[];
+  /** Seen before, but not in the latest scan */
+  offline: Device[];
   risky: Set<string | undefined>;
   query: string;
   kind: DeviceKind | null;
@@ -30,15 +33,17 @@ export function DevicesPanel({
 }) {
   const q = query.trim().toLowerCase();
 
+  const devices = [...online, ...offline];
   const matching = devices.filter((d) => {
     if (kind && d.kind !== kind) return false;
     return !q || [deviceName(d), d.ip, d.mac, d.vendor, d.hostname, KIND_LABEL[d.kind]].join(" ").toLowerCase().includes(q);
   });
   const is: Record<DeviceFilter, (d: Device) => boolean> = {
-    all: () => true,
-    untrusted: (d) => !d.trusted,
+    all: (d) => !d.offline,
+    untrusted: (d) => !d.offline && !d.trusted,
     new: (d) => d.isNew,
     risky: (d) => risky.has(d.mac),
+    offline: (d) => !!d.offline,
   };
   const shown = matching.filter(is[filter]);
   const tab = (key: DeviceFilter, label: string) => ({ key, label, count: matching.filter(is[key]).length });
@@ -52,7 +57,7 @@ export function DevicesPanel({
           label="Filter devices"
           value={filter}
           onChange={onFilter}
-          tabs={[tab("all", "All"), tab("untrusted", "Not trusted"), tab("new", "New"), tab("risky", "With issues")]}
+          tabs={[tab("all", "Online"), tab("untrusted", "Not trusted"), tab("new", "New"), tab("risky", "With issues"), ...(offline.length ? [tab("offline", "Offline")] : [])]}
         />
       }
     >
@@ -63,8 +68,8 @@ export function DevicesPanel({
           onChange={(e) => onKind((e.target.value || null) as DeviceKind | null)}
           className="rounded-lg bg-white px-3 py-2 text-base text-slate-900 ring-1 ring-slate-300 sm:text-sm dark:bg-slate-800 dark:text-white dark:ring-slate-600"
         >
-          <option value="">All devices ({devices.length})</option>
-          {kindCounts(devices, kind).map(({ k, count }) => (
+          <option value="">All devices ({online.length})</option>
+          {kindCounts(online, kind).map(({ k, count }) => (
             <option key={k} value={k}>
               {KIND_LABEL[k]} ({count})
             </option>
@@ -79,6 +84,9 @@ export function DevicesPanel({
             Show all devices
           </button>
         </p>
+      )}
+      {filter === "offline" && (
+        <p className="mb-4 max-w-2xl">These have been on this network before but didn’t answer the latest scan. Details are from the last scan that found them.</p>
       )}
       {shown.length === 0 ? (
         <p>No devices match.</p>
@@ -125,6 +133,13 @@ export function DevicesPanel({
 }
 
 function Status({ d, risky }: { d: Device; risky: boolean }) {
+  if (d.offline)
+    return (
+      <span className={d.isNew ? "font-medium text-sky-700 dark:text-sky-400" : muted}>
+        {d.isNew ? "New, " : ""}
+        {timeAgo(d.lastSeen)}
+      </span>
+    );
   if (risky) return <span className="font-medium text-amber-700 dark:text-amber-400">Has an issue</span>;
   if (d.isNew && !d.isSelf) return <span className="font-medium text-sky-700 dark:text-sky-400">New</span>;
   if (d.trusted)

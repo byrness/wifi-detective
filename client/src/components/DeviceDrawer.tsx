@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil, X } from "lucide-react";
-import type { DeepScanResult, DeepScanStatus, Device, Finding, PrivilegedRequest, PrivilegedScanResult, ToolStatus } from "../../../shared/types.ts";
-import { updateDevice } from "../api.ts";
+import type { DeepScanResult, DeepScanStatus, Device, DeviceKind, Finding, PrivilegedRequest, PrivilegedScanResult, ToolStatus } from "../../../shared/types.ts";
+import { updateDevice, type DevicePatch } from "../api.ts";
 import { deviceName, timeAgo } from "../format.ts";
 import { DeepScanSection } from "./DeepScanSection.tsx";
+import { FindingActions } from "./FindingActions.tsx";
 import { KIND_LABEL } from "./icons.tsx";
 import { PrivilegedSection } from "./PrivilegedSection.tsx";
-import { Button, ErrorText, Facts, IconButton, IssueList, PortTable, cx, muted, portRows, rule, strong } from "./ui.tsx";
+import { TimelineSection } from "./TimelineSection.tsx";
+import { Button, ErrorText, Facts, IconButton, IssueList, PortTable, cx, inputCls, linkCls, muted, portRows, rule, strong } from "./ui.tsx";
 
 export function DrawerSection({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -23,6 +25,8 @@ export function DrawerSection({ title, action, children }: { title: string; acti
 export function DeviceDrawer({
   device: d,
   findings,
+  accepted,
+  scanId,
   deepStatus,
   deepResult,
   busy,
@@ -36,6 +40,9 @@ export function DeviceDrawer({
 }: {
   device: Device;
   findings: Finding[];
+  accepted: Finding[];
+  /** The scan being shown, so the timeline follows new ones */
+  scanId: string;
   deepStatus: DeepScanStatus | null;
   deepResult: DeepScanResult | null;
   busy: boolean;
@@ -67,9 +74,15 @@ export function DeviceDrawer({
     };
   }, []);
 
-  const save = (patch: Parameters<typeof updateDevice>[1]) => {
+  const save = (patch: DevicePatch) => {
     setErr(null);
-    return updateDevice(d.mac, { ...patch, networkId }).catch((e: Error) => setErr(e.message));
+    return updateDevice(d.mac, { ...patch, networkId }).then(
+      () => true,
+      (e: Error) => {
+        setErr(e.message);
+        return false;
+      },
+    );
   };
 
   const mono = (v: React.ReactNode) => <span className="font-mono text-[13px]">{v}</span>;
@@ -85,12 +98,16 @@ export function DeviceDrawer({
     ["Manufacturer", d.vendor ?? (d.randomizedMac ? "Hidden by its private MAC address" : "Not registered")],
     ["Hostname", d.hostname ?? "None"],
   ];
+  const other6 = d.ipv6?.filter((ip) => ip !== d.ip) ?? [];
+  if (other6.length) facts.splice(1, 0, ["IPv6", mono(other6.map((ip) => <span key={ip} className="block break-all">{ip}</span>))]);
   if (d.upnp?.friendlyName) facts.push(["UPnP name", d.upnp.friendlyName]);
   if (model) facts.push(["Model", model]);
   if (d.osGuess) facts.push(["Likely system", `${d.osGuess}${d.ttl != null && !d.osGuess.includes("TTL") ? ` (TTL ${d.ttl})` : ""}`]);
   if (d.netbiosName) facts.push(["NetBIOS name", d.netbiosName]);
   if (d.snmp) facts.push(["SNMP", d.snmp]);
   facts.push(["First seen", `${new Date(d.firstSeen).toLocaleString()} (${timeAgo(d.firstSeen)})`]);
+  if (d.offline) facts.push(["Last seen", `${new Date(d.lastSeen).toLocaleString()} (${timeAgo(d.lastSeen)})`]);
+  const listed = new Set([...findings, ...accepted].map((f) => f.id));
 
   return (
     <dialog
@@ -144,7 +161,9 @@ export function DeviceDrawer({
               </IconButton>
             </div>
           )}
-          <p className={cx("mt-0.5", muted)}>{d.isSelf ? "This computer" : KIND_LABEL[d.kind]}</p>
+          <p className={cx("mt-0.5", muted)}>{d.isSelf ? "This computer" : KIND_LABEL[d.kind]}
+            {d.offline && `, last seen ${timeAgo(d.lastSeen)}`}
+          </p>
         </div>
         <IconButton onClick={onClose} aria-label="Close">
           <X size={18} />
@@ -172,12 +191,19 @@ export function DeviceDrawer({
 
       {findings.length > 0 && (
         <DrawerSection title="Issues">
-          <IssueList findings={findings} />
+          <IssueList findings={findings} actions={(f) => <FindingActions finding={f} networkId={networkId} />} />
+        </DrawerSection>
+      )}
+      {accepted.length > 0 && (
+        <DrawerSection title="Accepted">
+          <IssueList findings={accepted} actions={(f) => <FindingActions finding={f} networkId={networkId} />} />
         </DrawerSection>
       )}
 
       <DrawerSection title="Identity">
         <Facts rows={facts} />
+        {!d.isSelf && <KindSelect device={d} onSave={save} />}
+        <Note key={d.note ?? ""} note={d.note ?? ""} onSave={save} />
       </DrawerSection>
 
       <DrawerSection title="Open ports">
@@ -196,10 +222,13 @@ export function DeviceDrawer({
         )}
       </DrawerSection>
 
-      {!d.isSelf && <DeepScanSection device={d} status={deepStatus} result={deepResult} busy={busy} tools={tools} elsewhere={elsewhere} />}
+      <TimelineSection device={d} networkId={networkId} scanId={scanId} />
+
+      {!d.isSelf && <DeepScanSection device={d} listed={listed} status={deepStatus} result={deepResult} busy={busy} tools={tools} elsewhere={elsewhere} />}
       {!d.isSelf && tools.nmap.installed && (
         <PrivilegedSection
           device={d}
+          listed={listed}
           request={privRequest}
           result={privResult}
           onGoToDhcp={onGoToDhcp}
@@ -207,5 +236,69 @@ export function DeviceDrawer({
         />
       )}
     </dialog>
+  );
+}
+
+type Save = (patch: DevicePatch) => Promise<boolean>;
+
+/** Corrects a type that was detected wrongly. */
+function KindSelect({ device: d, onSave }: { device: Device; onSave: Save }) {
+  const detected = d.autoKind ?? d.kind;
+  const chosen = d.kind !== detected;
+  return (
+    <div>
+      <label className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-4">
+        <span className={muted}>Type</span>
+        <select value={d.kind} onChange={(e) => onSave({ kind: e.target.value === detected ? null : (e.target.value as DeviceKind) })} className={inputCls}>
+          {(Object.keys(KIND_LABEL) as DeviceKind[]).map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABEL[k]}
+              {k === detected && " (detected)"}
+            </option>
+          ))}
+        </select>
+      </label>
+      {chosen && (
+        <p className="mt-2 pl-[9.5rem]">
+          You chose this.{" "}
+          <button type="button" className={linkCls} onClick={() => onSave({ kind: null })}>
+            Use the detected type
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Note({ note, onSave }: { note: string; onSave: Save }) {
+  const [text, setText] = useState(note);
+  const changed = text.trim() !== note;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave({ note: text.trim() || null });
+      }}
+    >
+      <label>
+        <span className={cx("mb-1 block", muted)}>Note</span>
+        <textarea
+          rows={2}
+          maxLength={1000}
+          value={text}
+          placeholder="Where it is, who it belongs to, what it’s for"
+          onChange={(e) => setText(e.target.value)}
+          className={cx("block w-full", inputCls)}
+        />
+      </label>
+      {changed && (
+        <div className="mt-2 flex gap-2">
+          <Button type="submit" variant="primary">
+            Save note
+          </Button>
+          <Button onClick={() => setText(note)}>Cancel</Button>
+        </div>
+      )}
+    </form>
   );
 }

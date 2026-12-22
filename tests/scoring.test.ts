@@ -55,6 +55,18 @@ describe("Wi-Fi security", () => {
     test(`${security} is fine`, () => assert.deepEqual(run({ wifi: wifi(security) }).ids, []));
   }
 
+  for (const security of [null, ""]) {
+    test(`isn't called open when macOS doesn't say (${JSON.stringify(security)})`, () => {
+      const r = run({ wifi: wifi(security) });
+      assert.deepEqual([r.ids, r.score], [["wifi:unknown"], 100]);
+    });
+  }
+
+  test("nearby networks only count as open when macOS says so", () => {
+    const near = (security: string | null) => run({ wifi: wifi("WPA3 Personal", { nearbyNetworks: [{ security, channel: null, signalDbm: null }] }) }).ids;
+    assert.deepEqual([near(null), near("OWE"), near("None")], [[], [], ["wifi:open-nearby"]]);
+  });
+
   test("isn't judged when the Mac uses a cable", () => {
     assert.deepEqual(run({ wifi: wifi("None", { connected: false }) }).ids, []);
   });
@@ -91,6 +103,29 @@ describe("devices", () => {
     const router = device({ mac: ROUTER, isGateway: true, upnp: { igd: true } });
     assert.deepEqual(run({}, [{ ...router, openPorts: ports(80) }]).ids, [`upnp-igd:${ROUTER}`, `router-http:${ROUTER}`]);
     assert.deepEqual(run({}, [{ ...router, upnp: undefined, openPorts: ports(80, 443) }]).ids, []);
+  });
+});
+
+describe("ports the router opens to the internet", () => {
+  const forward = (over = {}) => ({ protocol: "TCP" as const, externalPort: 50000, ip: "192.0.2.2", internalPort: 50000, enabled: true, description: "", ...over });
+  const id = `upnp-forward:${PRINTER}`;
+  const result = (...portForwards: ReturnType<typeof forward>[]) => analyze([], network({ portForwards }), [device()], true).findings.map((f) => [f.id, f.severity, f.basis]);
+
+  test("one finding for each device, serious only for services that belong at home", () => {
+    assert.deepEqual(result(forward(), forward({ protocol: "UDP", externalPort: 3074, internalPort: 3074 })), [[id, "low", "50000"]]);
+    assert.deepEqual(result(forward({ externalPort: 8000, internalPort: 445 })), [[id, "high", "445"]]);
+  });
+  test("a forward that's turned off, or a list the router didn't give, isn't a finding", () => {
+    assert.deepEqual(result(forward({ enabled: false })), []);
+    assert.deepEqual(run({ portForwards: null }, [device()]).ids, []);
+  });
+  test("a forward to a device that wasn't found is still reported", () => {
+    assert.deepEqual(result(forward({ ip: "192.0.2.77" })).map(([x]) => x), ["upnp-forward:192.0.2.77"]);
+  });
+  test("a different UDP port each time isn't a change, but another TCP port is", () => {
+    const udp = (port: number) => result(forward(), forward({ protocol: "UDP", externalPort: port, internalPort: port }));
+    assert.deepEqual(udp(4000), udp(5000));
+    assert.notDeepEqual(result(forward()), result(forward(), forward({ externalPort: 50001, internalPort: 50001 })));
   });
 });
 

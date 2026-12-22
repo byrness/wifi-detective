@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 
-const LATEST = 5;
+const LATEST = 6;
 const TABLES = ["devices", "scans", "observations", "services", "script_results", "findings"];
 
 /** The module keeps one database open, so every test loads its own copy. */
@@ -51,7 +51,7 @@ async function open(dir: string) {
 }
 
 describe("upgrading", () => {
-  for (const from of [1, 2, 3, 4]) {
+  for (const from of [1, 2, 3, 4, 5]) {
     test(`version ${from} keeps every row and backs up the original`, async () => {
       const dir = oldData(from);
       const file = path.join(dir, "wifi-detective.db");
@@ -61,10 +61,14 @@ describe("upgrading", () => {
       const after = read(file, rows);
       // Version 1 had no protocol column for script results; everything it recorded was TCP. Version 4 added a
       // network to each scan, which the store fills in when it opens, and when each device's trust last changed.
+      // Version 6 added columns that start empty.
       const expected = {
         ...before,
-        devices: before.devices!.map((r) => ({ updated_at: null, ...r })),
+        devices: before.devices!.map((r) => ({ updated_at: null, kind: null, note: null, ...r })),
         scans: before.scans!.map((r) => ({ network_id: null, ...r })),
+        observations: before.observations!.map((r) => ({ ipv6_json: null, ...r })),
+        services: before.services!.map((r) => ({ ipv6: null, ...r })),
+        findings: before.findings!.map((r) => ({ basis: null, subject: null, ...r })),
         script_results: before.script_results!.map((r) => ({ proto: "tcp", ...r })),
       };
       assert.deepEqual(after, expected);
@@ -141,7 +145,7 @@ describe("opening", () => {
   });
 
   test("current data opens unchanged without a backup", async () => {
-    const dir = oldData(4);
+    const dir = oldData(5);
     const file = await open(dir);
     const [before, saved] = [read(file, rows), backups(dir)];
     await open(dir);

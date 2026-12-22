@@ -15,19 +15,7 @@ const MAP: Record<DeviceKind, typeof Router> = {
   unknown: HelpCircle,
 };
 
-export const KIND_LABEL: Record<DeviceKind, string> = {
-  router: "Network gear",
-  computer: "Computer",
-  phone: "Phone / tablet",
-  tv: "TV / streamer",
-  speaker: "Speaker",
-  camera: "Camera",
-  printer: "Printer",
-  iot: "Smart home",
-  console: "Game console",
-  nas: "Storage",
-  unknown: "Unknown",
-};
+export { KIND_LABEL } from "../../../shared/labels.ts";
 
 export function KindIcon({ kind, size = 18 }: { kind: DeviceKind; size?: number }) {
   const I = MAP[kind];

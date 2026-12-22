@@ -160,6 +160,8 @@ export function versionFindings(mac: string, deviceName: string, ip: string, por
           (patched ? " This build comes from a Linux distribution, which may already include the fix, so check for updates to confirm." : ""),
         recommendation: r.recommendation,
         deviceMac: mac,
+        basis: `${p.product} ${p.version}`,
+        subject: deviceName,
       });
       break; // one version finding per port is enough
     }

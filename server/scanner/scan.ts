@@ -7,12 +7,14 @@ import { requireLocalNetwork } from "./access.ts";
 import { netbios, snmpPublic, guessOs } from "./probes.ts";
 import { nmapVersionScan, applyNmap } from "./nmap.ts";
 import { analyze, arpAnomalies, classifyDevice, deviceRiskScore } from "./analyze.ts";
+import { findIpv6, ipv6Status, mergeIpv6Ports, scanIpv6Ports } from "./ipv6.ts";
+import { readPortForwards } from "./upnp.ts";
 import { isRandomizedMac, mapLimit } from "./util.ts";
 import { readWifiName } from "./wifi-name.ts";
 import { routerName, store, type KnownDevice, type NetworkIdentity } from "../store.ts";
-import type { Device, OpenPort, ScanProgress, ScanResult } from "../../shared/types.ts";
+import type { Device, OpenPort, NewScan, ScanProgress } from "../../shared/types.ts";
 
-export async function runScan(progress: (p: ScanProgress) => void): Promise<ScanResult> {
+export async function runScan(progress: (p: ScanProgress) => void): Promise<NewScan> {
   const started = Date.now();
   const report = (phase: string, percent: number, message: string) => progress({ phase, percent: Math.round(percent), message });
 
@@ -29,6 +31,12 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
   // Passive discovery first: Bonjour/UPnP replies are easy to miss while the sweep saturates the network
   report("discover", 4, "Listening for Bonjour and UPnP announcements…");
   const [mdns, ssdp] = await Promise.all([mdnsBrowse(5000), ssdpDiscover(4000)]);
+
+  const routerUpnp = net.gateway ? ssdp.get(net.gateway) : undefined;
+  if (routerUpnp) {
+    report("forwards", 11, "Asking the router which ports it opens to the internet…");
+    net.portForwards = await readPortForwards(net.gateway!, [...routerUpnp.locations]);
+  }
 
   const hosts = hostsToScan(net);
   const ttls = await pingSweep(hosts, (done) =>
@@ -56,11 +64,17 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
   const byMac = new Map<string, string>();
   for (const e of arp) if (!byMac.has(e.mac)) byMac.set(e.mac, e.ip);
   if (net.mac) byMac.set(net.mac, net.ip);
-  const ips = [...byMac.values()];
+
+  net.ipv6 = ipv6Status(net.interface);
+  const neighbors6 = net.ipv6.enabled ? await findIpv6(net.interface) : null;
+  // A device with no IPv4 address is listed by its IPv6 one, but only if it answered: macOS remembers old ones for a day
+  for (const mac of neighbors6?.answered ?? []) if (!byMac.has(mac) && mac !== net.mac) byMac.set(mac, neighbors6!.addresses.get(mac)![0]!);
+
+  const ips = [...byMac.values()].filter((ip) => !ip.includes(":"));
   const targetIps = ips.filter((ip) => ip !== net.ip);
 
   // Names and one-packet UDP checks: router DNS, NetBIOS machine names, SNMP with the default community
-  report("names", 44, `Resolving names and probing UDP services on ${ips.length} devices…`);
+  report("names", 44, `Resolving names and probing UDP services on ${byMac.size} devices…`);
   const nb = new Map<string, string>();
   const snmp = new Map<string, string>();
   const [rdns] = await Promise.all([
@@ -73,7 +87,13 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
   ]);
 
   let openPorts: Map<string, OpenPort[]> = await scanPorts(targetIps, (done, total) =>
-    report("ports", 50 + (done / total) * 30, `Checking common services — ${done}/${total} probes`),
+    report("ports", 50 + (done / total) * 22, `Checking common services — ${done}/${total} probes`),
+  );
+
+  // Services can be open over IPv6 alone, where an IPv4 scan never sees them
+  const targets6 = new Map([...(neighbors6?.addresses ?? [])].filter(([mac]) => mac !== net.mac && byMac.has(mac)));
+  const openPorts6 = await scanIpv6Ports(targets6, net.interface, (done, total) =>
+    report("ports", 72 + (done / total) * 8, `Checking common services over IPv6 — ${done}/${total} probes`),
   );
 
   // nmap (optional): identify exact software versions on the ports we found open
@@ -107,11 +127,12 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
     const s = ssdp.get(ip);
     const isSelf = mac === net.mac;
     const vendor = lookupVendor(mac);
-    const ports = openPorts.get(ip) ?? [];
+    const ports = mergeIpv6Ports(openPorts.get(ip) ?? [], openPorts6.get(mac) ?? []);
     const ttl = isSelf ? null : (ttls.get(ip) ?? null);
     const base = {
       mac,
       ip,
+      ipv6: neighbors6?.addresses.get(mac) ?? [],
       hostname:
         (isSelf ? os.hostname().replace(/\.local$/, "") : null) ??
         m?.hostname?.replace(/\.local$/, "") ??
@@ -144,7 +165,8 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
       lastSeen: now,
       trusted: k?.trusted ?? isSelf,
       nickname: k?.nickname ?? null,
-      isNew: !k?.seenHere,
+      note: k?.note ?? null,
+      isNew: !k?.seenHere || k.review === "needed",
     };
     known[mac] = {
       mac,
@@ -156,7 +178,8 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
       hostname: base.hostname,
       upnpName: base.upnp?.friendlyName ?? null,
     };
-    return { ...base, kind: classifyDevice(base), riskScore: 0 };
+    const autoKind = classifyDevice(base);
+    return { ...base, kind: k?.kind ?? autoKind, autoKind, riskScore: 0 };
   });
 
   const { findings, score } = analyze(arpAnomalies(arp, net.gateway, net.mac), net, devices, hasPriorScan);
@@ -165,7 +188,7 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
   const router = devices.find((d) => d.isGateway);
   identity.routerName = router ? routerName({ nickname: router.nickname, upnpName: router.upnp?.friendlyName, hostname: router.hostname, vendor: router.vendor }) : null;
 
-  const result: ScanResult = {
+  const result: NewScan = {
     id: randomUUID(),
     networkId: "", // set when it's saved
     startedAt: new Date(started).toISOString(),
@@ -180,5 +203,5 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
   };
   store.recordScan(result, known, identity);
   report("done", 100, `Found ${devices.length} devices and ${findings.length} findings`);
-  return store.lastScan ?? result;
+  return result;
 }

@@ -87,13 +87,13 @@ These protect the people who use the app, so changes that break them won't be me
 
 ## Before you open a pull request
 
-Automated tests cover scoring, tracking findings between scans, keeping networks apart, following the connected network, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
+Automated tests cover scoring, tracking and accepting findings, reviewing new devices, reports, reading a router's forwarded ports, automatic scan timing, keeping networks apart, following the connected network, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
 
 1. Run `pnpm typecheck` and `pnpm test`. If you change how something is scored or stored, add or update a test.
 2. Run the kind of scan your change affects, and compare the result with what you know about your network.
 3. For dashboard changes, check light and dark themes and a narrow window. For changes to how networks are told apart or followed, switch Wi-Fi networks with the app open, including to one you haven't scanned.
 4. For database changes, add a made-up database in the current structure to `tests/fixtures/` before you change it, and test the upgrade from it. Never edit the existing ones.
-5. For changes to the Mac app or its packaging, quit Wi-Fi Detective, then run `pnpm app:build` and `./electron/check-package.sh`.
+5. For changes to the Mac app or its packaging, quit Wi-Fi Detective, then run `pnpm app:build` and `./electron/check-package.sh`. If you change the window, menu bar or quitting, also try closing the window with the menu bar setting on and off.
 6. Read through your changes for network details. Wi-Fi names count: use made-up ones in tests and examples.
 
 Keep each pull request to one change, and explain why it's needed. New dependencies need a good reason and a license that allows them to be included in the app. If your change affects how people use the app, update the README too.

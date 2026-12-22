@@ -153,6 +153,8 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
 export interface SsdpDevice {
   server?: string;
   location?: string;
+  /** Every description it announced. A router can have several, and only one lists its forwarding service */
+  locations: Set<string>;
   st: Set<string>;
   friendlyName?: string;
   manufacturer?: string;
@@ -173,12 +175,15 @@ export function ssdpDiscover(durationMs = 3000): Promise<Map<string, SsdpDevice>
       const text = msg.toString();
       const header = (h: string) => text.match(new RegExp(`^${h}:\\s*(.*)$`, "im"))?.[1]?.trim();
       let d = found.get(rinfo.address);
-      if (!d) found.set(rinfo.address, (d = { st: new Set() }));
+      if (!d) found.set(rinfo.address, (d = { st: new Set(), locations: new Set() }));
       d.server ??= header("SERVER");
       const loc = header("LOCATION");
       // Only follow description URLs that point back at the replying device
       try {
-        if (loc && !d.location && new URL(loc).hostname === rinfo.address) d.location = loc;
+        if (loc && new URL(loc).hostname === rinfo.address) {
+          d.location ??= loc;
+          d.locations.add(loc);
+        }
       } catch {
         /* malformed URL */
       }

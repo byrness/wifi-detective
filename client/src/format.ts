@@ -1,4 +1,4 @@
-import type { Device, OpenPort, Severity } from "../../shared/types.ts";
+import type { Device, OpenPort } from "../../shared/types.ts";
 
 export function timeAgo(iso: string): string {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
@@ -25,13 +25,7 @@ export function portSoftware(p: OpenPort): string {
   return s || p.banner || "";
 }
 
-export const SEVERITY_LABEL: Record<Severity, string> = {
-  critical: "Critical",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-  info: "Info",
-};
+export { SEVERITY_LABEL } from "../../shared/labels.ts";
 
 export function shortVendor(v: string | null): string | null {
   if (!v) return null;

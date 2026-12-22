@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import type { Finding, OpenPort, Severity } from "../../../shared/types.ts";
-import { SEVERITY_LABEL, portSoftware } from "../format.ts";
+import { SEVERITY_LABEL, portSoftware, timeAgo } from "../format.ts";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -16,6 +16,15 @@ const BUTTON = {
     "bg-slate-100 text-slate-900 hover:bg-slate-200 active:bg-slate-300 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 dark:active:bg-slate-600",
 };
 
+export const buttonCls = (variant: keyof typeof BUTTON) =>
+  cx(
+    "inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50",
+    BUTTON[variant],
+  );
+
+export const inputCls =
+  "rounded-lg bg-transparent px-3 py-2 text-base text-slate-900 ring-1 ring-slate-300 outline-none focus:ring-2 focus:ring-sky-500 sm:text-sm dark:bg-slate-900 dark:text-white dark:ring-slate-600";
+
 export function Button({
   variant = "secondary",
   className,
@@ -25,11 +34,7 @@ export function Button({
     <button
       type="button"
       {...props}
-      className={cx(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50",
-        BUTTON[variant],
-        className,
-      )}
+      className={cx(buttonCls(variant), className)}
     />
   );
 }
@@ -89,7 +94,7 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
 }
 
 /** One finding, written out in full (used in the device panel). */
-export function IssueList({ findings }: { findings: Finding[] }) {
+export function IssueList({ findings, actions }: { findings: Finding[]; actions?: (f: Finding) => React.ReactNode }) {
   if (!findings.length) return null;
   return (
     <ul className="space-y-6">
@@ -98,6 +103,7 @@ export function IssueList({ findings }: { findings: Finding[] }) {
           <SeverityLabel severity={f.severity} />
           <p className={cx("mt-1 font-medium", strong)}>{f.title}</p>
           <FindingText finding={f} />
+          {actions?.(f)}
         </li>
       ))}
     </ul>
@@ -112,6 +118,12 @@ export function FindingText({ finding: f }: { finding: Finding }) {
         <span className={cx("font-medium", strong)}>What to do: </span>
         {f.recommendation}
       </p>
+      {f.changedSinceAccepted && <p className="text-amber-700 dark:text-amber-400">You accepted this before, but it has changed since.</p>}
+      {f.from && (
+        <p className={muted}>
+          Found by a {f.from.scan} scan {timeAgo(f.from.at)}.
+        </p>
+      )}
     </div>
   );
 }
@@ -190,7 +202,16 @@ export function PortTable({ rows }: { rows: { port: number; service: string; det
 }
 
 export const portRows = (ports: OpenPort[]) =>
-  ports.map((p) => ({ port: p.port, service: p.service, detail: portSoftware(p) || <span className={muted}>Not identified</span> }));
+  ports.map((p) => ({
+    port: p.port,
+    service: p.service,
+    detail: (
+      <>
+        {portSoftware(p) || <span className={muted}>Not identified</span>}
+        {p.ipv6 && <span className={cx("block", muted)}>{p.ipv6 === "only" ? "Answers only over IPv6" : "Also answers over IPv6"}</span>}
+      </>
+    ),
+  }));
 
 export function ScriptOutput({ scripts }: { scripts: { id: string; output: string }[] }) {
   return scripts.map((x) => (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AppState, LocationAccess, NetworkView, ScanProgress, Settings } from "../../shared/types.ts";
+import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, LocationAccess, NetworkView, ScanProgress, Settings } from "../../shared/types.ts";
 
 export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
@@ -100,11 +100,36 @@ export const updateSettings = (patch: Partial<Settings>) => send("/api/settings"
 /** Shows macOS's Location question, and resolves once it's answered */
 export const requestWifiAccess = (): Promise<{ access: LocationAccess | null }> => send("/api/settings/wifi-access", "POST");
 
-export async function updateDevice(mac: string, patch: { trusted?: boolean; nickname?: string | null; networkId?: string }) {
-  const res = await fetch(`/api/devices/${encodeURIComponent(mac)}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch),
-  });
-  if (!res.ok) throw new Error((await res.json()).error ?? "Update failed");
+export const setAutoScan = (id: string, autoScanHours: AutoScanHours) => send(`/api/networks/${encodeURIComponent(id)}`, "PATCH", { autoScanHours });
+export const acceptFinding = (networkId: string, key: string, note: string) =>
+  send(`/api/networks/${encodeURIComponent(networkId)}/accepted`, "POST", { key, note });
+export const unacceptFinding = (networkId: string, key: string) =>
+  send(`/api/networks/${encodeURIComponent(networkId)}/accepted/${encodeURIComponent(key)}`, "DELETE");
+export const reportUrl = (networkId: string, hideNames: boolean) =>
+  `/api/networks/${encodeURIComponent(networkId)}/report${hideNames ? "?names=hidden" : ""}`;
+
+export interface DevicePatch {
+  trusted?: boolean;
+  nickname?: string | null;
+  reviewed?: true;
+  kind?: DeviceKind | null;
+  note?: string | null;
+  networkId?: string;
+}
+export const updateDevice = (mac: string, patch: DevicePatch) => send(`/api/devices/${encodeURIComponent(mac)}`, "PATCH", patch);
+
+/** A device's history on one network. Fetched again after each scan. */
+export function useTimeline(networkId: string, mac: string, scanId: string) {
+  const [timeline, setTimeline] = useState<DeviceTimeline | null>(null);
+  useEffect(() => {
+    let stale = false;
+    fetch(`/api/networks/${encodeURIComponent(networkId)}/devices/${encodeURIComponent(mac)}/timeline`)
+      .then((r) => (r.ok ? (r.json() as Promise<DeviceTimeline>) : null))
+      .then((t) => !stale && setTimeline(t))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [networkId, mac, scanId]);
+  return timeline;
 }

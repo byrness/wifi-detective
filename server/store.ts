@@ -2,19 +2,23 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir, getDb, tx } from "./db.ts";
-import { scoreFindings, deviceRiskScore } from "./scanner/analyze.ts";
+import { deviceRiskScore, newDeviceFinding, scoreFindings } from "./scanner/analyze.ts";
+import { isStaleDeviceScan, stillStands } from "./scanner/merge.ts";
 import { dhcpFindings, NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
 import type {
+  AutoScanHours,
   DeepScanResult,
   DhcpCheck,
   DhcpStatus,
   Device,
   DeviceKind,
+  DeviceTimeline,
   Finding,
   NetworkInfo,
   ConnectionStatus,
   NetworkSummary,
   NetworkView,
+  NewScan,
   NmapService,
   OpenPort,
   PrivilegedRequest,
@@ -37,6 +41,11 @@ export interface KnownDevice {
   upnpName?: string | null;
   /** Seen on this network before. Without it the device is new here, even if it's known from another network. */
   seenHere?: boolean;
+  /** Whether it still needs someone to look at it, as a device that joined later. Null if it was there from the start */
+  review?: "needed" | "done" | null;
+  /** Your own choice of type */
+  kind?: DeviceKind | null;
+  note?: string | null;
 }
 
 /**
@@ -70,8 +79,8 @@ function knownDevices(networkId: string | null): Record<string, KnownDevice> {
   const rows = db()
     .prepare(
       `SELECT d.mac, d.last_ip, d.hostname, d.upnp_name, d.first_seen AS any_first_seen, d.last_seen AS any_last_seen,
-              d.trusted AS shared_trusted, d.nickname AS shared_nickname,
-              n.first_seen, n.last_seen, n.trusted, n.nickname, n.mac IS NOT NULL AS seen_here
+              d.trusted AS shared_trusted, d.nickname AS shared_nickname, d.kind, d.note,
+              n.first_seen, n.last_seen, n.trusted, n.nickname, n.review, n.mac IS NOT NULL AS seen_here
        FROM devices d LEFT JOIN network_devices n ON n.mac = d.mac AND n.network_id = ?`,
     )
     .all(networkId) as Row[];
@@ -89,20 +98,23 @@ function knownDevices(networkId: string | null): Record<string, KnownDevice> {
       hostname: str(r.hostname),
       upnpName: str(r.upnp_name),
       seenHere: here,
+      review: (r.review as KnownDevice["review"]) ?? null,
+      kind: (r.kind as DeviceKind | null) ?? null,
+      note: str(r.note),
     };
   }
   return out;
 }
 
 /** A device's record on one network. A device new to the network starts with the trust and nickname it has elsewhere. */
-function upsertNetworkDevice(networkId: string, k: KnownDevice) {
+function upsertNetworkDevice(networkId: string, k: KnownDevice, needsReview: boolean) {
   db()
     .prepare(
-      `INSERT INTO network_devices (network_id, mac, first_seen, last_seen, trusted, nickname, updated_at)
-       SELECT ?, ?, ?, ?, COALESCE(d.trusted, ?), d.nickname, d.updated_at FROM (SELECT 1) LEFT JOIN devices d ON d.mac = ?
+      `INSERT INTO network_devices (network_id, mac, first_seen, last_seen, trusted, nickname, updated_at, review)
+       SELECT ?, ?, ?, ?, COALESCE(d.trusted, ?), d.nickname, d.updated_at, ? FROM (SELECT 1) LEFT JOIN devices d ON d.mac = ?
        ON CONFLICT (network_id, mac) DO UPDATE SET last_seen = excluded.last_seen`,
     )
-    .run(networkId, k.mac, k.firstSeen, k.lastSeen, k.trusted ? 1 : 0, k.mac);
+    .run(networkId, k.mac, k.firstSeen, k.lastSeen, k.trusted ? 1 : 0, needsReview ? "needed" : null, k.mac);
 }
 
 function upsertDevice(k: KnownDevice) {
@@ -122,21 +134,21 @@ function upsertDevice(k: KnownDevice) {
 
 function insertServices(scanId: string, mac: string, ports: OpenPort[]) {
   const stmt = db().prepare(
-    `INSERT OR REPLACE INTO services (scan_id, mac, proto, port, service, banner, product, version, extrainfo, cpe, source)
-     VALUES (?, ?, 'tcp', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO services (scan_id, mac, proto, port, service, banner, product, version, extrainfo, cpe, source, ipv6)
+     VALUES (?, ?, 'tcp', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const p of ports) {
-    stmt.run(scanId, mac, p.port, p.service, p.banner ?? null, p.product ?? null, p.version ?? null, p.extrainfo ?? null, p.cpe ?? null, p.source ?? "builtin");
+    stmt.run(scanId, mac, p.port, p.service, p.banner ?? null, p.product ?? null, p.version ?? null, p.extrainfo ?? null, p.cpe ?? null, p.source ?? "builtin", p.ipv6 ?? null);
   }
 }
 
 function insertFindings(scanId: string, findings: Finding[], now: string) {
   const stmt = db().prepare(
-    `INSERT OR REPLACE INTO findings (scan_id, finding_key, severity, category, mac, title, detail, recommendation, first_seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO findings (scan_id, finding_key, severity, category, mac, title, detail, recommendation, first_seen_at, basis, subject)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const f of findings) {
-    stmt.run(scanId, f.id, f.severity, f.category, f.deviceMac ?? null, f.title, f.detail, f.recommendation, f.firstSeenAt ?? now);
+    stmt.run(scanId, f.id, f.severity, f.category, f.deviceMac ?? null, f.title, f.detail, f.recommendation, f.firstSeenAt ?? now, f.basis ?? null, f.subject ?? null);
   }
 }
 
@@ -204,7 +216,7 @@ function prune() {
     .run(cutoff);
 }
 
-function writeNetworkScan(result: ScanResult, summary?: ScanHistoryEntry) {
+function writeNetworkScan(result: NewScan, summary?: ScanHistoryEntry) {
   db()
     .prepare(
       `INSERT INTO scans (id, kind, started_at, finished_at, duration_ms, score, nmap_used, network_json, details_json, network_id)
@@ -223,8 +235,8 @@ function writeNetworkScan(result: ScanResult, summary?: ScanHistoryEntry) {
     );
   const obs = db().prepare(
     `INSERT INTO observations (scan_id, mac, ip, hostname, vendor, kind, randomized_mac, is_gateway, is_self, is_new,
-       ttl, os_guess, netbios_name, snmp, upnp_json, mdns_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ttl, os_guess, netbios_name, snmp, upnp_json, mdns_json, ipv6_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const d of result.devices) {
     obs.run(
@@ -233,7 +245,7 @@ function writeNetworkScan(result: ScanResult, summary?: ScanHistoryEntry) {
       d.ip,
       d.hostname,
       d.vendor,
-      d.kind,
+      d.autoKind ?? d.kind,
       d.randomizedMac ? 1 : 0,
       d.isGateway ? 1 : 0,
       d.isSelf ? 1 : 0,
@@ -244,6 +256,7 @@ function writeNetworkScan(result: ScanResult, summary?: ScanHistoryEntry) {
       d.snmp ?? null,
       d.upnp ? JSON.stringify(d.upnp) : null,
       JSON.stringify(d.mdnsServices ?? []),
+      d.ipv6?.length ? JSON.stringify(d.ipv6) : null,
     );
     insertServices(result.id, d.mac, d.openPorts);
   }
@@ -293,6 +306,7 @@ function rowToPort(r: Row): OpenPort {
     extrainfo: str(r.extrainfo),
     cpe: str(r.cpe),
     source: r.source as "builtin" | "nmap",
+    ...(r.ipv6 ? { ipv6: r.ipv6 as "also" | "only" } : {}),
   };
 }
 
@@ -306,6 +320,8 @@ function rowToFinding(r: Row): Finding {
     detail: r.detail as string,
     recommendation: r.recommendation as string,
     firstSeenAt: r.first_seen_at as string,
+    ...(r.basis !== null && { basis: r.basis as string }),
+    ...(r.subject !== null && { subject: r.subject as string }),
   };
 }
 
@@ -325,6 +341,100 @@ function findingsFor(scanId: string): Finding[] {
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
 const bySeverity = (a: Finding, b: Finding) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity);
 
+/** One device as a scan saw it, with what you've said about it since. */
+function rowToDevice(o: Row, seenAt: string, k: KnownDevice | undefined, openPorts: OpenPort[], findings: Finding[]): Device {
+  const mac = o.mac as string;
+  const trusted = k?.trusted ?? false;
+  const autoKind = o.kind as DeviceKind;
+  return {
+    mac,
+    ip: o.ip as string,
+    ipv6: json<string[]>(o.ipv6_json) ?? [],
+    hostname: str(o.hostname),
+    vendor: str(o.vendor),
+    randomizedMac: !!o.randomized_mac,
+    isGateway: !!o.is_gateway,
+    isSelf: !!o.is_self,
+    openPorts,
+    upnp: json(o.upnp_json),
+    mdnsServices: json<string[]>(o.mdns_json) ?? [],
+    kind: k?.kind ?? autoKind,
+    autoKind,
+    ttl: (o.ttl as number | null) ?? null,
+    osGuess: str(o.os_guess),
+    netbiosName: str(o.netbios_name),
+    snmp: str(o.snmp),
+    firstSeen: k?.firstSeen ?? seenAt,
+    lastSeen: seenAt,
+    trusted,
+    nickname: k?.nickname ?? null,
+    note: k?.note ?? null,
+    isNew: !trusted && k?.review !== "done" && (k?.review === "needed" || !!o.is_new),
+    riskScore: deviceRiskScore(mac, findings),
+  };
+}
+
+/** Devices this network has seen before that aren't in the given list, as they were when last seen. */
+function offlineDevices(networkId: string | null, known: Record<string, KnownDevice>, present: Set<string>): Device[] {
+  const last = db().prepare(
+    `SELECT o.*, s.finished_at FROM observations o JOIN scans s ON s.id = o.scan_id
+     WHERE o.mac = ? AND s.network_id IS ? ORDER BY s.finished_at DESC LIMIT 1`,
+  );
+  const out: Device[] = [];
+  for (const k of Object.values(known)) {
+    if (!k.seenHere || present.has(k.mac)) continue;
+    const o = last.get(k.mac, networkId) as Row | undefined;
+    if (!o) continue;
+    const ports = servicesFor(o.scan_id as string).get(k.mac) ?? [];
+    out.push({ ...rowToDevice(o, o.finished_at as string, k, ports, []), isNew: k.review === "needed" && !k.trusted, isSelf: false, isGateway: false, offline: true });
+  }
+  return out.sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
+}
+
+/** Findings from each device's latest deep and privileged scan that a newer network scan hasn't overruled. */
+function deviceScanFindings(networkId: string | null, scan: { finishedAt: string; nmapUsed: boolean }, devices: Device[]): Finding[] {
+  const rows = db()
+    .prepare(
+      `SELECT id, kind, target_mac, finished_at FROM
+         (SELECT *, ROW_NUMBER() OVER (PARTITION BY kind, target_mac ORDER BY finished_at DESC) AS n
+          FROM scans WHERE kind IN ('deep', 'privileged') AND network_id IS ?)
+       WHERE n = 1 ORDER BY finished_at DESC`,
+    )
+    .all(networkId) as Row[];
+  const earlier = db().prepare(
+    `SELECT MIN(f.first_seen_at) AS first FROM findings f JOIN scans s ON s.id = f.scan_id
+     WHERE f.finding_key = ? AND s.network_id IS ? AND s.finished_at < ?`,
+  );
+  const out = new Map<string, Finding>();
+  for (const s of rows) {
+    const at = s.finished_at as string;
+    const device = devices.find((d) => d.mac === s.target_mac);
+    if (!device || isStaleDeviceScan(at)) continue;
+    for (const f of findingsFor(s.id as string)) {
+      if (out.has(f.id) || !stillStands(f, at, device, scan)) continue;
+      const first = str((earlier.get(f.id, networkId, at) as Row).first);
+      out.set(f.id, { ...f, firstSeenAt: first ?? f.firstSeenAt, isNew: !first && at > scan.finishedAt, from: { scan: s.kind as "deep" | "privileged", at } });
+    }
+  }
+  return [...out.values()];
+}
+
+const basisOf = (f: Finding) => f.basis ?? null;
+
+/** Splits off the findings you've accepted. One whose severity or facts have changed since counts again. */
+function splitAccepted(networkId: string | null, all: Finding[]): { findings: Finding[]; accepted: Finding[] } {
+  const rows = new Map((db().prepare("SELECT * FROM accepted_findings WHERE network_id IS ?").all(networkId) as Row[]).map((r) => [r.finding_key as string, r]));
+  const findings: Finding[] = [];
+  const accepted: Finding[] = [];
+  for (const f of all) {
+    const a = rows.get(f.id);
+    if (!a) findings.push(f);
+    else if (a.severity === f.severity && str(a.basis) === basisOf(f)) accepted.push({ ...f, isNew: false, accepted: { at: a.accepted_at as string, note: str(a.note) } });
+    else findings.push({ ...f, changedSinceAccepted: true });
+  }
+  return { findings, accepted };
+}
+
 function readLastScan(networkId: string | null): ScanResult | null {
   const scans = db()
     .prepare("SELECT * FROM scans WHERE kind = 'network' AND network_id IS ? ORDER BY finished_at DESC LIMIT 2")
@@ -332,79 +442,143 @@ function readLastScan(networkId: string | null): ScanResult | null {
   const s = scans[0];
   if (!s || !s.network_json) return null;
   const scanId = s.id as string;
+  const finishedAt = s.finished_at as string;
+  const nmapUsed = !!s.nmap_used;
   const known = knownDevices(networkId);
   const services = servicesFor(scanId);
+  const devices = (db().prepare("SELECT * FROM observations WHERE scan_id = ?").all(scanId) as Row[]).map((o) =>
+    rowToDevice(o, finishedAt, known[o.mac as string], services.get(o.mac as string) ?? [], []),
+  );
+  const offline = offlineDevices(networkId, known, new Set(devices.map((d) => d.mac)));
 
-  // Trusting a device dismisses its "new/unidentified device" findings
-  const trusted = (mac?: string) => !!mac && !!known[mac]?.trusted;
-  const visible = (f: Finding) => !(f.category === "device" && trusted(f.deviceMac));
+  // Trusting a device dismisses its "new/unidentified device" findings, and reviewing it dismisses "new"
+  const visible = (f: Finding) => {
+    const k = f.deviceMac ? known[f.deviceMac] : undefined;
+    if (f.category !== "device" || !k) return true;
+    if (k.trusted || (k.review === "done" && f.id.startsWith("device-new:"))) return false;
+    return !(k.kind && k.kind !== "camera" && f.id.startsWith("device-camera:"));
+  };
 
-  const all = findingsFor(scanId);
-  const findings = all.filter(visible);
   const prev = scans[1];
   const prevFindings = prev ? findingsFor(prev.id as string) : [];
   const prevKeys = new Set(prevFindings.map((f) => f.id));
-  for (const f of findings) f.isNew = !!prev && !prevKeys.has(f.id);
-  const currentKeys = new Set(all.map((f) => f.id));
+  const current = findingsFor(scanId);
+  for (const f of current) {
+    f.isNew = !!prev && !prevKeys.has(f.id);
+    // A device that comes and goes is only news the first time
+    if (f.id.startsWith("device-new:")) f.isNew &&= (known[f.deviceMac!]?.firstSeen ?? finishedAt) >= (s.started_at as string);
+  }
+  const has = new Set(current.map((f) => f.id));
+  for (const f of deviceScanFindings(networkId, { finishedAt, nmapUsed }, devices)) if (!has.has(f.id)) current.push(f);
+  // A new device stays flagged until you've looked, even after it leaves
+  for (const d of offline) if (d.isNew) current.push({ ...newDeviceFinding(d, true), firstSeenAt: d.firstSeen, isNew: false });
+
+  const currentKeys = new Set(current.map((f) => f.id));
   const resolvedFindings = prevFindings.filter((f) => !currentKeys.has(f.id) && visible(f));
 
   // Network-wide DHCP check: its own timeline, merged in while it's recent enough to trust
   const [latestCheck, prevCheck] = dhcpChecks(2, networkId);
   if (latestCheck && !isStale(latestCheck)) {
     const prevRogue = prevCheck ? dhcpFindings(prevCheck) : [];
-    const current = dhcpFindings(latestCheck);
-    for (const f of current) {
+    const rogue = dhcpFindings(latestCheck);
+    for (const f of rogue) {
       const before = prevRogue.find((p) => p.id === f.id);
       f.isNew = !before;
       f.firstSeenAt = before ? prevCheck!.checkedAt : latestCheck.checkedAt;
     }
-    findings.push(...current);
-    resolvedFindings.push(...prevRogue.filter((p) => !current.some((c) => c.id === p.id)));
+    current.push(...rogue);
+    resolvedFindings.push(...prevRogue.filter((p) => !rogue.some((c) => c.id === p.id)));
   }
 
-  const devices: Device[] = (db().prepare("SELECT * FROM observations WHERE scan_id = ?").all(scanId) as Row[]).map((o) => {
-    const mac = o.mac as string;
-    const k = known[mac];
-    return {
-      mac,
-      ip: o.ip as string,
-      hostname: str(o.hostname),
-      vendor: str(o.vendor),
-      randomizedMac: !!o.randomized_mac,
-      isGateway: !!o.is_gateway,
-      isSelf: !!o.is_self,
-      openPorts: services.get(mac) ?? [],
-      upnp: json(o.upnp_json),
-      mdnsServices: json<string[]>(o.mdns_json) ?? [],
-      kind: o.kind as DeviceKind,
-      ttl: (o.ttl as number | null) ?? null,
-      osGuess: str(o.os_guess),
-      netbiosName: str(o.netbios_name),
-      snmp: str(o.snmp),
-      firstSeen: k?.firstSeen ?? (s.finished_at as string),
-      lastSeen: s.finished_at as string,
-      trusted: k?.trusted ?? false,
-      nickname: k?.nickname ?? null,
-      isNew: !!o.is_new,
-      riskScore: deviceRiskScore(mac, findings),
-    };
-  });
-  const ipNum = (ip: string) => ip.split(".").reduce((a, n) => a * 256 + Number(n), 0);
+  const { findings, accepted } = splitAccepted(networkId, current.filter(visible));
+  for (const d of [...devices, ...offline]) d.riskScore = deviceRiskScore(d.mac, findings);
+  // Devices with only an IPv6 address go last
+  const ipNum = (ip: string) => (ip.includes(":") ? 2 ** 32 : ip.split(".").reduce((a, n) => a * 256 + Number(n), 0));
   devices.sort((a, b) => Number(b.isGateway) - Number(a.isGateway) || ipNum(a.ip) - ipNum(b.ip));
 
   return {
     id: scanId,
     networkId: (s.network_id as string) ?? "",
     startedAt: s.started_at as string,
-    finishedAt: s.finished_at as string,
+    finishedAt,
     durationMs: s.duration_ms as number,
     network: JSON.parse(s.network_json as string) as NetworkInfo,
     devices,
+    offlineDevices: offline,
     findings: findings.sort(bySeverity),
+    acceptedFindings: accepted.sort(bySeverity),
     resolvedFindings: resolvedFindings.sort(bySeverity),
-    nmapUsed: !!s.nmap_used,
+    nmapUsed,
     score: scoreFindings(findings),
   };
+}
+
+/** Keeps the history chart's latest score the same as the dashboard's, which also counts what you've trusted or accepted. */
+function saveScore(networkId: string | null) {
+  const scan = readLastScan(networkId);
+  if (scan) db().prepare("UPDATE scans SET score = ? WHERE id = ?").run(scan.score, scan.id);
+}
+
+/**
+ * What's worth interrupting someone for after a scan: new findings of medium severity or worse. Leaves out any that
+ * this network has had in the last 30 days, so a device that sleeps doesn't raise the same alarm each time it wakes.
+ */
+function newsIn(scan: ScanResult): Finding[] {
+  const since = new Date(Date.parse(scan.finishedAt) - 30 * 86_400_000).toISOString();
+  const before = db().prepare(
+    `SELECT 1 FROM findings f JOIN scans s ON s.id = f.scan_id
+     WHERE f.finding_key = ? AND s.network_id = ? AND s.id != ? AND s.finished_at >= ? LIMIT 1`,
+  );
+  return scan.findings.filter((f) => f.isNew && ["critical", "high", "medium"].includes(f.severity) && !before.get(f.id, scan.networkId, scan.id, since));
+}
+
+const DAY = 86_400_000;
+
+function deviceTimeline(networkId: string, mac: string): DeviceTimeline | null {
+  const rows = db()
+    .prepare(
+      `SELECT s.id, s.finished_at, o.ip, o.is_new FROM scans s LEFT JOIN observations o ON o.scan_id = s.id AND o.mac = ?
+       WHERE s.kind = 'network' AND s.network_id = ? AND s.network_json IS NOT NULL ORDER BY s.finished_at`,
+    )
+    .all(mac, networkId) as Row[];
+  const start = rows.findIndex((r) => r.ip !== null);
+  if (start < 0) return null;
+  const portRows = db()
+    .prepare(
+      `SELECT v.scan_id, v.port, v.service FROM services v JOIN scans s ON s.id = v.scan_id
+       WHERE v.mac = ? AND s.network_id = ? AND s.kind = 'network' AND v.proto = 'tcp' ORDER BY v.port`,
+    )
+    .all(mac, networkId) as Row[];
+  const portsIn = new Map<string, Map<number, string>>();
+  for (const p of portRows) {
+    const id = p.scan_id as string;
+    if (!portsIn.has(id)) portsIn.set(id, new Map());
+    portsIn.get(id)!.set(p.port as number, p.service as string);
+  }
+
+  const events: DeviceTimeline["events"] = [];
+  const name = ([port, service]: [number, string]) => `${service} (port ${port})`;
+  let last: Row | null = null;
+  for (const r of rows.slice(start)) {
+    if (r.ip === null) continue;
+    const at = r.finished_at as string;
+    const ports = portsIn.get(r.id as string) ?? new Map<number, string>();
+    if (!last) {
+      if (r.is_new) events.push({ at, text: `First seen, at ${r.ip}` });
+    } else {
+      const away = Math.floor((Date.parse(at) - Date.parse(last.finished_at as string)) / DAY);
+      const missed = rows.some((x) => x.ip === null && (x.finished_at as string) > (last!.finished_at as string) && (x.finished_at as string) < at);
+      if (away >= 1 && missed) events.push({ at, text: `Answered again after ${away === 1 ? "a day" : `${away} days`} away` });
+      if (r.ip !== last.ip) events.push({ at, text: `Address changed from ${last.ip} to ${r.ip}` });
+      const old = portsIn.get(last.id as string) ?? new Map<number, string>();
+      const opened = [...ports].filter(([p]) => !old.has(p));
+      const closed = [...old].filter(([p]) => !ports.has(p));
+      if (opened.length) events.push({ at, text: `Opened ${opened.map(name).join(", ")}` });
+      if (closed.length) events.push({ at, text: `Closed ${closed.map(name).join(", ")}` });
+    }
+    last = r;
+  }
+  return { scans: rows.slice(start).map((r) => ({ at: r.finished_at as string, seen: r.ip !== null })), events: events.reverse().slice(0, 50) };
 }
 
 function readHistory(networkId: string | null): ScanHistoryEntry[] {
@@ -711,6 +885,7 @@ function readNetworks(): NetworkSummary[] {
     firstSeen: r.first_seen as string,
     lastSeen: r.last_seen as string,
     scanCount: r.scan_count as number,
+    autoScanHours: r.auto_scan_hours as AutoScanHours,
   }));
 }
 
@@ -852,7 +1027,7 @@ function fillRouterNames() {
 
 // ------------------------------------------------------------------ settings
 
-const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false };
+const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, notifications: true, menuBar: false };
 
 function settings(): Settings {
   const out = { ...DEFAULTS };
@@ -888,6 +1063,16 @@ function setTrustScope(scope: TrustScope) {
     }
     saveSetting("trustScope", scope);
   });
+}
+
+export interface DevicePatch {
+  trusted?: boolean;
+  nickname?: string | null;
+  /** You've looked at this new device, whether or not you trust it */
+  reviewed?: true;
+  /** Your own choice of type, or null to detect it */
+  kind?: DeviceKind | null;
+  note?: string | null;
 }
 
 // ------------------------------------------------------------------ public API
@@ -964,24 +1149,55 @@ export const store = {
   },
   updateSettings(patch: Partial<Settings>) {
     if (patch.trustScope) setTrustScope(patch.trustScope);
-    if (patch.wifiNames !== undefined) saveSetting("wifiNames", patch.wifiNames);
+    for (const key of ["wifiNames", "notifications", "menuBar"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
+  },
+  setAutoScan(networkId: string, hours: AutoScanHours) {
+    return db().prepare("UPDATE networks SET auto_scan_hours = ? WHERE id = ?").run(hours, networkId).changes > 0;
+  },
+  /** Stops a finding counting until its severity or the facts behind it change. False if it isn't there to accept. */
+  acceptFinding(networkId: string, key: string, note: string | null) {
+    const scan = readLastScan(networkId);
+    const f = [...(scan?.findings ?? []), ...(scan?.acceptedFindings ?? [])].find((x) => x.id === key);
+    if (!f) return false;
+    db()
+      .prepare("INSERT OR REPLACE INTO accepted_findings (network_id, finding_key, severity, basis, note, accepted_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(networkId, key, f.severity, basisOf(f), note?.trim() || null, new Date().toISOString());
+    saveScore(networkId);
+    return true;
+  },
+  unacceptFinding(networkId: string, key: string) {
+    const found = db().prepare("DELETE FROM accepted_findings WHERE network_id = ? AND finding_key = ?").run(networkId, key).changes > 0;
+    if (found) saveScore(networkId);
+    return found;
+  },
+  timeline(networkId: string, mac: string) {
+    return deviceTimeline(networkId, mac);
+  },
+  /** New findings in a network's latest scan that are worth a notification */
+  news(networkId: string) {
+    const scan = readLastScan(networkId);
+    return scan ? newsIn(scan) : [];
   },
   /** Saves a scan against its network, saving the network first if it's new. */
-  recordScan(result: ScanResult, known: Record<string, KnownDevice>, identity: NetworkIdentity) {
+  recordScan(result: NewScan, known: Record<string, KnownDevice>, identity: NetworkIdentity) {
     tx(db(), () => {
       const networkId = networkFor(identity, result.finishedAt);
       result.networkId = networkId;
       annotateFindings(result.findings, result.finishedAt, networkId);
+      const hadScans = latestNetworkScanId(networkId) !== null;
       for (const k of Object.values(known)) upsertDevice(k);
-      for (const d of result.devices) upsertNetworkDevice(networkId, { ...known[d.mac]!, firstSeen: d.firstSeen, lastSeen: d.lastSeen, trusted: d.trusted });
+      for (const d of result.devices) upsertNetworkDevice(networkId, { ...known[d.mac]!, firstSeen: d.firstSeen, lastSeen: d.lastSeen, trusted: d.trusted }, hadScans && d.isNew && !d.trusted && !d.isSelf);
       writeNetworkScan(result);
       prune();
+      saveScore(networkId);
     });
   },
   saveDeepResult(r: DeepScanResult) {
     tx(db(), () => {
-      writeDeepScan(r, currentNetworkId());
+      const networkId = currentNetworkId();
+      writeDeepScan(r, networkId);
       prune();
+      saveScore(networkId);
     });
   },
   get privilegedRequests() {
@@ -1009,9 +1225,11 @@ export const store = {
   },
   saveDhcpCheck(c: DhcpCheck) {
     tx(db(), () => {
-      writeDhcpCheck(c, currentNetworkId());
+      const networkId = currentNetworkId();
+      writeDhcpCheck(c, networkId);
       db().prepare("DELETE FROM privileged_requests WHERE mac = ?").run(NETWORK_CHECK_KEY);
       prune();
+      saveScore(networkId);
     });
   },
   savePrivilegedResult(r: PrivilegedScanResult, dhcp?: DhcpCheck) {
@@ -1021,19 +1239,29 @@ export const store = {
       writePrivilegedScan(r, networkId);
       db().prepare("DELETE FROM privileged_requests WHERE mac = ?").run(r.mac);
       prune();
+      saveScore(networkId);
     });
   },
-  /** Trust and nicknames apply everywhere, or only on the given network, depending on the setting. */
-  updateDevice(mac: string, patch: { trusted?: boolean; nickname?: string | null }, networkId = currentNetworkId()) {
+  /**
+   * Trust, nicknames and reviews apply everywhere, or only on the given network, depending on the setting. A device's
+   * type and note describe the device itself, so they always apply everywhere.
+   */
+  updateDevice(mac: string, patch: DevicePatch, networkId = currentNetworkId()) {
     const separate = settings().trustScope === "network";
     const table = separate ? "network_devices" : "devices";
     const where = separate ? "mac = ? AND network_id = ?" : "mac = ?";
     const args = separate ? [mac, networkId] : [mac];
     if (!db().prepare(`SELECT 1 FROM ${table} WHERE ${where}`).get(...args)) return false;
     const now = new Date().toISOString();
-    if (patch.trusted !== undefined) db().prepare(`UPDATE ${table} SET trusted = ?, updated_at = ? WHERE ${where}`).run(patch.trusted ? 1 : 0, now, ...args);
-    if (patch.nickname !== undefined)
-      db().prepare(`UPDATE ${table} SET nickname = ?, updated_at = ? WHERE ${where}`).run(patch.nickname?.trim() || null, now, ...args);
+    tx(db(), () => {
+      if (patch.trusted !== undefined) db().prepare(`UPDATE ${table} SET trusted = ?, updated_at = ? WHERE ${where}`).run(patch.trusted ? 1 : 0, now, ...args);
+      if (patch.nickname !== undefined)
+        db().prepare(`UPDATE ${table} SET nickname = ?, updated_at = ? WHERE ${where}`).run(patch.nickname?.trim() || null, now, ...args);
+      if (patch.reviewed || patch.trusted) db().prepare(`UPDATE network_devices SET review = 'done' WHERE ${where}`).run(...args);
+      if (patch.kind !== undefined) db().prepare("UPDATE devices SET kind = ? WHERE mac = ?").run(patch.kind, mac);
+      if (patch.note !== undefined) db().prepare("UPDATE devices SET note = ? WHERE mac = ?").run(patch.note?.trim() || null, mac);
+      if (networkId) saveScore(networkId);
+    });
     return true;
   },
 };

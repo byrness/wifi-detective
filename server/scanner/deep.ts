@@ -5,6 +5,7 @@ import dnsPacket from "dns-packet";
 import { checkGently, probe, sweep } from "./tcp.ts";
 import { run, mapLimit } from "./util.ts";
 import { PORTS } from "./ports.ts";
+import { label } from "./analyze.ts";
 import { lookupVendor } from "./discovery.ts";
 import { nmapServices, applyNmap } from "./nmap.ts";
 import { versionFindings } from "./versions.ts";
@@ -294,29 +295,32 @@ export async function deepScan(d: Device, previouslyOpen: number[], gateway: str
   const openTcp = applyNmap(rawTcp, nmap.services);
 
   report({ phase: "analyze", percent: 97, message: "Interpreting results…" });
+  const name = label(d);
   const findings: Finding[] = [];
   if (snmp) {
     findings.push({
       id: `snmp-public:${d.mac}`,
       severity: "medium",
       category: "service",
-      title: "SNMP answers to the default “public” community",
+      title: `SNMP answers to the default “public” community on ${name}`,
       detail: `${ip}:161 reveals system details to anyone on the network: ${snmp.slice(0, 120)}`,
       recommendation: "Disable SNMP or change the community string; prefer SNMPv3.",
       deviceMac: d.mac,
+      subject: name,
     });
   }
-  findings.push(...versionFindings(d.mac, d.nickname ?? d.hostname ?? ip, ip, openTcp));
+  findings.push(...versionFindings(d.mac, name, ip, openTcp));
   for (const svc of nmap.services) {
     if (svc.scripts.some((x) => x.id === "ftp-anon")) {
       findings.push({
         id: `deep-ftpanon-${d.mac}-${svc.port}`,
         severity: "high",
         category: "service",
-        title: `Anonymous FTP login allowed on port ${svc.port}`,
+        title: `Anonymous FTP login allowed on ${name}, port ${svc.port}`,
         detail: "Anyone on the network can log in without a password and read (possibly write) files.",
         recommendation: "Disable anonymous access in the device's FTP settings, or turn FTP off.",
         deviceMac: d.mac,
+      subject: name,
       });
     }
   }
@@ -326,10 +330,11 @@ export async function deepScan(d: Device, previouslyOpen: number[], gateway: str
         id: `deep-adb-${d.mac}`,
         severity: "high",
         category: "service",
-        title: "Android debug bridge (ADB) is open to the network",
+        title: `Android debug bridge (ADB) is open to the network on ${name}`,
         detail: "Network ADB gives full control of the device without a password and is actively exploited by crypto-mining malware.",
         recommendation: "Turn off USB/wireless debugging in Developer options, or replace cheap Android TV boxes that ship with it enabled.",
         deviceMac: d.mac,
+      subject: name,
       });
     }
     if (/telnet/i.test(p.banner ?? "") && p.port !== 23) {
@@ -337,10 +342,11 @@ export async function deepScan(d: Device, previouslyOpen: number[], gateway: str
         id: `deep-telnet-${d.mac}-${p.port}`,
         severity: "high",
         category: "service",
-        title: `Telnet running on non-standard port ${p.port}`,
+        title: `Telnet running on ${name}, on unusual port ${p.port}`,
         detail: "Hidden Telnet services are a hallmark of insecure IoT firmware and of some backdoors.",
         recommendation: "Update the firmware, isolate the device on a guest network, or replace it.",
         deviceMac: d.mac,
+      subject: name,
       });
     }
   }

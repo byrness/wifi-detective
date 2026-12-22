@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { AppState, NetworkSummary, TrustScope } from "../../../shared/types.ts";
-import { renameNetwork, requestWifiAccess, updateSettings } from "../api.ts";
+import type { AppState, AutoScanHours, NetworkSummary, TrustScope } from "../../../shared/types.ts";
+import { renameNetwork, requestWifiAccess, setAutoScan, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
 import { DeleteScans } from "./DeleteScans.tsx";
 import { Button, ErrorText, Section, cx, muted, rule, strong } from "./ui.tsx";
@@ -20,6 +20,7 @@ export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: 
           ))}
         </ul>
       </Section>
+      <AutoScanSetting state={state} />
       <TrustSetting scope={state.settings.trustScope} />
       <WifiNameSetting state={state} />
     </div>
@@ -114,6 +115,90 @@ function NetworkRow({ network: n, connected, onForgot }: { network: NetworkSumma
       )}
       {err && <ErrorText>{err}</ErrorText>}
     </li>
+  );
+}
+
+const EVERY: [AutoScanHours, string][] = [
+  [0, "Off"],
+  [1, "Every hour"],
+  [6, "Every 6 hours"],
+  [24, "Every day"],
+];
+
+function AutoScanSetting({ state }: { state: AppState }) {
+  const [err, setErr] = useState<string | null>(null);
+  const save = (p: Promise<unknown>) => {
+    setErr(null);
+    p.catch((e: Error) => setErr(e.message));
+  };
+  const { desktop, settings } = state;
+  const on = state.networks.some((n) => n.autoScanHours > 0);
+  return (
+    <Section id="auto-scan" title="Automatic scans">
+      <div className="max-w-2xl space-y-5 leading-7">
+        <p>
+          Scans a network on its own while your Mac is awake and connected to it. It’s set for each network, so your Mac never scans one you
+          haven’t chosen. Only turn it on for networks you own or may test.
+        </p>
+        <ul className={cx("divide-y border-y", rule, "divide-slate-200 dark:divide-slate-800")}>
+          {state.networks.map((n) => (
+            <li key={n.id} className="py-3">
+              <label className="flex items-center justify-between gap-4">
+                <span className={cx("min-w-0 truncate font-medium", strong)}>{n.name}</span>
+                <select
+                  value={n.autoScanHours}
+                  onChange={(e) => save(setAutoScan(n.id, Number(e.target.value) as AutoScanHours))}
+                  className={cx("shrink-0 rounded-lg border bg-white py-1.5 pr-8 pl-3 dark:bg-slate-900", rule, strong)}
+                >
+                  {EVERY.map(([hours, label]) => (
+                    <option key={hours} value={hours}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </li>
+          ))}
+        </ul>
+        {desktop ? (
+          <>
+            <Switch
+              label="Keep running in the menu bar"
+              hint="Closing the window leaves Wi-Fi Detective in the menu bar, so automatic scans carry on. To start it when you log in, add it in System Settings › General › Login Items."
+              on={settings.menuBar}
+              onChange={(menuBar) => save(updateSettings({ menuBar }))}
+            />
+            {on && !settings.menuBar && (
+              <p className="text-amber-700 dark:text-amber-400">Without this, automatic scans stop when you close the window.</p>
+            )}
+            <Switch
+              label="Notify me about new findings"
+              hint="Shows a notification when a scan finds a new device or a new issue of medium severity or worse. macOS asks for permission the first time."
+              on={settings.notifications}
+              onChange={(notifications) => save(updateSettings({ notifications }))}
+            />
+            {settings.notifications && desktop.notificationProblem && (
+              <p className="text-amber-700 dark:text-amber-400">{desktop.notificationProblem}</p>
+            )}
+          </>
+        ) : (
+          <p className={muted}>In the browser, automatic scans run while the server is running. Notifications are only in the Mac app.</p>
+        )}
+        {err && <ErrorText>{err}</ErrorText>}
+      </div>
+    </Section>
+  );
+}
+
+function Switch({ label, hint, on, onChange }: { label: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer gap-3">
+      <input type="checkbox" role="switch" className="mt-1.5 size-4 shrink-0 accent-sky-600" checked={on} onChange={() => onChange(!on)} />
+      <span>
+        <span className={cx("block font-medium", strong)}>{label}</span>
+        <span className={muted}>{hint}</span>
+      </span>
+    </label>
   );
 }
 

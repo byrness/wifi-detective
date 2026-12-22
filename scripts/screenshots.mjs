@@ -56,6 +56,10 @@ app.whenReady().then(async () => {
         );
         await wait(300);
       }
+      // A hidden window can hand back the picture from before the last change, so ask for a new one first
+      win.webContents.invalidate();
+      await win.webContents.capturePage();
+      await wait(200);
       const image = await win.webContents.capturePage();
       const file = path.join(OUT, `${shot.name}-${theme}.png`);
       fs.writeFileSync(file, image.toPNG());
