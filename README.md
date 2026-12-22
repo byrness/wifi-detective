@@ -4,6 +4,62 @@ A Mac app, built with [Electron](https://www.electronjs.org), that scans your ho
 
 ![stack](https://img.shields.io/badge/TypeScript-Node%20%2B%20React-8b7bff)
 
+## What it looks like
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img src="docs/screenshots/overview-light.png" alt="The overview: a security score of 62 out of 100, 12 devices online with 1 new, and a map of which addresses on the network answered">
+</picture>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/findings-dark.png">
+  <img src="docs/screenshots/findings-light.png" alt="The Findings page listing five issues by severity, from Telnet open on a printer to a camera's video stream">
+</picture>
+
+**Findings** ranks what to look at first, says why it matters and what to do, and notes what's new or fixed since the last scan.
+
+</td>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/devices-dark.png">
+  <img src="docs/screenshots/devices-light.png" alt="The Devices page listing each device with its type, address, open ports and whether it's trusted">
+</picture>
+
+**Devices** shows everything that answered, sorted by type, with its open ports and whether you've marked it as trusted.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/device-dark.png">
+  <img src="docs/screenshots/device-light.png" alt="A printer's device panel, with a high-severity Telnet issue, a Trust button and its identity details">
+</picture>
+
+**A device's panel** gives its issues, how it was identified and its open ports, and lets you trust or name it.
+
+</td>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/deep-scan-dark.png">
+  <img src="docs/screenshots/deep-scan-light.png" alt="The printer's deep scan results: what it is, Telnet and SNMP warnings, response times and all its open ports">
+</picture>
+
+**A deep scan** checks every port on one device and explains what it found in plain words.
+
+</td>
+</tr>
+</table>
+
+The screenshots show a made-up network from `pnpm demo`, and match your Mac's light or dark appearance.
+
 ## Install the Mac app
 
 For Macs with Apple silicon, on macOS 13 or later.
@@ -28,6 +84,7 @@ pnpm start            # builds the dashboard and serves it at http://127.0.0.1:4
 | --- | --- |
 | `pnpm dev` | Development with hot reload, with the dashboard on http://127.0.0.1:5173 |
 | `pnpm test` | Runs the automated tests |
+| `pnpm demo` | Shows the dashboard with a made-up network, at http://127.0.0.1:4550, without scanning |
 | `pnpm app:start` | Opens the Mac app without packaging it |
 | `pnpm app:build` | Builds the installer in `release/` |
 
@@ -51,6 +108,11 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 ### Several networks
 
 Each network you scan gets its own history, so a device that's normal on one network still shows as new on another. A network is its router's MAC address plus its address range: scans from them always go to it, whatever it's called. It's named after the router (with the address range added if another network already has that name) until you rename it under **Settings**. Renaming only changes the label. The app follows the network your Mac is on and shows it automatically, even when you switch networks while it's open. On a network it hasn't scanned before, it says so and offers a scan. The picker above each page shows an earlier network's results; scans always check the network you're connected to. **Delete scans** (under **Scan history** or **Settings**) deletes everything saved about a network, after asking, so its next scan treats it as a network the app has never seen.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/networks-dark.png">
+  <img src="docs/screenshots/networks-light.png" alt="The Networks settings: two networks, Home (connected) and Upstairs, each with its router, MAC address, address range and scan count, and Rename and Delete scans buttons" width="720">
+</picture>
 
 Two other choices are under **Settings**:
 

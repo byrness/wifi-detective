@@ -37,6 +37,14 @@ app.use((req, res, next) => {
   next();
 });
 
+// The demo shows made-up data, so it must never scan or read the real network into it
+let demo = false;
+app.use((req, res, next) => {
+  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|settings\/wifi-access)$/;
+  if (demo && req.method === "POST" && scans.test(req.path)) return res.status(403).json({ error: "This is a demo with made-up data, so it doesn't scan." });
+  next();
+});
+
 let scanning = false;
 let networkBlocked = false;
 let progress: ScanProgress | null = null;
@@ -59,7 +67,8 @@ function appState(): AppState {
     knownDeviceCount: Object.keys(store.known).length,
     deepScan: deep,
     deepResults: store.deepResults,
-    tools: toolStatus(),
+    // The demo describes a made-up computer, not this one
+    tools: demo ? { nmap: { installed: true, version: "7.95", path: null }, brew: true, checkedAt: new Date().toISOString() } : toolStatus(),
     privilegedRequests: store.privilegedRequests,
     privilegedResults: store.privilegedResults,
     dhcp: store.dhcp,
@@ -352,6 +361,8 @@ export interface ServerOptions {
   distDir: string;
   /** The helper app that reads the Wi-Fi name, in the Mac app only */
   wifiHelper?: string;
+  /** Made-up data only: no scanning, and the real network isn't looked at */
+  demo?: boolean;
 }
 
 export interface RunningServer {
@@ -362,7 +373,8 @@ export interface RunningServer {
 }
 
 /** Opens the database and serves the API and dashboard on this computer only. Call once per process. */
-export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiHelper }: ServerOptions): Promise<RunningServer> {
+export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiHelper, demo: isDemo }: ServerOptions): Promise<RunningServer> {
+  demo = !!isDemo;
   setDataDir(dataDir);
   setWifiHelper(wifiHelper ?? null);
   store.init(); // opens the database, runs migrations, imports the old JSON store once
@@ -388,13 +400,13 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   const importer = setInterval(importPrivilegedResults, 3000);
   // macOS says when the network changes. The slow check is a backup for a change it doesn't report,
   // such as a router replaced by one at the same address.
-  await watchConnection();
-  const watcher = watchNetworkChanges(() => void watchConnection());
-  const backup = setInterval(watchConnection, 60_000);
+  if (!demo) await watchConnection();
+  const watcher = demo ? { stop() {} } : watchNetworkChanges(() => void watchConnection());
+  const backup = setInterval(() => !demo && void watchConnection(), 60_000);
 
   // Learn whether Location access is still allowed (an update can reset it), without asking for anything
-  if (store.settings.wifiNames) void readWifiName().then(() => !closing && broadcast("state", appState()));
-  void detectTools().then((t) => {
+  if (store.settings.wifiNames && !demo) void readWifiName().then(() => !closing && broadcast("state", appState()));
+  if (!demo) void detectTools().then((t) => {
     if (closing) return;
     broadcast("state", appState());
     console.log(t.nmap.installed ? `  nmap ${t.nmap.version} found at ${t.nmap.path}` : "  nmap not found — deep scans will use the built-in scanner only");

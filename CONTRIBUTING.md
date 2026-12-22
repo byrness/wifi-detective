@@ -13,6 +13,8 @@ Scan results are a map of someone's home. This repository is public, so before y
 
 Use made-up examples instead, such as `192.0.2.10` and `00:00:5e:00:53:01`. Only scan networks you own or have permission to test.
 
+For screenshots, use the demo instead of your own scans. `pnpm demo` serves the dashboard with a made-up network and can't scan. With it running, `pnpm screenshots` retakes the README's pictures in `docs/screenshots/`, in light and dark. It refuses to run against anything but the demo.
+
 ## Report a bug
 
 [Open an issue](https://github.com/byrness/wifi-detective/issues) with:
