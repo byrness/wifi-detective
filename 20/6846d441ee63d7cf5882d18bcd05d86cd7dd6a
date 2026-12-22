@@ -1,0 +1,79 @@
+client/src/components/NetworkPanel.tsx
+  s_ce71fe2124c175::t_9c1fcf2ec469fe 53,59-60,72,79
+server/app.ts
+  s_ce71fe2124c175::t_52f9c629be78df 23,66-69,258-305,307-308,312,324-325,336,338,361-362
+package.json
+  s_ce71fe2124c175::t_ea889f1551e7db 15
+client/src/components/DeepScanSection.tsx
+  s_ce71fe2124c175::t_8235456b50505e 24,31-32,46-47,57-58,66-67
+client/src/components/Summary.tsx
+  s_ce71fe2124c175::t_d8cfb5663402dc 16-17,23,28
+electron/wifi-name/main.swift
+  s_ce71fe2124c175::t_a8a131f6f1e0d5 1-13,15-60
+  s_ce71fe2124c175::t_15a1279f1bd5db 14
+tests/fixtures/v3.sql
+  s_ce71fe2124c175::t_c58d443469407a 1-119
+electron/main.ts
+  s_ce71fe2124c175::t_ea889f1551e7db 34-35,42-44
+client/src/components/DeviceDrawer.tsx
+  s_ce71fe2124c175::t_8235456b50505e 34-35,47-49,71,198,205
+electron/check-package.sh
+  s_ce71fe2124c175::t_489ea6e4c56f98 27-34
+electron/wifi-name/build.sh
+  s_ce71fe2124c175::t_a8a131f6f1e0d5 1-33
+client/src/components/PrivilegedSection.tsx
+  s_ce71fe2124c175::t_8235456b50505e 14,20,29
+CONTRIBUTING.md
+  s_ce71fe2124c175::t_17b11216364f40 29,88,95
+electron-builder.yml
+  s_ce71fe2124c175::t_ea889f1551e7db 9,14-16
+server/store.ts
+  s_ce71fe2124c175::t_52f9c629be78df 889
+  s_ce71fe2124c175::t_a69a1b879bbf5c 784
+  s_ce71fe2124c175::t_7fd48cd99a69a6 1,15-16,23,25,37-47,61-74,76-78,81-82,84-85,88,94-104,140-143,147-155,168,174-175,178,182-183,187-191,198-199,210,241,245-246,264,316-319,323,340,385,398,403,405,422,425-426,428,480-488,493,495-498,503,507-508,525,540,543-544,546,661,669
+  s_ce71fe2124c175::t_e0f01c3923328b 676-783,785-816,819,824,827-835,838,841,844-876,878-880,882-883,885-887,896,904,915,925,932-934,939-949
+tests/database.test.ts
+  s_ce71fe2124c175::t_7fb55b06b6eb2e 8,54,62-69,130
+tests/networks.test.ts
+  s_ce71fe2124c175::t_d1de7a456f570c 1-148
+client/src/api.ts
+  s_ce71fe2124c175::t_a4a10edce9cc67 2,69-103
+server/scanner/scan.ts
+  s_ce71fe2124c175::t_ff9f81493b07d4 11-12,21-22,97,101-102,143,147,151,165-167,170,181
+  s_ce71fe2124c175::t_52f9c629be78df 98-100
+tests/store.test.ts
+  s_ce71fe2124c175::t_d1de7a456f570c 7,19-21
+server/scanner/wifi-name.ts
+  s_ce71fe2124c175::t_ff9f81493b07d4 1-64
+shared/types.ts
+  s_ce71fe2124c175::t_425644988ae5fd 93-94,121-158,174-178
+client/src/views.ts
+  s_ce71fe2124c175::t_a4a10edce9cc67 10
+README.md
+  s_ce71fe2124c175::t_a1f3962f06f53d 49-58,117,121-123,133,142,153,170-171
+client/src/components/NetworkBar.tsx
+  s_ce71fe2124c175::t_8235456b50505e 1-61
+server/db.ts
+  s_ce71fe2124c175::t_55d210ffd6b958 165-199
+client/src/components/SettingsPanel.tsx
+  s_ce71fe2124c175::t_47c457462b24d5 1-215
+client/src/App.tsx
+  s_ce71fe2124c175::t_9c1fcf2ec469fe 3,10-11,24-30,40,67,75,77-86,88,94-95,98,111-112,114-115,118,121,127,133,136-139
+  s_ce71fe2124c175::t_d8cfb5663402dc 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "206846d441ee63d7cf5882d18bcd05d86cd7dd6a",
+  "prompts": {},
+  "sessions": {
+    "s_ce71fe2124c175": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b3997b6-5096-4bcb-a569-b93eef8c77bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
