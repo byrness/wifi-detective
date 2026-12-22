@@ -268,8 +268,8 @@ Bug reports, new checks and fixes are welcome. Start with the [contributing guid
 
 ## Releasing
 
-1. Change `version` in `package.json`, and commit it.
-2. Push a matching tag, such as `v0.2.0`.
+1. Change `version` in `package.json` in a pull request, and merge it once its checks pass. `main` only accepts changes this way.
+2. Update your local `main`, then tag that commit with the matching version, such as `v0.2.0`, and push the tag.
 3. GitHub Actions runs the tests, builds the installer, runs `electron/check-package.sh` on it, and creates a draft release. Check the draft, then publish it.
 
 ## Credits
