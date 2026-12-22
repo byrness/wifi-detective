@@ -3,3 +3,11 @@
 allowBuilds:
   electron-winstaller: false
   esbuild: false
+
+# Security fixes for packages that electron-builder uses to build the app. None of them ship in it.
+# Remove each one when electron-builder asks for a fixed version itself.
+overrides:
+  "tar@<8.0.2": ^8.0.2
+  "minimatch@>=7 <11.0.8": ^11.0.8
+  "semver@>=7 <7.8.6": ^7.8.6
+  "plist@<5.0.1": ^5.0.1

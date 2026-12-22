@@ -90,7 +90,7 @@ pnpm start            # builds the dashboard and serves it at http://127.0.0.1:4
 
 If scans are blocked, turn on your terminal app or `node` under **System Settings > Privacy & Security > Local Network**.
 
-Both versions run a small server that binds to `127.0.0.1` only and rejects requests whose `Host` header isn't localhost, so other machines can't reach it.
+Both versions run a small server that binds to `127.0.0.1` only and rejects requests whose `Host` header isn't localhost, so other machines can't reach it. It also refuses changes asked for by any web page other than the dashboard, so a website you visit can't start a scan.
 
 ## What it checks
 

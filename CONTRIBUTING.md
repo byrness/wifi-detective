@@ -79,7 +79,7 @@ The [architecture section](README.md#architecture) of the README explains how a 
 These protect the people who use the app, so changes that break them won't be merged:
 
 - **Never run as root.** If a check needs `sudo`, give the user a command to run themselves.
-- **Listen on `127.0.0.1` only,** and keep the `Host` header check.
+- **Listen on `127.0.0.1` only,** and keep the `Host` and `Origin` header checks. An action must never be a `GET` request, because those aren't checked for `Origin`.
 - **Keep scan data on the computer.** Don't add internet requests, analytics or online lookups without discussing it in an issue first.
 - **Look, don't attack.** No password guessing, exploits or tests that could disrupt a device.
 - **Keep nmap optional,** and don't bundle it or copy its data files.

@@ -9,6 +9,7 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     port: 5173,
-    proxy: { "/api": "http://127.0.0.1:4545" },
+    // Keep the page's own Host header, because the server only accepts changes from its own address
+    proxy: { "/api": { target: "http://127.0.0.1:4545", changeOrigin: false } },
   },
 });
