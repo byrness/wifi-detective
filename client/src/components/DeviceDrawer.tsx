@@ -46,7 +46,8 @@ export function DeviceDrawer({
   onGoToDhcp: () => void;
   /** Where trust and nicknames are saved, if they're kept separately for each network */
   networkId: string;
-  elsewhere: boolean;
+  /** The network to join to scan this device, when this Mac isn't on it */
+  elsewhere?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(d.nickname ?? "");

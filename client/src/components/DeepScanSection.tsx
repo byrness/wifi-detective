@@ -28,8 +28,8 @@ export function DeepScanSection({
   result: DeepScanResult | null;
   busy: boolean;
   tools: ToolStatus;
-  /** Showing a network this Mac isn't on, so the device can't be reached */
-  elsewhere?: boolean;
+  /** The network to join to reach this device, when this Mac isn't on it */
+  elsewhere?: string;
 }) {
   const [err, setErr] = useState<string | null>(null);
   const running = status?.mac === d.mac;
@@ -63,7 +63,7 @@ export function DeepScanSection({
         )
       )}
       {err && <ErrorText>{err}</ErrorText>}
-      {elsewhere && !result && <p className="leading-6">Connect to this device’s network to run a deep scan.</p>}
+      {elsewhere && <p className="leading-6">Connect to {elsewhere} to {result ? "run it again" : "run a deep scan"}.</p>}
       {!running && !elsewhere && <NmapNotice tools={tools} />}
       {result && !running && <Results d={d} r={result} />}
       {!d.randomizedMac && <Research oui={d.mac.slice(0, 8).toUpperCase()} />}

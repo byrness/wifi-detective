@@ -27,6 +27,14 @@ export function App() {
   const elsewhere = !!shownId && shownId !== current && !!state?.networks.some((n) => n.id === shownId);
   const other = useNetworkView(elsewhere ? shownId : null, state);
   const shown = elsewhere ? other : state;
+  // What to join to scan the network being shown: its name, plus its Wi-Fi names when they differ
+  const shownNetwork = state?.networks.find((n) => n.id === shownId);
+  const joinName =
+    elsewhere && shownNetwork
+      ? shownNetwork.wifiNames.length && !shownNetwork.wifiNames.includes(shownNetwork.name)
+        ? `${shownNetwork.name} (Wi-Fi ${shownNetwork.wifiNames.join(" or ")})`
+        : shownNetwork.name
+      : undefined;
   const scan = shown?.lastScan ?? null;
   const scanning = state?.scanning ?? false;
   const busy = scanning || !!state?.deepScan;
@@ -138,7 +146,7 @@ export function App() {
                   request={elsewhere ? null : state.networkCheckRequest}
                   gateway={scan.network.gateway}
                   nmapInstalled={state.tools.nmap.installed}
-                  elsewhere={elsewhere}
+                  elsewhere={joinName}
                 />
               )}
               {scan && shown && view === "history" && (
@@ -165,7 +173,7 @@ export function App() {
           privRequest={elsewhere ? null : (state.privilegedRequests[selected.mac] ?? null)}
           privResult={shown.privilegedResults[selected.mac] ?? null}
           networkId={scan.networkId}
-          elsewhere={elsewhere}
+          elsewhere={joinName}
           onClose={() => setSelectedMac(null)}
           onGoToDhcp={() => {
             setSelectedMac(null);

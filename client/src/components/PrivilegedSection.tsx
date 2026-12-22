@@ -17,7 +17,8 @@ export function PrivilegedSection({
   request: PrivilegedRequest | null;
   result: PrivilegedScanResult | null;
   onGoToDhcp: () => void;
-  elsewhere?: boolean;
+  /** The network to join to reach this device, when this Mac isn't on it */
+  elsewhere?: string;
 }) {
   const [err, setErr] = useState<string | null>(null);
 
@@ -26,7 +27,13 @@ export function PrivilegedSection({
     preparePrivilegedScan(d.mac).catch((e: Error) => setErr(e.message));
   };
 
-  if (elsewhere) return result ? <DrawerSection title="Privileged scan">{<PrivilegedResults r={result} />}</DrawerSection> : null;
+  if (elsewhere)
+    return result ? (
+      <DrawerSection title="Privileged scan">
+        <p className="leading-6">Connect to {elsewhere} to run it again.</p>
+        <PrivilegedResults r={result} />
+      </DrawerSection>
+    ) : null;
   return (
     <DrawerSection title="Privileged scan" action={!request && <Button onClick={prepare}>{result ? "Run again" : "Prepare command"}</Button>}>
       {!request && !result && (
