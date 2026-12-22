@@ -34,6 +34,27 @@ export async function checkGently(ports: number[], attempt: Attempt, { tries = 3
   return open.sort((a, b) => a - b);
 }
 
+/**
+ * Asks once more, slowly, about ports that were open in an earlier scan but haven't answered in this one. A sweep can
+ * leave a small device silent for half a minute, so this first waits for the ports that did answer to answer again.
+ */
+export async function askAgain(
+  unanswered: number[],
+  answeredBefore: number[],
+  attempt: Attempt,
+  { waitMs = 30_000, pauseMs = 1000 } = {},
+): Promise<number[]> {
+  if (!unanswered.length) return [];
+  const deadline = Date.now() + waitMs;
+  let silent = answeredBefore;
+  while (silent.length && Date.now() < deadline) {
+    const answers = await mapLimit(silent, 2, attempt);
+    silent = silent.filter((_, n) => !answers[n]);
+    if (silent.length) await new Promise((r) => setTimeout(r, pauseMs));
+  }
+  return checkGently(unanswered, attempt, { concurrency: 2 });
+}
+
 export interface SweepResult {
   /** Open ports that weren't already known */
   found: number[];

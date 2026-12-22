@@ -70,22 +70,40 @@ export function parseNmapXml(xml: string): Map<string, NmapService[]> {
 
 const BASE_ARGS = ["-sT", "-Pn", "-n", "-sV", "-T4"];
 
+const gaveUp = (xml: string) => /<host\b[^>]*\stimedout="true"/.test(xml);
+
+/**
+ * Runs nmap's full checks, then quicker ones if the device was too slow for those. nmap reports nothing at all about a
+ * device it gives up on, and some never finish the full checks. `ask` runs nmap with these arguments and time limit.
+ */
+export async function identify(ip: string, ask: (args: string[], limitSeconds: number) => Promise<string>): Promise<Pick<NmapResult, "status" | "note" | "services">> {
+  const full = await ask(["--script", "default and safe"], 60);
+  if (!gaveUp(full)) return { status: "ok", services: parseNmapXml(full).get(ip) ?? [] };
+  const quick = await ask(["--version-light"], 60);
+  if (gaveUp(quick)) return { status: "error", note: "this device took too long to answer.", services: [] };
+  return {
+    status: "ok",
+    note: "This device was too slow for nmap’s full checks, so it ran quicker ones. Its safe security checks, such as spotting anonymous FTP, didn’t finish.",
+    services: parseNmapXml(quick).get(ip) ?? [],
+  };
+}
+
 /**
  * Deep scan: unprivileged nmap run against one device's known open ports — TCP connect scan, service/version
  * detection, and only scripts in both the "default" and "safe" categories. No root, nothing intrusive, no external lookups.
  */
 export async function nmapServices(ip: string, ports: number[]): Promise<NmapResult> {
   const tools = await detectTools();
-  if (!tools.nmap.installed || !tools.nmap.path) return { status: "missing", services: [] };
-  if (ports.length === 0) {
-    return { status: "skipped", version: tools.nmap.version, note: "No open TCP ports to fingerprint.", services: [] };
-  }
-  const args = [...BASE_ARGS, "--script", "default and safe", "--host-timeout", "150s", "-p", ports.join(","), "-oX", "-", ip];
+  const { path, version } = tools.nmap;
+  if (!tools.nmap.installed || !path) return { status: "missing", services: [] };
+  if (ports.length === 0) return { status: "skipped", version, note: "No open TCP ports to fingerprint.", services: [] };
   try {
-    const xml = await run(tools.nmap.path, args, 180_000);
-    return { status: "ok", version: tools.nmap.version, services: parseNmapXml(xml).get(ip) ?? [] };
+    const result = await identify(ip, (args, limit) =>
+      run(path, [...BASE_ARGS, ...args, "--host-timeout", `${limit}s`, "-p", ports.join(","), "-oX", "-", ip], (limit + 30) * 1000),
+    );
+    return { version, ...result };
   } catch (e) {
-    return { status: "error", version: tools.nmap.version, note: (e as Error).message.slice(0, 200), services: [] };
+    return { status: "error", version, note: (e as Error).message.slice(0, 200), services: [] };
   }
 }
 

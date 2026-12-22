@@ -2,7 +2,7 @@ import net from "node:net";
 import dgram from "node:dgram";
 import { Resolver } from "node:dns/promises";
 import dnsPacket from "dns-packet";
-import { checkGently, probe, sweep } from "./tcp.ts";
+import { askAgain, checkGently, probe, sweep } from "./tcp.ts";
 import { run, mapLimit } from "./util.ts";
 import { PORTS } from "./ports.ts";
 import { label } from "./analyze.ts";
@@ -112,7 +112,10 @@ async function tcpScan(ip: string, previouslyOpen: number[], report: Report, fro
   });
   // Let the device recover before nmap talks to it
   for (let i = 0; i < 5 && confirmed.length && !(await probe(ip, confirmed[0]!, 1200)); i++) await new Promise((r) => setTimeout(r, 1000));
-  return { open: [...first, ...(await describe(found))].sort((a, b) => a.port - b.port), answerRate };
+  const unanswered = previouslyOpen.filter((port) => !confirmed.includes(port) && !found.includes(port));
+  if (unanswered.length) report({ phase: "tcp", percent: to, message: "Asking again about ports that were open before…" });
+  const late = await askAgain(unanswered, confirmed, (port) => probe(ip, port, 2500));
+  return { open: [...first, ...(await describe([...found, ...late]))].sort((a, b) => a.port - b.port), answerRate };
 }
 
 const EXTRA_SERVICES: Record<number, string> = {
@@ -149,11 +152,14 @@ export function tcpInsights({
   open,
   answerRate,
   previouslyOpen,
+  ipv6Only,
   responded,
 }: {
   open: OpenPort[];
   answerRate: number | null;
   previouslyOpen: number[];
+  /** Ports the network scan reached only over IPv6, which deep scans don't use */
+  ipv6Only: number[];
   /** The device answered something else, such as ping, so it's awake */
   responded: boolean;
 }): Insight[] {
@@ -172,11 +178,26 @@ export function tcpInsights({
       text: "Didn't accept a TCP connection on any port. It may be asleep or gone, so this doesn't show that it's safe. Try again while it's in use.",
       tone: "neutral",
     });
+  } else if (ipv6Only.length) {
+    out.push({
+      label: "Nothing found over IPv4",
+      text: "Didn't accept a TCP connection on any port over IPv4.",
+      tone: "neutral",
+    });
   } else {
     out.push({
       label: "No listening services found",
       text: "Didn't accept a TCP connection on any port. It probably only makes outbound connections (typically to its maker's cloud), which is low-risk.",
       tone: "good",
+    });
+  }
+  const unchecked = ipv6Only.filter((port) => !open.some((p) => p.port === port));
+  if (unchecked.length) {
+    const one = unchecked.length === 1;
+    out.push({
+      label: "Open over IPv6",
+      text: `Port${one ? "" : "s"} ${unchecked.join(", ")} answered only over IPv6 in the network scan. Deep scans use IPv4, so ${one ? "it wasn't" : "they weren't"} checked over IPv6 here.`,
+      tone: "neutral",
     });
   }
   if (missing.length && open.length) {
@@ -224,7 +245,7 @@ function interpret(
     });
   }
 
-  out.push(...tcpInsights({ open: tcp, answerRate, previouslyOpen, responded: ping.received > 0 || udp.length > 0 }));
+  out.push(...tcpInsights({ open: tcp, answerRate, previouslyOpen, ipv6Only: d.openPorts.filter((p) => p.ipv6 === "only").map((p) => p.port), responded: ping.received > 0 || udp.length > 0 }));
 
   const generic = /^(linux|localhost|android|unknown|espressif)$/i;
   if (!names.some((n) => !generic.test(n.name)) && !udp.length) {
@@ -252,7 +273,7 @@ function interpret(
 
 // ---------------------------------------------------------------- main
 
-/** `previouslyOpen`: ports open in earlier scans, which are checked first and most carefully. */
+/** `previouslyOpen`: ports open over IPv4 in earlier scans, which are checked first and most carefully. */
 export async function deepScan(d: Device, previouslyOpen: number[], gateway: string | null, report: Report): Promise<DeepScanResult> {
   const started = Date.now();
   const ip = d.ip;
