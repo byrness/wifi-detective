@@ -62,6 +62,7 @@ export function NmapResults({ nmap }: { nmap: NmapResult }) {
       <h4 className={cx("mb-2 font-medium", strong)}>Service fingerprints</h4>
       {nmap.status === "skipped" && <p>{nmap.note}</p>}
       {nmap.status === "error" && <ErrorText>nmap failed: {nmap.note}</ErrorText>}
+      {nmap.status === "ok" && nmap.note && <p className="mb-4">{nmap.note}</p>}
       {nmap.status === "ok" && nmap.services.length === 0 && <p>nmap couldn’t identify the services.</p>}
       <ul className="space-y-4">
         {nmap.services.map((s) => (

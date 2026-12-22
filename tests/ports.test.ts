@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import { describe, test } from "node:test";
 import { tcpInsights } from "../server/scanner/deep.ts";
-import { checkGently, probe, sweep } from "../server/scanner/tcp.ts";
+import { identify } from "../server/scanner/nmap.ts";
+import { askAgain, checkGently, probe, sweep } from "../server/scanner/tcp.ts";
 import { ports } from "./helpers.ts";
 
 const quiet = () => {};
@@ -39,6 +40,54 @@ describe("checking a short list of ports", () => {
   });
 });
 
+describe("asking again about ports that were open before", () => {
+  const quick = { waitMs: 200, pauseMs: 1 };
+
+  test("waits for every port that answered before, not just the first", async () => {
+    let asked443 = 0;
+    const attempt = async (port: number) => {
+      if (port === 443) return ++asked443 > 5;
+      return port === 80 || (port === 631 && asked443 > 5); // 631 only answers once the device has recovered
+    };
+    assert.deepEqual(await askAgain([631, 9100], [80, 443], attempt, quick), [631]);
+    assert.equal(asked443, 6);
+  });
+
+  test("still asks if the device never fully recovers", async () => {
+    assert.deepEqual(await askAgain([631], [443], async (port) => port === 631, { waitMs: 20, pauseMs: 1 }), [631]);
+  });
+
+  test("does nothing when every known port has answered", async () => {
+    assert.deepEqual(await askAgain([], [80], async () => assert.fail("shouldn't connect"), quick), []);
+  });
+});
+
+describe("identifying services with nmap", () => {
+  const ip = "192.0.2.2";
+  const answered = `<host><address addr="${ip}" addrtype="ipv4"/><ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host>`;
+  const timedOut = `<host starttime="1" endtime="2" timedout="true"><address addr="${ip}" addrtype="ipv4"/></host>`;
+  const nmap = (...replies: string[]) => {
+    const calls: string[][] = [];
+    return { calls, ask: async (args: string[]) => (calls.push(args), replies[calls.length - 1]!) };
+  };
+
+  test("runs once when the full checks finish", async () => {
+    const { calls, ask } = nmap(answered);
+    const r = await identify(ip, ask);
+    assert.deepEqual([r.status, r.note, r.services.map((s) => s.port), calls.length], ["ok", undefined, [80], 1]);
+  });
+
+  test("falls back to quicker checks, and says the others didn't finish", async () => {
+    const { calls, ask } = nmap(timedOut, answered);
+    const r = await identify(ip, ask);
+    assert.deepEqual([r.status, r.services.map((s) => s.port)], ["ok", [80]]);
+    assert.match(r.note!, /didn’t finish/);
+    assert.deepEqual(calls[1], ["--version-light"]);
+  });
+
+  test("reports a failure if both time out", async () => assert.equal((await identify(ip, nmap(timedOut, timedOut).ask)).status, "error"));
+});
+
 describe("sweeping every port", () => {
   test("covers all ports and reports only ones that weren't known", async () => {
     const seen = new Map<number, number>();
@@ -67,11 +116,15 @@ describe("sweeping every port", () => {
 
 describe("explaining the results", () => {
   const labels = (over: Partial<Parameters<typeof tcpInsights>[0]>) =>
-    tcpInsights({ open: [], answerRate: null, previouslyOpen: [], responded: true, ...over }).map((i) => i.label);
+    tcpInsights({ open: [], answerRate: null, previouslyOpen: [], ipv6Only: [], responded: true, ...over }).map((i) => i.label);
 
   test("an awake device with no open ports is good news", () => assert.deepEqual(labels({}), ["No listening services found"]));
   test("a silent device isn't called safe", () => assert.deepEqual(labels({ responded: false }), ["No answer"]));
   test("nor is one whose known ports stopped answering", () => assert.deepEqual(labels({ previouslyOpen: [80] }), ["No answer"]));
   test("a missing port is mentioned", () => assert.deepEqual(labels({ open: ports(80), previouslyOpen: [80, 443], answerRate: 1 }), ["Listening services", "Not answering now"]));
+  test("a port open only over IPv6 isn't called silent", () =>
+    assert.deepEqual(labels({ open: ports(80), previouslyOpen: [80], ipv6Only: [23] }), ["Listening services", "Open over IPv6"]));
+  test("nor is its device called free of services", () => assert.deepEqual(labels({ ipv6Only: [23] }), ["Nothing found over IPv4", "Open over IPv6"]));
+  test("it isn't mentioned if it answered over IPv4 this time", () => assert.deepEqual(labels({ open: ports(23), ipv6Only: [23] }), ["Listening services"]));
   test("a device that ignored repeat checks gets a warning", () => assert.deepEqual(labels({ open: ports(80), answerRate: 0.4 }), ["Listening services", "Some checks ignored"]));
 });
