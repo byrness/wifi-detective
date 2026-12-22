@@ -38,12 +38,14 @@ export interface KnownDevice {
   seenHere?: boolean;
 }
 
-/** What tells one network from another. The Wi-Fi name is only known when the user has turned that on. */
+/**
+ * What a scan found about its network. The router and address range decide which network it is. The Wi-Fi name (only
+ * known when the user has turned that on) and the router's own name are labels.
+ */
 export interface NetworkIdentity {
   routerMac: string | null;
   cidr: string;
   wifiName: string | null;
-  /** Used to name a network the first time it's seen */
   routerName: string | null;
 }
 
@@ -676,6 +678,11 @@ function importLegacyJson() {
 // ------------------------------------------------------------------ networks
 
 function readNetworks(): NetworkSummary[] {
+  const names = new Map<string, string[]>();
+  for (const r of db().prepare("SELECT network_id, wifi_name FROM network_wifi_names ORDER BY first_seen").all() as Row[]) {
+    const id = r.network_id as string;
+    names.set(id, [...(names.get(id) ?? []), r.wifi_name as string]);
+  }
   return (
     db()
       .prepare(
@@ -686,8 +693,10 @@ function readNetworks(): NetworkSummary[] {
   ).map((r) => ({
     id: r.id as string,
     name: r.name as string,
-    wifiName: str(r.wifi_name),
+    nameSource: r.name_source as NetworkSummary["nameSource"],
+    wifiNames: names.get(r.id as string) ?? [],
     routerMac: str(r.router_mac),
+    routerName: str(r.router_name),
     cidr: r.cidr as string,
     firstSeen: r.first_seen as string,
     lastSeen: r.last_seen as string,
@@ -695,37 +704,78 @@ function readNetworks(): NetworkSummary[] {
   }));
 }
 
-/**
- * The saved network these details belong to, if any. A known Wi-Fi name must match. Without one, the router and
- * address range decide, and a network first saved without a Wi-Fi name can take one on later.
- */
-function findNetwork(id: NetworkIdentity): { id: string; wifiName: string | null } | null {
-  const where = `${id.routerMac ? "router_mac = ?" : "router_mac IS NULL"} AND cidr = ?`;
-  const args = id.routerMac ? [id.routerMac, id.cidr] : [id.cidr];
-  const get = (extra: string, ...more: string[]) =>
-    db().prepare(`SELECT id, wifi_name FROM networks WHERE ${where} ${extra} ORDER BY last_seen DESC LIMIT 1`).get(...args, ...more) as Row | undefined;
-  const r = id.wifiName ? (get("AND wifi_name = ?", id.wifiName) ?? get("AND wifi_name IS NULL")) : get("");
-  return r ? { id: r.id as string, wifiName: str(r.wifi_name) } : null;
+/** The saved network on this router and address range, if any. Wi-Fi names play no part, so a router's bands stay together. */
+function findNetwork(id: Pick<NetworkIdentity, "routerMac" | "cidr">): string | null {
+  const r = db()
+    .prepare(`SELECT id FROM networks WHERE router_mac IS ? AND cidr = ? ORDER BY last_seen DESC LIMIT 1`)
+    .get(id.routerMac, id.cidr) as Row | undefined;
+  return r ? (r.id as string) : null;
 }
 
-/** Finds the network for a scan, saving it the first time. Its name starts as the Wi-Fi name or the router's name. */
+/** "192.0.2.x" for an ordinary home range, or the range itself */
+const rangeLabel = (cidr: string) => (cidr.endsWith(".0/24") ? cidr.replace(/\.0\/24$/, ".x") : cidr);
+
+/** An automatic name: the Wi-Fi name, else the router's. Adds the address range if another network already has it. */
+function automaticName(id: NetworkIdentity, except: string | null): string {
+  const base = id.wifiName ?? (id.routerName ? `${id.routerName} network` : `Network ${rangeLabel(id.cidr)}`);
+  const taken = db().prepare("SELECT 1 FROM networks WHERE name = ? AND id IS NOT ?").get(base, except);
+  return taken && id.cidr !== "unknown" ? `${base} (${rangeLabel(id.cidr)})` : base;
+}
+
+/**
+ * Finds the network for a scan by its router and address range, saving it the first time. A Wi-Fi name seen with it
+ * is kept as a label. Automatic names can improve (a router's name becomes the first Wi-Fi name seen); a name the
+ * user gave is never changed.
+ */
 function networkFor(id: NetworkIdentity, now: string): string {
   const found = findNetwork(id);
-  if (found) {
+  if (!found) {
+    const networkId = randomUUID();
     db()
-      .prepare("UPDATE networks SET last_seen = ?, wifi_name = COALESCE(wifi_name, ?) WHERE id = ?")
-      .run(now, id.wifiName, found.id);
-    return found.id;
+      .prepare(
+        "INSERT INTO networks (id, name, name_source, router_mac, router_name, cidr, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(networkId, automaticName(id, null), id.wifiName ? "wifi" : "router", id.routerMac, id.routerName, id.cidr, now, now);
+    if (id.wifiName) addWifiName(networkId, id.wifiName, now);
+    return networkId;
   }
-  const networkId = randomUUID();
-  db()
-    .prepare("INSERT INTO networks (id, name, wifi_name, router_mac, cidr, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(networkId, defaultNetworkName(id), id.wifiName, id.routerMac, id.cidr, now, now);
-  return networkId;
+  db().prepare("UPDATE networks SET last_seen = ?, router_name = COALESCE(?, router_name) WHERE id = ?").run(now, id.routerName, found);
+  if (id.wifiName) {
+    addWifiName(found, id.wifiName, now);
+    const n = db().prepare("SELECT name_source FROM networks WHERE id = ?").get(found) as Row;
+    if (n.name_source === "router") {
+      db().prepare("UPDATE networks SET name = ?, name_source = 'wifi' WHERE id = ?").run(automaticName(id, found), found);
+    }
+  }
+  return found;
 }
 
-export const defaultNetworkName = (id: Pick<NetworkIdentity, "wifiName" | "routerName" | "cidr">) =>
-  id.wifiName ?? (id.routerName ? `${id.routerName} network` : `Network ${id.cidr}`);
+function addWifiName(networkId: string, wifiName: string, now: string) {
+  db()
+    .prepare(
+      `INSERT INTO network_wifi_names (network_id, wifi_name, first_seen, last_seen) VALUES (?, ?, ?, ?)
+       ON CONFLICT (network_id, wifi_name) DO UPDATE SET last_seen = excluded.last_seen`,
+    )
+    .run(networkId, wifiName, now, now);
+}
+
+/** Gives a network a name of the user's, or, with null, goes back to its automatic name. Never changes which network it is. */
+function renameNetwork(networkId: string, name: string | null): boolean {
+  const n = db().prepare("SELECT * FROM networks WHERE id = ?").get(networkId) as Row | undefined;
+  if (!n) return false;
+  if (name !== null) {
+    db().prepare("UPDATE networks SET name = ?, name_source = 'user' WHERE id = ?").run(name, networkId);
+    return true;
+  }
+  const wifi = db()
+    .prepare("SELECT wifi_name FROM network_wifi_names WHERE network_id = ? ORDER BY first_seen LIMIT 1")
+    .get(networkId) as Row | undefined;
+  const id = { routerMac: str(n.router_mac), cidr: n.cidr as string, wifiName: str(wifi?.wifi_name), routerName: str(n.router_name) };
+  db()
+    .prepare("UPDATE networks SET name = ?, name_source = ? WHERE id = ?")
+    .run(automaticName(id, networkId), id.wifiName ? "wifi" : "router", networkId);
+  return true;
+}
 
 /** The router's best name, as a device on a network: what you called it, then what it calls itself, then its maker. */
 export const routerName = (r: { nickname?: string | null; upnpName?: string | null; hostname?: string | null; vendor?: string | null }) =>
@@ -772,6 +822,22 @@ function adoptUnassignedScans() {
       )
       .run(networkId);
   });
+}
+
+/** Networks saved before the router's name was kept get it from their latest scan. */
+function fillRouterNames() {
+  const rows = db()
+    .prepare(
+      `SELECT n.id, o.vendor, d.nickname, d.upnp_name, d.hostname FROM networks n
+       JOIN observations o ON o.is_gateway = 1 AND o.scan_id = (SELECT id FROM scans WHERE network_id = n.id AND kind = 'network' ORDER BY finished_at DESC LIMIT 1)
+       LEFT JOIN devices d ON d.mac = o.mac
+       WHERE n.router_name IS NULL`,
+    )
+    .all() as Row[];
+  for (const r of rows) {
+    const name = routerName({ nickname: str(r.nickname), upnpName: str(r.upnp_name), hostname: str(r.hostname), vendor: str(r.vendor) });
+    if (name) db().prepare("UPDATE networks SET router_name = ? WHERE id = ?").run(name, r.id);
+  }
 }
 
 // ------------------------------------------------------------------ settings
@@ -822,17 +888,18 @@ export const store = {
     getDb();
     importLegacyJson();
     adoptUnassignedScans();
+    fillRouterNames();
   },
   get known() {
     return knownDevices(currentNetworkId());
   },
   /** Devices as they stand on the network a scan found, or on a network seen for the first time */
   knownOn(identity: NetworkIdentity) {
-    return knownDevices(findNetwork(identity)?.id ?? null);
+    return knownDevices(findNetwork(identity));
   },
   hasPriorScanOn(identity: NetworkIdentity) {
     const found = findNetwork(identity);
-    return !!found && latestNetworkScanId(found.id) !== null;
+    return !!found && latestNetworkScanId(found) !== null;
   },
   get history() {
     return readHistory(currentNetworkId());
@@ -859,8 +926,8 @@ export const store = {
       dhcp: dhcpStatus(networkId),
     };
   },
-  renameNetwork(networkId: string, name: string) {
-    return db().prepare("UPDATE networks SET name = ? WHERE id = ?").run(name, networkId).changes > 0;
+  renameNetwork(networkId: string, name: string | null) {
+    return renameNetwork(networkId, name);
   },
   /** Deletes a network and everything scanned on it. Devices stay known from other networks. */
   forgetNetwork(networkId: string) {
@@ -868,6 +935,7 @@ export const store = {
       db().prepare("DELETE FROM scans WHERE network_id = ?").run(networkId);
       db().prepare("DELETE FROM dhcp_checks WHERE network_id = ?").run(networkId);
       db().prepare("DELETE FROM network_devices WHERE network_id = ?").run(networkId);
+      db().prepare("DELETE FROM network_wifi_names WHERE network_id = ?").run(networkId);
       db().exec("DELETE FROM devices WHERE mac NOT IN (SELECT mac FROM network_devices)");
       return db().prepare("DELETE FROM networks WHERE id = ?").run(networkId).changes > 0;
     });

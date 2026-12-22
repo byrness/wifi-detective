@@ -49,6 +49,7 @@ test("networks", async (t) => {
     assert.equal(rest.length, 0);
     assert.equal(only!.name, "Example router network");
     assert.equal(only!.routerMac, ROUTER);
+    assert.equal(only!.routerName, "Example router");
     assert.equal(only!.scanCount, 2);
     home = only!.id;
     assert.equal(store.currentNetworkId, home);
@@ -117,24 +118,40 @@ test("networks", async (t) => {
     }
   });
 
-  await t.test("a Wi-Fi name, once known, tells apart networks on the same router", () => {
+  await t.test("Wi-Fi names are labels: a router's two band names stay one network", () => {
     store.updateSettings({ wifiNames: true });
-    // The home network saved without a name takes the first one it sees
-    const named = scan({ ...HOME, wifiName: "Example Wi-Fi" }, [ROUTER, PRINTER]);
-    assert.equal(named.networkId, home);
-    assert.equal(store.networks.find((x) => x.id === home)!.wifiName, "Example Wi-Fi");
-    const guest = scan({ ...HOME, wifiName: "Example guest Wi-Fi" }, [ROUTER]);
-    assert.notEqual(guest.networkId, home);
-    assert.equal(store.networks.find((x) => x.id === guest.networkId)!.name, "Example guest Wi-Fi");
-    // Without the name (the setting is off, or access was taken away), the router's latest network is used
-    assert.equal(scan(HOME, [ROUTER]).networkId, guest.networkId);
+    // The home network has an automatic name, so it takes the first Wi-Fi name it's seen with
+    assert.equal(scan({ ...HOME, wifiName: "Example Wi-Fi" }, [ROUTER, PRINTER]).networkId, home);
+    assert.equal(scan({ ...HOME, wifiName: "EXAMPLE WI-FI 5G" }, [ROUTER, PRINTER]).networkId, home);
+    assert.equal(scan(HOME, [ROUTER]).networkId, home, "or with no name at all");
+    const net = store.networks.find((x) => x.id === home)!;
+    assert.deepEqual([net.name, net.nameSource, net.wifiNames], ["Example Wi-Fi", "wifi", ["Example Wi-Fi", "EXAMPLE WI-FI 5G"]]);
+    assert.equal(store.networks.length, 2);
+  });
+
+  await t.test("a guest network on its own address range is its own network, with a name of its own", () => {
+    const guest = scan({ ...UPSTAIRS, cidr: "203.0.113.0/24" }, [OTHER_ROUTER, PHONE]);
+    assert.notEqual(guest.networkId, upstairs);
+    // Same router, so the router's name alone would repeat the upstairs network's name
+    assert.equal(store.networks.find((x) => x.id === guest.networkId)!.name, "Example mesh network (203.0.113.x)");
     store.forgetNetwork(guest.networkId);
   });
 
-  await t.test("networks can be renamed", () => {
+  await t.test("a name you give is kept, and the network is still found by its router and address range", () => {
     assert.ok(store.renameNetwork(upstairs, "Upstairs"));
-    assert.equal(store.networks.find((x) => x.id === upstairs)!.name, "Upstairs");
+    store.updateSettings({ wifiNames: true });
+    const s = scan({ ...UPSTAIRS, wifiName: "Example upstairs Wi-Fi" }, [OTHER_ROUTER]);
+    assert.equal(s.networkId, upstairs);
+    const net = store.networks.find((x) => x.id === upstairs)!;
+    assert.deepEqual([net.name, net.nameSource, net.routerMac, net.cidr], ["Upstairs", "user", OTHER_ROUTER, UPSTAIRS.cidr]);
+    assert.deepEqual(net.wifiNames, ["Example upstairs Wi-Fi"]);
     assert.ok(!store.renameNetwork("no-such-network", "x"));
+  });
+
+  await t.test("going back to the automatic name uses the first Wi-Fi name", () => {
+    assert.ok(store.renameNetwork(upstairs, null));
+    const net = store.networks.find((x) => x.id === upstairs)!;
+    assert.deepEqual([net.name, net.nameSource], ["Example upstairs Wi-Fi", "wifi"]);
   });
 
   await t.test("forgetting a network deletes its history but not devices seen elsewhere", () => {

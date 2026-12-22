@@ -94,7 +94,7 @@ async function send(url: string, method: string, body?: unknown) {
   return json;
 }
 
-export const renameNetwork = (id: string, name: string) => send(`/api/networks/${encodeURIComponent(id)}`, "PATCH", { name });
+export const renameNetwork = (id: string, name: string | null) => send(`/api/networks/${encodeURIComponent(id)}`, "PATCH", { name });
 export const forgetNetwork = (id: string) => send(`/api/networks/${encodeURIComponent(id)}`, "DELETE");
 export const updateSettings = (patch: Partial<Settings>) => send("/api/settings", "PATCH", patch);
 /** Shows macOS's Location question, and resolves once it's answered */

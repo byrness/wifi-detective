@@ -197,6 +197,26 @@ const MIGRATIONS: (string | Migration)[] = [
     value  TEXT NOT NULL
   );
   `,
+
+  /* 5: Wi-Fi names only label a network; its router and address range decide which network a scan belongs to */ `
+  CREATE TABLE network_wifi_names (
+    network_id  TEXT NOT NULL REFERENCES networks (id) ON DELETE CASCADE,
+    wifi_name   TEXT NOT NULL,
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL,
+    PRIMARY KEY (network_id, wifi_name)
+  );
+  INSERT INTO network_wifi_names SELECT id, wifi_name, first_seen, last_seen FROM networks WHERE wifi_name IS NOT NULL;
+
+  -- Where the name came from: 'router' and 'wifi' names are automatic and can change; a 'user' name never does
+  ALTER TABLE networks ADD COLUMN name_source TEXT NOT NULL DEFAULT 'router';
+  UPDATE networks SET name_source = CASE
+    WHEN name = wifi_name THEN 'wifi'
+    WHEN name LIKE '% network' OR name LIKE 'Network %' THEN 'router'
+    ELSE 'user' END;
+  ALTER TABLE networks ADD COLUMN router_name TEXT;   -- what the router calls itself, to show beside the name
+  ALTER TABLE networks DROP COLUMN wifi_name;
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

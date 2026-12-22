@@ -50,12 +50,12 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 
 ### Several networks
 
-Each network you scan gets its own history, so a device that's normal on one network still shows as new on another. Networks are told apart by their router's MAC address and address range, and named after the router until you rename them under **Settings**. The picker above each page shows an earlier network's results; scans always check the network you're connected to.
+Each network you scan gets its own history, so a device that's normal on one network still shows as new on another. A network is its router's MAC address plus its address range: scans from them always go to it, whatever it's called. It's named after the router (with the address range added if another network already has that name) until you rename it under **Settings**. Renaming only changes the label. The picker above each page shows an earlier network's results; scans always check the network you're connected to.
 
 Two other choices are under **Settings**:
 
 - **Trusted devices and nicknames** apply on every network by default. They can be kept separate for each network instead, for example when you scan a network you share with other people.
-- **Wi-Fi network names** are off by default. Two networks on the same router, such as a main and a guest network, can only be told apart by their Wi-Fi names, and macOS only gives those to apps with Location access. Turning this on in the Mac app makes macOS ask once. A small helper app inside Wi-Fi Detective (`Contents/Helpers`) asks for the access and reads only the network name, never your location. Because the app isn't signed by a registered Apple developer, macOS may ask again after an update. Browser mode can't read the name, so it always uses the router.
+- **Wi-Fi network names** are off by default. Turned on, scans record the Wi-Fi name and list it with the network, and a network with an automatic name takes the first Wi-Fi name seen. Wi-Fi names are only labels, so a router's 2.4 GHz and 5 GHz names stay one network, while a guest network on its own address range is a network of its own. macOS only gives Wi-Fi names to apps with Location access, so turning this on in the Mac app makes macOS ask once. A small helper app inside Wi-Fi Detective (`Contents/Helpers`) asks for the access and reads only the network name, never your location. Because the app isn't signed by a registered Apple developer, macOS may ask again after an update. Browser mode can't read the name, so it always uses the router.
 
 ### Deep scan
 
@@ -130,7 +130,7 @@ flowchart TB
 4. **Identify:** look up names, manufacturers and NetBIOS and SNMP replies.
 5. **Check ports:** try about 30 common TCP ports on each device. If nmap is installed, it then identifies the software on the open ones.
 6. **Analyze:** classify each device, apply the risk rules and calculate the score.
-7. **Save and compare:** work out which network this is from the router (and the Wi-Fi name, if that's turned on), store the scan against it, then compare it with that network's previous scan to mark what's new and what's resolved.
+7. **Save and compare:** work out which network this is from the router and address range, store the scan against it, then compare it with that network's previous scan to mark what's new and what's resolved.
 
 A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It checks known and common ports gently first, because small devices ignore many connections when they arrive quickly, then sweeps every port. Only one scan of either kind runs at a time. Privileged scans run outside the app, in your Terminal.
 

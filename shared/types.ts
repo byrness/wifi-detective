@@ -118,12 +118,20 @@ export interface ScanHistoryEntry {
   findingCounts: Record<Severity, number>;
 }
 
+/**
+ * One of your networks. Its router and address range decide which network a scan belongs to; nothing else does, so a
+ * new name or Wi-Fi name never changes that.
+ */
 export interface NetworkSummary {
   id: string;
   name: string;
-  /** Only known when Wi-Fi names are turned on and macOS allows it */
-  wifiName: string | null;
+  /** Automatic names (from the router or the Wi-Fi name) can improve; a name you gave is never changed */
+  nameSource: "router" | "wifi" | "user";
+  /** Wi-Fi names seen with it, oldest first. Only recorded when Wi-Fi names are turned on and macOS allows it */
+  wifiNames: string[];
   routerMac: string | null;
+  /** What the router calls itself */
+  routerName: string | null;
   cidr: string;
   firstSeen: string;
   lastSeen: string;

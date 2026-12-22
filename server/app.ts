@@ -262,9 +262,12 @@ app.get("/api/networks/:id", (req, res) => {
   res.json(view);
 });
 
+// A name of the user's, or null to go back to the automatic one. Which network it is never changes.
 app.patch("/api/networks/:id", (req, res) => {
-  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
-  if (!name || name.length > 64) return res.status(400).json({ error: "The name must be 1 to 64 characters" });
+  const raw = req.body?.name;
+  const name = typeof raw === "string" ? raw.trim() : raw === null ? null : undefined;
+  if (name === undefined || (name !== null && (!name || name.length > 64)))
+    return res.status(400).json({ error: "The name must be 1 to 64 characters, or null for the automatic name" });
   if (!store.renameNetwork(req.params.id, name)) return res.status(404).json({ error: "Unknown network" });
   broadcast("state", appState());
   res.json({ ok: true });
