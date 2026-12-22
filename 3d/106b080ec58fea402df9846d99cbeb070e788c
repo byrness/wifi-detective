@@ -1,0 +1,32 @@
+tests/ports.test.ts
+  s_8e903c9ba68d94::t_32895bcd18493f 5-6,43-90,119,125-128
+client/src/components/Nmap.tsx
+  s_8e903c9ba68d94::t_32895bcd18493f 65
+server/scanner/tcp.ts
+  s_8e903c9ba68d94::t_32895bcd18493f 37-57
+server/scanner/nmap.ts
+  s_8e903c9ba68d94::t_88338f3316da1d 80
+  s_8e903c9ba68d94::t_32895bcd18493f 73-79,81-90,97-99,101-104,106
+server/app.ts
+  s_8e903c9ba68d94::t_32895bcd18493f 194-195
+server/scanner/deep.ts
+  s_8e903c9ba68d94::t_32895bcd18493f 5,115-118,155,161-162,181-186,194-202,248,276
+README.md
+  s_8e903c9ba68d94::t_9f462698f7e0a0 145,217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3d106b080ec58fea402df9846d99cbeb070e788c",
+  "prompts": {},
+  "sessions": {
+    "s_8e903c9ba68d94": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f06495be-a99e-4e0e-87c3-c4d9b8ca5caf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
