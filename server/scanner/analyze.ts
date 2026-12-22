@@ -203,9 +203,6 @@ export function analyze(
         f("wifi:wpa2", "info", "wifi", "Wi-Fi uses WPA2", "WPA2 is still solid with a long, random passphrase.", "If all your devices support it, consider WPA3 or WPA2/WPA3 mixed mode."),
       );
     }
-    if (net.wifi.signalDbm !== null && net.wifi.signalDbm < -75) {
-      findings.push(f("wifi:weak-signal", "info", "wifi", "Weak Wi-Fi signal", `Signal is ${net.wifi.signalDbm} dBm.`, "Move closer to the router or add an access point."));
-    }
     const openNearby = net.wifi.nearbyNetworks.filter((n) => /^(none|open)$|WEP/i.test(n.security ?? ""));
     if (openNearby.length) {
       findings.push(

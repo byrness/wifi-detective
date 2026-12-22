@@ -13,7 +13,7 @@ const LOCAL_NETWORK_SETTINGS = "x-apple.systempreferences:com.apple.preference.s
 
 let server: RunningServer | null = null;
 let win: BrowserWindow | null = null;
-/** The person agreed to stop the scan, or there's none to stop, so nothing should hold up quitting */
+/** The person agreed to stop the scan or test, or there's none to stop, so nothing should hold up quitting */
 let quitting = false;
 let asking = false;
 
@@ -31,7 +31,7 @@ if (!app.requestSingleInstanceLock()) {
     else app.quit();
   });
   app.on("before-quit", (e) => {
-    if (quitting || !server?.isScanning()) {
+    if (quitting || !server?.running()) {
       quitting = true;
       return;
     }
@@ -54,15 +54,16 @@ if (!app.requestSingleInstanceLock()) {
     });
 }
 
-/** Asks before losing a scan. It must not block: the scan runs in this process and carries on while the question is open. */
+/** Asks before losing a scan or test. It must not block: they run in this process and carry on while the question is open. */
 async function confirmQuit() {
   if (asking) return;
   asking = true;
+  const testing = server?.running() === "test";
   const question = {
     type: "warning" as const,
-    message: "Stop the scan and quit?",
-    detail: "A scan is still running. Its results won’t be saved.",
-    buttons: ["Keep Scanning", "Quit"],
+    message: testing ? "Stop the test and quit?" : "Stop the scan and quit?",
+    detail: testing ? "A test on the Health page is still running. Its result won’t be saved." : "A scan is still running. Its results won’t be saved.",
+    buttons: [testing ? "Keep Testing" : "Keep Scanning", "Quit"],
     defaultId: 0,
     cancelId: 0,
   };
@@ -135,7 +136,7 @@ async function start() {
   await openWindow(server);
 }
 
-async function openWindow({ url, isScanning }: RunningServer, page = "") {
+async function openWindow({ url, running }: RunningServer, page = "") {
   const w = new BrowserWindow({
     ...savedBounds(),
     minWidth: 420,
@@ -159,9 +160,9 @@ async function openWindow({ url, isScanning }: RunningServer, page = "") {
     if (new URL(e.url).origin !== url) e.preventDefault();
   });
 
-  // Unless the app stays in the menu bar, closing the window ends it, so check first if that would lose a scan
+  // Unless the app stays in the menu bar, closing the window ends it, so check first if that would lose a scan or test
   w.on("close", (e) => {
-    if (quitting || staysOpen() || !isScanning()) return saveBounds(w);
+    if (quitting || staysOpen() || !running()) return saveBounds(w);
     e.preventDefault();
     void confirmQuit();
   });

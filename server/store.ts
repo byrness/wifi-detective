@@ -7,6 +7,7 @@ import { isStaleDeviceScan, stillStands } from "./scanner/merge.ts";
 import { dhcpFindings, NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
 import type {
   AutoScanHours,
+  ConnectionCheck,
   DeepScanResult,
   DhcpCheck,
   DhcpStatus,
@@ -14,6 +15,8 @@ import type {
   DeviceKind,
   DeviceTimeline,
   Finding,
+  HealthHours,
+  NetworkHealth,
   NetworkInfo,
   ConnectionStatus,
   NetworkSummary,
@@ -27,6 +30,7 @@ import type {
   ScanResult,
   Settings,
   Severity,
+  SpeedTest,
   TrustScope,
 } from "../shared/types.ts";
 
@@ -61,6 +65,7 @@ export interface NetworkIdentity {
 
 const KEEP_SCANS = 100; // always keep at least this many network scans…
 const KEEP_DAYS = 90; // …and everything newer than this
+const KEEP_SIGNAL_DAYS = 30; // readings can be taken every minute, so they're kept for less time than scans
 const DHCP_STALE_DAYS = 7; // older DHCP checks no longer count toward findings or the score
 
 type Row = Record<string, string | number | null>;
@@ -453,6 +458,7 @@ function readLastScan(networkId: string | null): ScanResult | null {
 
   // Trusting a device dismisses its "new/unidentified device" findings, and reviewing it dismisses "new"
   const visible = (f: Finding) => {
+    if (f.id === "wifi:weak-signal") return false; // saved by older versions; it's on the Health page now
     const k = f.deviceMac ? known[f.deviceMac] : undefined;
     if (f.category !== "device" || !k) return true;
     if (k.trusted || (k.review === "done" && f.id.startsWith("device-new:"))) return false;
@@ -1025,9 +1031,61 @@ function fillRouterNames() {
   }
 }
 
+// ------------------------------------------------------------------ health
+
+/** How long each point on the signal chart covers, for each length of time it can show */
+const SIGNAL_STEP_MINUTES: Record<HealthHours, number> = { 24: 10, 168: 60, 720: 240 };
+
+/** Scans record the signal too, so the chart includes those from before readings were taken between them. */
+const SIGNALS = `
+  WITH signals AS (
+    SELECT at, signal_dbm AS dbm FROM signal_readings WHERE network_id = :id
+    UNION ALL
+    SELECT finished_at, json_extract(network_json, '$.wifi.signalDbm') FROM scans WHERE kind = 'network' AND network_id = :id
+  )`;
+
+function readHealth(networkId: string, hours: HealthHours): NetworkHealth {
+  const stepMinutes = SIGNAL_STEP_MINUTES[hours];
+  const since = new Date(Date.now() - hours * 3_600_000).toISOString();
+  const points = db()
+    .prepare(
+      `${SIGNALS} SELECT CAST(strftime('%s', at) AS INTEGER) / CAST(:step AS INTEGER) AS slot, AVG(dbm) AS average, MIN(dbm) AS low, MAX(dbm) AS high
+       FROM signals WHERE dbm < 0 AND at >= :since GROUP BY slot ORDER BY slot`,
+    )
+    .all({ id: networkId, step: stepMinutes * 60, since }) as Row[];
+  const latest = db().prepare(`${SIGNALS} SELECT at, dbm FROM signals WHERE dbm < 0 ORDER BY at DESC LIMIT 1`).get({ id: networkId }) as Row | undefined;
+  const tests = db().prepare("SELECT * FROM speed_tests WHERE network_id = ? ORDER BY at DESC LIMIT 500").all(networkId) as Row[];
+  const checks = db().prepare("SELECT * FROM connection_checks WHERE network_id = ? ORDER BY at DESC LIMIT 100").all(networkId) as Row[];
+  return {
+    checks: checks.map((r) => ({
+      at: r.at as string,
+      quiet: JSON.parse(r.quiet_json as string),
+      busy: json(r.busy_json) ?? null,
+      signalDbm: r.signal_dbm as number | null,
+    })),
+    signal: points.map((r) => ({
+      at: new Date((r.slot as number) * stepMinutes * 60_000).toISOString(),
+      average: Math.round(r.average as number),
+      low: r.low as number,
+      high: r.high as number,
+    })),
+    stepMinutes,
+    latestSignal: latest ? { at: latest.at as string, dbm: latest.dbm as number } : null,
+    speedTests: tests.map((r) => ({
+      at: r.at as string,
+      downMbps: r.down_mbps as number,
+      upMbps: r.up_mbps as number,
+      idleMs: r.idle_ms as number | null,
+      busyMs: r.busy_ms as number | null,
+      bytesUsed: r.bytes_used as number | null,
+      signalDbm: r.signal_dbm as number | null,
+    })),
+  };
+}
+
 // ------------------------------------------------------------------ settings
 
-const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, notifications: true, menuBar: false };
+const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, signalMinutes: 1, notifications: true, menuBar: false };
 
 function settings(): Settings {
   const out = { ...DEFAULTS };
@@ -1130,6 +1188,23 @@ export const store = {
       dhcp: dhcpStatus(networkId),
     };
   },
+  health(networkId: string, hours: HealthHours): NetworkHealth | null {
+    return db().prepare("SELECT 1 FROM networks WHERE id = ?").get(networkId) ? readHealth(networkId, hours) : null;
+  },
+  saveSignal(networkId: string, at: string, dbm: number) {
+    db().prepare("INSERT OR REPLACE INTO signal_readings (network_id, at, signal_dbm) VALUES (?, ?, ?)").run(networkId, at, dbm);
+    db().prepare("DELETE FROM signal_readings WHERE at < ?").run(new Date(Date.now() - KEEP_SIGNAL_DAYS * 86_400_000).toISOString());
+  },
+  saveSpeedTest(networkId: string, t: SpeedTest) {
+    db()
+      .prepare("INSERT OR REPLACE INTO speed_tests (network_id, at, down_mbps, up_mbps, idle_ms, busy_ms, bytes_used, signal_dbm) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(networkId, t.at, t.downMbps, t.upMbps, t.idleMs, t.busyMs, t.bytesUsed, t.signalDbm);
+  },
+  saveConnectionCheck(networkId: string, c: ConnectionCheck) {
+    db()
+      .prepare("INSERT OR REPLACE INTO connection_checks (network_id, at, quiet_json, busy_json, signal_dbm) VALUES (?, ?, ?, ?, ?)")
+      .run(networkId, c.at, JSON.stringify(c.quiet), c.busy && JSON.stringify(c.busy), c.signalDbm);
+  },
   renameNetwork(networkId: string, name: string | null) {
     return renameNetwork(networkId, name);
   },
@@ -1149,7 +1224,7 @@ export const store = {
   },
   updateSettings(patch: Partial<Settings>) {
     if (patch.trustScope) setTrustScope(patch.trustScope);
-    for (const key of ["wifiNames", "notifications", "menuBar"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
+    for (const key of ["wifiNames", "signalMinutes", "notifications", "menuBar"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
   },
   setAutoScan(networkId: string, hours: AutoScanHours) {
     return db().prepare("UPDATE networks SET auto_scan_hours = ? WHERE id = ?").run(hours, networkId).changes > 0;

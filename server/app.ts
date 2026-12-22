@@ -5,6 +5,8 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { closeDb, setDataDir } from "./db.ts";
 import { LocalNetworkBlockedError, requireLocalNetwork } from "./scanner/access.ts";
+import { measureDelays, readSignal, runSpeedTest } from "./scanner/health.ts";
+import { localNetwork } from "./scanner/network.ts";
 import { runScan } from "./scanner/scan.ts";
 import { deepScan } from "./scanner/deep.ts";
 import { detectTools, toolStatus } from "./scanner/nmap.ts";
@@ -24,9 +26,9 @@ import { readConnection, sameConnection, watchNetworkChanges, type Connection } 
 import { readWifiName, requestWifiAccess, setWifiHelper, wifiNameStatus } from "./scanner/wifi-name.ts";
 import { KIND_LABEL } from "../shared/labels.ts";
 import { buildReport } from "./report.ts";
-import { describeNews, scanDue, type News } from "./schedule.ts";
+import { describeNews, scanDue, signalDue, type News } from "./schedule.ts";
 import { store } from "./store.ts";
-import { AUTO_SCAN_HOURS, type AppState, type DeepScanStatus, type DeviceKind, type ScanProgress } from "../shared/types.ts";
+import { AUTO_SCAN_HOURS, HEALTH_HOURS, SIGNAL_MINUTES, type AppState, type DeepScanStatus, type DeviceKind, type HealthHours, type ScanProgress } from "../shared/types.ts";
 
 const HOST = "127.0.0.1"; // localhost only — never exposed to the LAN
 
@@ -54,12 +56,14 @@ app.use((req, res, next) => {
 // The demo shows made-up data, so it must never scan or read the real network into it
 let demo = false;
 app.use((req, res, next) => {
-  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|settings\/wifi-access)$/;
-  if (demo && req.method === "POST" && scans.test(req.path)) return res.status(403).json({ error: "This is a demo with made-up data, so it doesn't scan." });
+  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|speed-test|connection-check|settings\/wifi-access)$/;
+  if (demo && req.method === "POST" && scans.test(req.path)) return res.status(403).json({ error: "This is a demo with made-up data, so it doesn't scan or test anything." });
   next();
 });
 
 let scanning = false;
+/** The Health page's tests never run at the same time as a scan: each would spoil the other */
+let healthTest: AppState["healthTest"] = null;
 let networkBlocked = false;
 let progress: ScanProgress | null = null;
 let deep: DeepScanStatus | null = null;
@@ -84,6 +88,7 @@ function publishState() {
 function appState(): AppState {
   return {
     scanning,
+    healthTest,
     networkBlocked,
     progress,
     lastScan: store.lastScan,
@@ -130,9 +135,9 @@ function scanFailed(kind: string, err: Error) {
   broadcast("scan-error", { message: err.message });
 }
 
-/** Starts a network scan in the background. Returns false if a scan is already running. */
+/** Starts a network scan in the background. Returns false if a scan or a test is already running. */
 function startScan(): boolean {
-  if (scanning || deep) return false;
+  if (scanning || deep || healthTest) return false;
   scanning = true;
   progress = { phase: "start", percent: 0, message: "Starting scan…" };
   broadcast("progress", progress);
@@ -160,7 +165,7 @@ function startScan(): boolean {
 /** Called just after checking the connection. Starts an automatic scan if this Mac is on a network that has them turned on and it's time for one. */
 let attemptedAt = 0;
 async function scanIfDue() {
-  if (scanning || deep || closing) return;
+  if (scanning || deep || healthTest || closing) return;
   const network = store.connection === "known" ? store.networks.find((n) => n.id === store.currentNetworkId) : undefined;
   if (!network?.autoScanHours || closing) return;
   const scannedAt = Date.parse(store.history.at(-1)?.finishedAt ?? "") || 0;
@@ -169,12 +174,12 @@ async function scanIfDue() {
 }
 
 app.post("/api/scan", (_req, res) => {
-  if (!startScan()) return res.status(409).json({ error: "A scan is already running" });
+  if (!startScan()) return res.status(409).json({ error: "A scan or another test is already running" });
   res.status(202).json({ ok: true });
 });
 
 app.post("/api/devices/:mac/deep-scan", (req, res) => {
-  if (scanning || deep) return res.status(409).json({ error: "Another scan is already running" });
+  if (scanning || deep || healthTest) return res.status(409).json({ error: "A scan or another test is already running" });
   const mac = req.params.mac.toLowerCase();
   const device = store.lastScan?.devices.find((d) => d.mac === mac);
   if (!device) return res.status(404).json({ error: "Unknown device — run a network scan first" });
@@ -287,6 +292,95 @@ async function watchConnection() {
   }
 }
 
+// ---- Health: the Wi-Fi signal over time, and speed tests
+
+/** Called once a minute. Notes this Mac's Wi-Fi signal for the Health page, as often as Settings says. Only on networks that have been scanned. */
+let signalCheckedAt = 0;
+async function recordSignal() {
+  const networkId = store.connection === "known" ? store.currentNetworkId : null;
+  if (!networkId || !signalDue({ minutes: store.settings.signalMinutes, checkedAt: signalCheckedAt, now: Date.now() })) return;
+  signalCheckedAt = Date.now();
+  const net = await localNetwork().catch(() => null);
+  const dbm = net ? await readSignal(net.interface) : null;
+  // It may have moved to another network, or that network may have been deleted, in the meantime
+  if (dbm !== null && !closing && store.currentNetworkId === networkId) store.saveSignal(networkId, new Date().toISOString(), dbm);
+}
+
+app.get("/api/networks/:id/health", (req, res) => {
+  const hours = Number(req.query.hours ?? 24) as HealthHours;
+  if (!HEALTH_HOURS.includes(hours)) return res.status(400).json({ error: `hours must be one of ${HEALTH_HOURS.join(", ")}` });
+  const health = store.health(req.params.id, hours);
+  if (!health) return res.status(404).json({ error: "Unknown network" });
+  res.json(health);
+});
+
+/** Runs one of the Health page's tests, alone, and answers once it's done. Only ever started by the user. */
+async function runHealthTest(kind: "speed" | "connection", res: Response, test: (networkId: string) => Promise<void>) {
+  if (scanning || deep || healthTest) return res.status(409).json({ error: "A scan or another test is already running" });
+  const networkId = store.connection === "known" ? store.currentNetworkId : null;
+  if (!networkId) return res.status(400).json({ error: "Scan this network first, so there’s somewhere to keep the result" });
+  healthTest = kind;
+  publishState();
+  try {
+    await requireSameNetwork(networkId);
+    await test(networkId);
+    if (!closing) res.json({ ok: true });
+  } catch (e) {
+    if (!closing) res.status(502).json({ error: (e as Error).message });
+  } finally {
+    healthTest = null;
+    if (!closing) publishState();
+  }
+}
+
+/** Looks for itself, because the connection the app last saw may be out of date while it's still working out a new one. */
+async function requireSameNetwork(networkId: string) {
+  const now = await readConnection();
+  if (closing) return;
+  if (!now || !sameConnection(now, connection) || store.currentNetworkId !== networkId)
+    throw new Error("Your Mac’s network changed, so there’s no result to save. Try again in a moment.");
+}
+
+/** Saves a test's result, unless the Mac moved to another network while it ran. */
+async function keepResult(networkId: string, save: () => void) {
+  await requireSameNetwork(networkId);
+  if (!closing) save();
+}
+
+/** Speeds take a few seconds to build up, so replies are timed after that */
+const BUSY_AFTER_MS = 3000;
+
+// Uses a lot of data and connects to Apple's servers
+app.post("/api/speed-test", (_req, res) =>
+  runHealthTest("speed", res, async (networkId) => {
+    const net = await localNetwork();
+    const signalDbm = await readSignal(net.interface);
+    const { delays: quiet, server } = await measureDelays(net.gateway);
+    let over = false;
+    const busyDelays = new Promise((r) => setTimeout(r, BUSY_AFTER_MS)).then(() => (over ? null : measureDelays(net.gateway, server)));
+    // A test that fails still leaves the quiet check, which may show why
+    const outcome = await runSpeedTest().catch((e: Error) => e);
+    over = true;
+    const busy = await busyDelays;
+    const failed = outcome instanceof Error;
+    await keepResult(networkId, () => {
+      const at = new Date().toISOString();
+      if (!failed) store.saveSpeedTest(networkId, { ...outcome, at, signalDbm });
+      store.saveConnectionCheck(networkId, { at, quiet, busy: failed || !busy ? null : busy.delays, signalDbm });
+    });
+    if (failed) throw outcome;
+  }),
+);
+
+app.post("/api/connection-check", (_req, res) =>
+  runHealthTest("connection", res, async (networkId) => {
+    const net = await localNetwork();
+    const signalDbm = await readSignal(net.interface);
+    const { delays: quiet } = await measureDelays(net.gateway);
+    await keepResult(networkId, () => store.saveConnectionCheck(networkId, { at: new Date().toISOString(), quiet, busy: null, signalDbm }));
+  }),
+);
+
 /** Every few seconds, import any finished result file for a pending request. Only our own expected paths are read. */
 function importPrivilegedResults() {
   const requests = store.privilegedRequests;
@@ -391,24 +485,26 @@ app.get("/api/networks/:id/report", (req, res) => {
 });
 
 app.delete("/api/networks/:id", (req, res) => {
-  if (scanning || deep) return res.status(409).json({ error: "Wait for the scan to finish first" });
+  if (scanning || deep || healthTest) return res.status(409).json({ error: "Wait for the scan or test to finish first" });
   if (!store.forgetNetwork(req.params.id)) return res.status(404).json({ error: "Unknown network" });
   publishState();
   res.json({ ok: true });
 });
 
 app.patch("/api/settings", (req, res) => {
-  const { trustScope, wifiNames, notifications, menuBar } = req.body ?? {};
+  const { trustScope, wifiNames, signalMinutes, notifications, menuBar } = req.body ?? {};
   if (trustScope !== undefined && trustScope !== "shared" && trustScope !== "network")
     return res.status(400).json({ error: "trustScope must be shared or network" });
   if (wifiNames !== undefined && typeof wifiNames !== "boolean") return res.status(400).json({ error: "wifiNames must be boolean" });
+  if (signalMinutes !== undefined && !SIGNAL_MINUTES.includes(signalMinutes))
+    return res.status(400).json({ error: `signalMinutes must be one of ${SIGNAL_MINUTES.join(", ")}` });
   if (wifiNames && !wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
   for (const [key, value] of Object.entries({ notifications, menuBar })) {
     if (value === undefined) continue;
     if (typeof value !== "boolean") return res.status(400).json({ error: `${key} must be boolean` });
     if (!desktop) return res.status(400).json({ error: "This is only available in the Mac app" });
   }
-  store.updateSettings({ trustScope, wifiNames, notifications, menuBar });
+  store.updateSettings({ trustScope, wifiNames, signalMinutes, notifications, menuBar });
   publishState();
   res.json({ ok: true });
 });
@@ -466,7 +562,8 @@ export interface ServerOptions {
 export interface RunningServer {
   url: string;
   startScan: () => boolean;
-  isScanning: () => boolean;
+  /** What quitting now would lose, if anything */
+  running: () => "scan" | "test" | null;
   state: () => AppState;
   /** Why macOS didn't show a notification, or null once one works */
   setNotificationProblem: (problem: string | null) => void;
@@ -504,7 +601,9 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   // such as a router replaced by one at the same address.
   if (!demo) await watchConnection();
   const watcher = demo ? { stop() {} } : watchNetworkChanges(() => void watchConnection());
-  const backup = setInterval(() => !demo && void watchConnection().then(scanIfDue), 60_000);
+  const noteSignal = () => recordSignal().catch((e: Error) => console.error("Couldn't record the Wi-Fi signal:", e));
+  const backup = setInterval(() => !demo && void watchConnection().then(() => Promise.all([scanIfDue(), noteSignal()])), 60_000);
+  if (!demo) void noteSignal();
 
   // Learn whether Location access is still allowed (an update can reset it), without asking for anything
   if (store.settings.wifiNames && !demo) void readWifiName().then(() => !closing && publishState());
@@ -517,7 +616,7 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   return {
     url: `http://${HOST}:${(server.address() as AddressInfo).port}`,
     startScan,
-    isScanning: () => scanning || !!deep,
+    running: () => (scanning || deep ? "scan" : healthTest ? "test" : null),
     state: appState,
     setNotificationProblem(problem) {
       if (closing || problem === notificationProblem) return;

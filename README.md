@@ -56,6 +56,28 @@ A Mac app, built with [Electron](https://www.electronjs.org), that scans your ho
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/health-dark.png">
+  <img src="docs/screenshots/health-light.png" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, and the latest speed test above a chart of download and upload speeds over 30 days">
+</picture>
+
+**Health** charts your Wi-Fi signal and the speed tests you've run, apart from the security score.
+
+</td>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/slowdown-dark.png">
+  <img src="docs/screenshots/slowdown-light.png" alt="The slowdown check: likely past your router when it's busy, with reply times for the router and the internet, quiet and busy">
+</picture>
+
+**Where's the slowdown?** says whether a slow connection is likely your Wi-Fi or something past your router.
+
+</td>
+</tr>
 </table>
 
 The screenshots show a made-up network from `pnpm demo`, and match your Mac's light or dark appearance.
@@ -99,7 +121,7 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 | **Device discovery** | Ping sweep of your subnet + ARP table, Bonjour/mDNS browsing, UPnP/SSDP discovery, reverse DNS via your router, and IPv6 neighbors |
 | **Identification** | MAC manufacturer lookup (IEEE OUI database), hostnames, advertised services, UPnP model info, HTTP page titles |
 | **Risky services** | SNMP with the default `public` community, NetBIOS names, and TCP probes of ~30 common ports: Telnet, FTP, RDP, VNC, exposed databases, Docker API, TR-069, camera/DVR ports… |
-| **Wi-Fi security** | Encryption mode (open / WEP / WPA / WPA2 / WPA3), signal strength, nearby open networks |
+| **Wi-Fi security** | Encryption mode (open / WEP / WPA / WPA2 / WPA3), nearby open networks |
 | **Network anomalies** | One MAC claiming several IPs (possible ARP spoofing), DNS pointing at an unexpected local server, UPnP port-forwarding on the router, router admin over plain HTTP |
 | **Open to the internet** | Asks the router over UPnP which ports it forwards and to which device. It only reads the list. Some routers don't share it, or leave out ports opened by hand, and the app says when it couldn't get it |
 | **IPv6** | Finds devices' IPv6 addresses and tries the same ports over IPv6, since a port can be closed on IPv4 and open there |
@@ -126,6 +148,16 @@ Two other choices are under **Settings**:
 Under **Settings**, you can have a network scanned every hour, 6 hours or day. It's off until you turn it on for that network, so your Mac never scans one you haven't chosen. Scans run while your Mac is awake, connected to that network, and the app (or the server, in browser mode) is running.
 
 In the Mac app, **Keep running in the menu bar** lets it carry on after you close the window. It also sends a notification when a scan finds a new device or a new issue of medium severity or higher. You can turn notifications off.
+
+### Health
+
+The **Health** page shows how well the connection works. It's separate from the security score, which it never changes.
+
+- **Wi-Fi signal** is charted over the last 24 hours, 7 days or 30 days. It's checked every minute while the app (or the server, in browser mode) is running and your Mac is on the Wi-Fi of a network you've scanned, and past scans are included. Under **Settings**, you can check every 5 or 15 minutes instead, or turn it off. It's the signal at your Mac, so it can't show how well other devices are connected.
+- **Internet speed** charts the speed tests you've run, over up to a year. **Run speed test** measures download and upload speed, and how long replies take when the connection is quiet and when it's busy. It uses `networkQuality`, the test built into macOS, which connects to Apple's servers. It takes about 30 seconds and can use several hundred megabytes, or more on a fast connection, so it only runs when you start it. Scans and speed tests never run at the same time, because each would spoil the other.
+- **Where's the slowdown?** compares how quickly your router replies with how quickly the internet does, to tell a Wi-Fi problem from one past your router, which is usually the provider. It runs with each speed test, to see what happens when the connection is busy, or on its own as a **Quick check** that takes about 10 seconds. It sends `ping` messages to your router and to a public server: Cloudflare's `1.1.1.1`, or Google's `8.8.8.8` if that doesn't reply. It can't tell a provider problem from a router struggling with its internet side, so its answers say "likely".
+
+The charts cover only as much time as there's data for, and widen up to the range you choose as more is collected. The charts and checks can also be shown as tables.
 
 ### Accepting a finding
 
@@ -191,7 +223,7 @@ flowchart TB
 | Data | `~/Library/Application Support/Wi-Fi Detective/data` | `data/`, or the folder in `WIFI_DETECTIVE_DATA` |
 
 - **Scanning stays in the main process,** so macOS links the local network permission to Wi-Fi Detective itself.
-- **It only scans while it's running.** Closing the window quits the app, unless you've chosen to keep it in the menu bar (`electron/tray.ts`). If a scan is running, quitting asks first, then stops any `ping` or nmap commands it started.
+- **It only scans while it's running.** Closing the window quits the app, unless you've chosen to keep it in the menu bar (`electron/tray.ts`). If a scan or a Health page test is running, quitting asks first, then stops any `ping` or nmap commands it started.
 - **Only one copy runs at a time,** because two would share one database. Opening it again brings the first window forward.
 
 `pnpm app:build` packages it in five steps:
@@ -236,6 +268,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/scanner/ipv6.ts`, `upnp.ts` | IPv6 neighbors, and the router's list of forwarded ports |
 | `server/scanner/access.ts` | Checks that macOS allows access to the local network |
 | `server/scanner/connection.ts` | Which network the Mac is on, and listening for network changes |
+| `server/scanner/health.ts` | Reads the Wi-Fi signal, runs the speed test and times replies. `shared/slowdown.ts` turns those into an answer |
 | `server/scanner/wifi-name.ts` | Runs the Wi-Fi name helper, when that setting is on |
 | `server/scanner/ports.ts`, `tcp.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
 | `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |
@@ -248,14 +281,14 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 - **A blocked scan never looks like a clean one.** If macOS refuses local network access, the scan stops and saves nothing, instead of giving a good score to a network it couldn't check.
 - **The app window is just a web page.** It runs in Electron's sandbox with no access to Node or your files, can't use any permission except copying to the clipboard, and opens links in your normal browser.
 - **nmap is optional.** The built-in scanner works alone, and nmap adds detail to what it finds.
-- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. The dashboard loads nothing from other sites; the research links open one only when you click them.
+- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. A speed test connects to Apple's servers, and it and the slowdown check send `ping` messages to Cloudflare or Google. Those only run when you start them. The dashboard loads nothing from other sites; the research links open one only when you click them.
 - **Findings have stable IDs**, such as `port:<mac>:23`, which is how the app can tell a new issue from an ongoing or resolved one.
 
 ## Notes
 
-- macOS only for now (uses `arp`, `route`, `scutil`, `system_profiler`). No root/sudo needed.
+- macOS only for now (uses `arp`, `route`, `scutil`, `system_profiler`, `osascript` and `networkQuality`). No root/sudo needed.
 - macOS hides the Wi-Fi network name (SSID) unless an app has Location access, so it shows as "Hidden" unless you turn on Wi-Fi names under Settings in the Mac app.
-- Scan data is stored locally in a SQLite database (Node's built-in `node:sqlite`, so nothing extra to install). For each network it keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. Wi-Fi names, when turned on, are saved too. It's a detailed map of your home network, so treat it as private.
+- Scan data is stored locally in a SQLite database (Node's built-in `node:sqlite`, so nothing extra to install). For each network it keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. Signal readings are kept for 30 days, and speed tests and slowdown checks until you delete the network's scans. Wi-Fi names, when turned on, are saved too. It's a detailed map of your home network, so treat it as private.
   - **Mac app:** `~/Library/Application Support/Wi-Fi Detective/data`. Deleting the app leaves this folder behind.
   - **From source:** the `data/` folder, which is git-ignored.
   - The two don't share history. To start fresh, quit and delete the folder.

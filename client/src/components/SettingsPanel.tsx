@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { AppState, AutoScanHours, NetworkSummary, TrustScope } from "../../../shared/types.ts";
+import type { AppState, AutoScanHours, NetworkSummary, SignalMinutes, TrustScope } from "../../../shared/types.ts";
 import { renameNetwork, requestWifiAccess, setAutoScan, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
 import { DeleteScans } from "./DeleteScans.tsx";
-import { Button, ErrorText, Section, cx, muted, rule, strong } from "./ui.tsx";
+import { Button, ErrorText, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
 
 export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: (id: string) => void }) {
   return (
@@ -21,6 +21,7 @@ export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: 
         </ul>
       </Section>
       <AutoScanSetting state={state} />
+      <SignalSetting minutes={state.settings.signalMinutes} desktop={!!state.desktop} />
       <TrustSetting scope={state.settings.trustScope} />
       <WifiNameSetting state={state} />
     </div>
@@ -164,7 +165,7 @@ function AutoScanSetting({ state }: { state: AppState }) {
           <>
             <Switch
               label="Keep running in the menu bar"
-              hint="Closing the window leaves Wi-Fi Detective in the menu bar, so automatic scans carry on. To start it when you log in, add it in System Settings › General › Login Items."
+              hint="Closing the window leaves Wi-Fi Detective in the menu bar, so automatic scans and signal checks carry on. To start it when you log in, add it in System Settings › General › Login Items."
               on={settings.menuBar}
               onChange={(menuBar) => save(updateSettings({ menuBar }))}
             />
@@ -184,6 +185,49 @@ function AutoScanSetting({ state }: { state: AppState }) {
         ) : (
           <p className={muted}>In the browser, automatic scans run while the server is running. Notifications are only in the Mac app.</p>
         )}
+        {err && <ErrorText>{err}</ErrorText>}
+      </div>
+    </Section>
+  );
+}
+
+const SIGNAL_EVERY: [SignalMinutes, string][] = [
+  [0, "Off"],
+  [1, "Every minute"],
+  [5, "Every 5 minutes"],
+  [15, "Every 15 minutes"],
+];
+
+function SignalSetting({ minutes, desktop }: { minutes: SignalMinutes; desktop: boolean }) {
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Section id="signal-checks" title="Wi-Fi signal checks">
+      <div className="max-w-2xl space-y-5 leading-7">
+        <p>
+          Notes how strong your Mac’s Wi-Fi signal is, for the chart on the{" "}
+          <a href="#health" className={linkCls}>
+            Health
+          </a>{" "}
+          page. A check only reads a number macOS already has, so it sends nothing over the network and uses very little battery. Checks happen on networks you’ve
+          scanned, while your Mac is awake and {desktop ? "Wi-Fi Detective is open or in the menu bar" : "the server is running"}.
+        </p>
+        <label className={cx("flex items-center justify-between gap-4 border-y py-3", rule)}>
+          <span className={cx("font-medium", strong)}>Check the signal</span>
+          <select
+            value={minutes}
+            onChange={(e) => {
+              setErr(null);
+              updateSettings({ signalMinutes: Number(e.target.value) as SignalMinutes }).catch((e: Error) => setErr(e.message));
+            }}
+            className={cx("shrink-0 rounded-lg border bg-white py-1.5 pr-8 pl-3 dark:bg-slate-900", rule, strong)}
+          >
+            {SIGNAL_EVERY.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         {err && <ErrorText>{err}</ErrorText>}
       </div>
     </Section>

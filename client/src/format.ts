@@ -25,6 +25,15 @@ export function portSoftware(p: OpenPort): string {
   return s || p.banner || "";
 }
 
+/** What a Wi-Fi signal in dBm is like to use. Each starts at its `from`. */
+export const SIGNAL_LEVELS = [
+  { label: "Excellent", from: -55 },
+  { label: "Good", from: -65 },
+  { label: "Fair", from: -75 },
+  { label: "Weak", from: -Infinity },
+];
+export const signalQuality = (dbm: number) => SIGNAL_LEVELS.find((l) => dbm >= l.from)!.label;
+
 export { SEVERITY_LABEL } from "../../shared/labels.ts";
 
 export function shortVendor(v: string | null): string | null {

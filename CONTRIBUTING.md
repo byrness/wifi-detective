@@ -87,7 +87,7 @@ These protect the people who use the app, so changes that break them won't be me
 
 ## Before you open a pull request
 
-Automated tests cover scoring, tracking and accepting findings, reviewing new devices, reports, reading a router's forwarded ports, automatic scan timing, keeping networks apart, following the connected network, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
+Automated tests cover scoring, tracking and accepting findings, reviewing new devices, reports, reading a router's forwarded ports, automatic scan timing, keeping networks apart, following the connected network, signal history, speed test results, finding a slowdown, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
 
 1. Run `pnpm typecheck` and `pnpm test`. If you change how something is scored or stored, add or update a test.
 2. Run the kind of scan your change affects, and compare the result with what you know about your network.

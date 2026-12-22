@@ -50,7 +50,7 @@ export function updateTray(state: AppState, actions: Actions) {
       ...summary(state).map((label) => ({ label, enabled: false })),
       { type: "separator" },
       { label: "Open Wi-Fi Detective", click: actions.open },
-      { label: "Scan Now", enabled: !state.scanning && !state.deepScan && state.connection !== "offline", click: actions.scan },
+      { label: "Scan Now", enabled: !state.scanning && !state.deepScan && !state.healthTest && state.connection !== "offline", click: actions.scan },
       { type: "separator" },
       { label: "Quit Wi-Fi Detective", click: actions.quit },
     ]),

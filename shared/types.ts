@@ -199,10 +199,15 @@ export type ConnectionStatus = "known" | "new" | "offline" | "checking";
 /** Whether trust and nicknames apply on every network, or are set for each one */
 export type TrustScope = "shared" | "network";
 
+/** Minutes between checks of the Wi-Fi signal, or 0 for none */
+export const SIGNAL_MINUTES = [0, 1, 5, 15] as const;
+export type SignalMinutes = (typeof SIGNAL_MINUTES)[number];
+
 export interface Settings {
   trustScope: TrustScope;
   /** Read the Wi-Fi network name, which needs Location access in the Mac app */
   wifiNames: boolean;
+  signalMinutes: SignalMinutes;
   /** Mac app only: show a notification when a scan finds something new */
   notifications: boolean;
   /** Mac app only: keep running in the menu bar when the window is closed */
@@ -226,8 +231,69 @@ export interface NetworkView {
   dhcp: DhcpStatus;
 }
 
+export const HEALTH_HOURS = [24, 168, 720] as const;
+export type HealthHours = (typeof HEALTH_HOURS)[number];
+
+/** This Mac's Wi-Fi signal over a short stretch of time, in dBm */
+export interface SignalPoint {
+  at: string;
+  average: number;
+  low: number;
+  high: number;
+}
+
+export interface SpeedResult {
+  downMbps: number;
+  upMbps: number;
+  /** How long a reply takes, with the connection quiet and with it busy */
+  idleMs: number | null;
+  busyMs: number | null;
+  bytesUsed: number | null;
+}
+
+export interface SpeedTest extends SpeedResult {
+  at: string;
+  signalDbm: number | null;
+}
+
+/** How quickly something replies. `ms` is null if it never did */
+export interface Delay {
+  ms: number | null;
+  lostPct: number;
+}
+
+export interface Delays {
+  /** Null when there's no router to time, such as on some VPNs */
+  router: Delay | null;
+  internet: Delay;
+}
+
+export interface ConnectionCheck {
+  at: string;
+  quiet: Delays;
+  /** The same during a speed test, if it ran with one that finished */
+  busy: Delays | null;
+  /** Null when not on Wi-Fi */
+  signalDbm: number | null;
+}
+
+/** How one network has been working. Kept apart from findings and the score, which are about safety */
+export interface NetworkHealth {
+  /** Oldest first. A stretch with no readings has no point */
+  signal: SignalPoint[];
+  /** The length of time each point covers */
+  stepMinutes: number;
+  latestSignal: { at: string; dbm: number } | null;
+  /** Latest first */
+  speedTests: SpeedTest[];
+  /** Latest first */
+  checks: ConnectionCheck[];
+}
+
 export interface AppState {
   scanning: boolean;
+  /** The test running from the Health page, if any */
+  healthTest: "speed" | "connection" | null;
   /** The last scan stopped because macOS refused access to the local network */
   networkBlocked: boolean;
   progress: ScanProgress | null;

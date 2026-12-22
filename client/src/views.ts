@@ -5,6 +5,7 @@ export const VIEWS = [
   ["findings", "Findings"],
   ["devices", "Devices"],
   ["network", "Network"],
+  ["health", "Health"],
   ["dhcp", "DHCP servers"],
   ["history", "Scan history"],
   ["settings", "Settings"],
