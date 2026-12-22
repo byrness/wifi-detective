@@ -1,0 +1,115 @@
+CONTRIBUTING.md
+  s_eda7d9154e91d0::t_0b6f7417d5eb7f 90,96
+tests/fixtures/v5.sql
+  s_eda7d9154e91d0::t_64d2cfb7fc98a6 1-156
+server/scanner/upnp.ts
+  s_eda7d9154e91d0::t_42d48066f27982 1-99
+tests/scoring.test.ts
+  s_eda7d9154e91d0::t_c70eb8bd24f627 58-69,109-129
+  s_eda7d9154e91d0::t_cae7fa6019457c 130-131
+client/src/components/ReportCard.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 1-29
+client/src/components/icons.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 18
+server/app.ts
+  s_eda7d9154e91d0::t_68cbba11935717 25-27,29,56-58,66-72,94,133,135-138,144,149-159,171,194,201,212,219,228,241,250,272,322,333-336,338-362,366-380,384,389,394-400,412,420,425-430,434-438,450-451,458-460,465,467,495,498,501,509-514
+electron/tray.ts
+  s_eda7d9154e91d0::t_70e1f6cd90e167 1-58
+client/src/components/DeviceDrawer.tsx
+  s_eda7d9154e91d0::t_bd0c315308e03e 3-4,7,10-11,28-29,43-45,77,79-85,101-102,109-110,164-166,194-199,205-206,225-227,231,241-304
+client/src/components/TimelineSection.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 1-47
+server/db.ts
+  s_eda7d9154e91d0::t_64d2cfb7fc98a6 220-245
+tests/upnp.test.ts
+  s_eda7d9154e91d0::t_c70eb8bd24f627 1,4-5,7-33,57-84
+  s_eda7d9154e91d0::t_af4aa0701ee385 2-3,6,34-56
+client/src/components/FindingsPanel.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 5,12,15,19-20,32-49,51-56,75-81
+  s_eda7d9154e91d0::t_7d5154cfe609f9 50
+client/src/components/DeepScanSection.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 25,28-29,39-45,57,68,76-78,84-85,93-98
+tests/review.test.ts
+  s_eda7d9154e91d0::t_c70eb8bd24f627 1-97,99,102-197
+  s_eda7d9154e91d0::t_70e1f6cd90e167 98,100-101
+client/src/components/Summary.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 76
+scripts/screenshots.mjs
+  s_eda7d9154e91d0::t_0b6f7417d5eb7f 59-62
+server/schedule.ts
+  s_eda7d9154e91d0::t_68cbba11935717 1-28
+client/src/components/ui.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 4,19-27,37,97,106,121-126,205-214
+server/scanner/versions.ts
+  s_eda7d9154e91d0::t_b7c02b4f19bb58 163-164
+client/src/components/PrivilegedSection.tsx
+  s_eda7d9154e91d0::t_bd0c315308e03e 15,18-19,33-35,38-39,66,100,107
+server/scanner/scan.ts
+  s_eda7d9154e91d0::t_42d48066f27982 10-11,15,17,35-40,67-73,77,90-96,130,135,168-169,181-182,191,206
+server/demo.ts
+  s_eda7d9154e91d0::t_bd0c315308e03e 41,50,56,62,72,82-88,95,105,122,171-182,192-194
+client/src/api.ts
+  s_eda7d9154e91d0::t_49970061de13c9 2,103-134
+shared/labels.ts
+  s_eda7d9154e91d0::t_68cbba11935717 1-23
+client/src/format.ts
+  s_eda7d9154e91d0::t_49970061de13c9 1,28
+client/src/components/DevicesPanel.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 3,8,11-12,23-24,36,42-43,46,60,71-72,88-90,136-142
+electron/main.ts
+  s_eda7d9154e91d0::t_157b8bc95dfa4b 49
+  s_eda7d9154e91d0::t_49970061de13c9 108-109,111,138,170
+  s_eda7d9154e91d0::t_70e1f6cd90e167 2,4-5,7,16-21,27-43,52,57-107,110,112-115,127,129,150,162,164,166
+README.md
+  s_eda7d9154e91d0::t_0b6f7417d5eb7f 11,20,23,33,45,99,104-105,107,124-137,150-151,194,209,211,215,224,232-233,236,243,251
+server/scanner/discovery.ts
+  s_eda7d9154e91d0::t_42d48066f27982 156-157,178,183-186
+server/scanner/privileged.ts
+  s_eda7d9154e91d0::t_b7c02b4f19bb58 205
+client/src/App.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 8,49,121,129-136,141,152,179-180
+tests/database.test.ts
+  s_eda7d9154e91d0::t_c70eb8bd24f627 8,54,64,67,69-71,148
+server/scanner/analyze.ts
+  s_eda7d9154e91d0::t_42d48066f27982 2,304
+  s_eda7d9154e91d0::t_b7c02b4f19bb58 1,47-48,50,146-178,189-193,209,223,228-229,237,252,265-273,275,281,290,301-303,305-321,343
+server/scanner/merge.ts
+  s_eda7d9154e91d0::t_b7c02b4f19bb58 1-29
+shared/types.ts
+  s_eda7d9154e91d0::t_64d2cfb7fc98a6 25-39,52-53,58,60,69,71-72,83-84,86-87,115-123,138-141,146-148,181-193,206-209,250-251
+server/store.ts
+  s_eda7d9154e91d0::t_7ee4b1b59154b5 5-6,9,15,21,82-83,101-103,110,113-114,117,137-138,141,147-148,151,219,238-239,248,259,309,323-324,344-437,445-446,449-460,465-476,483-484,489-490,493-496,503,507,509,511,516-583,888,1030,1068-1077,1152-1179,1182,1187,1189,1192,1197-1198,1200,1228-1229,1232,1242,1245-1249,1256-1264
+  s_eda7d9154e91d0::t_42d48066f27982 44-48
+.claude/launch.json
+  s_eda7d9154e91d0::t_bd0c315308e03e 7-9,12-20
+client/src/components/SettingsPanel.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 2-3,23,121-203
+  s_eda7d9154e91d0::t_ab2600ff31730c 204
+server/scanner/ipv6.ts
+  s_eda7d9154e91d0::t_42d48066f27982 1-74
+server/report.ts
+  s_eda7d9154e91d0::t_68cbba11935717 1-147
+client/src/components/FindingActions.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 1-74
+server/scanner/deep.ts
+  s_eda7d9154e91d0::t_b7c02b4f19bb58 8,298,305,309,312,319,323,333,337,345,349
+client/src/components/NetworkPanel.tsx
+  s_eda7d9154e91d0::t_49970061de13c9 2,4,6,17,20,22,49-111
+  s_eda7d9154e91d0::t_bd0c315308e03e 23-24,27-31,34-45,47-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6ee0e9578d4f22161628410502ac2105f54bad43",
+  "prompts": {},
+  "sessions": {
+    "s_eda7d9154e91d0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b91be528-a706-4cab-aedc-37812b15c972",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
