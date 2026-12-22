@@ -205,7 +205,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `client/src/` | React dashboard. `views.ts` lists its pages, and `api.ts` handles all communication with the server |
 | `electron/` | The Mac app: window, menus, icon, license notices and packaging checks. `wifi-name/` is the helper that reads the Wi-Fi name |
 | `electron-builder.yml`, `vite.electron.config.ts` | How the Mac app is bundled and packaged |
-| `.github/workflows/release.yml` | Builds and checks the installer for a release |
+| `.github/workflows/` | `checks.yml` tests every pull request and builds the Mac app, `codeql.yml` looks for security problems, and `release.yml` builds and checks the installer for a release |
 | `tests/` | Automated tests, using made-up devices and databases |
 | `shared/types.ts` | Types used by both the server and the dashboard |
 | `server/app.ts` | API routes, live updates and importing privileged scan results |

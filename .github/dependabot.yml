@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # Packages: security fixes only. A limit of 0 turns off routine version updates, not security ones,
+  # which also need "Dependabot security updates" turned on in the repository's settings.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+
+  # The actions the workflows use, which are pinned to exact commits and so never update themselves
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    cooldown:
+      default-days: 7
