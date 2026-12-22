@@ -7,6 +7,7 @@ export const VIEWS = [
   ["network", "Network"],
   ["dhcp", "DHCP servers"],
   ["history", "Scan history"],
+  ["settings", "Settings"],
 ] as const;
 
 export type View = (typeof VIEWS)[number][0];

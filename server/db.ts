@@ -162,6 +162,41 @@ const MIGRATIONS: (string | Migration)[] = [
   );
   CREATE INDEX dhcp_checks_time ON dhcp_checks (checked_at);
   `,
+
+  /* 4: separate history for each network. Existing scans are given a network when the store opens. */ `
+  CREATE TABLE networks (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,   -- starts as the router's name or the Wi-Fi name; the user can change it
+    wifi_name   TEXT,            -- only read when the user turns on Wi-Fi names and allows Location access
+    router_mac  TEXT,
+    cidr        TEXT NOT NULL,
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL
+  );
+  CREATE INDEX networks_router ON networks (router_mac, cidr);
+
+  ALTER TABLE scans ADD COLUMN network_id TEXT REFERENCES networks (id);
+  CREATE INDEX scans_network ON scans (network_id, kind, finished_at);
+  ALTER TABLE dhcp_checks ADD COLUMN network_id TEXT REFERENCES networks (id);
+
+  -- When each device was first seen on each network, and its trust and nickname there if those are kept separately
+  CREATE TABLE network_devices (
+    network_id  TEXT NOT NULL REFERENCES networks (id) ON DELETE CASCADE,
+    mac         TEXT NOT NULL,
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL,
+    trusted     INTEGER NOT NULL DEFAULT 0,
+    nickname    TEXT,
+    updated_at  TEXT,            -- when trust or nickname last changed, to merge them if the setting changes back
+    PRIMARY KEY (network_id, mac)
+  );
+  ALTER TABLE devices ADD COLUMN updated_at TEXT;
+
+  CREATE TABLE settings (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+  );
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

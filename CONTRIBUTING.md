@@ -26,7 +26,7 @@ Use made-up examples instead, such as `192.0.2.10` and `00:00:5e:00:53:01`. Only
 
 ## Set up
 
-You need macOS, Node 22.13 or newer, and [pnpm](https://pnpm.io/installation). [nmap](https://nmap.org) is optional, but install it if you're changing anything that uses it.
+You need macOS, Node 22.13 or newer, and [pnpm](https://pnpm.io/installation). [nmap](https://nmap.org) is optional, but install it if you're changing anything that uses it. Building the Mac app also needs the Swift compiler from the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/byrness/wifi-detective.git
@@ -85,14 +85,14 @@ These protect the people who use the app, so changes that break them won't be me
 
 ## Before you open a pull request
 
-Automated tests cover scoring, tracking findings between scans, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
+Automated tests cover scoring, tracking findings between scans, keeping networks apart, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
 
 1. Run `pnpm typecheck` and `pnpm test`. If you change how something is scored or stored, add or update a test.
 2. Run the kind of scan your change affects, and compare the result with what you know about your network.
 3. For dashboard changes, check light and dark themes and a narrow window.
 4. For database changes, add a made-up database in the current structure to `tests/fixtures/` before you change it, and test the upgrade from it. Never edit the existing ones.
 5. For changes to the Mac app or its packaging, quit Wi-Fi Detective, then run `pnpm app:build` and `./electron/check-package.sh`.
-6. Read through your changes for network details.
+6. Read through your changes for network details. Wi-Fi names count: use made-up ones in tests and examples.
 
 Keep each pull request to one change, and explain why it's needed. New dependencies need a good reason and a license that allows them to be included in the app. If your change affects how people use the app, update the README too.
 

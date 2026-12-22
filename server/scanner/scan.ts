@@ -8,7 +8,8 @@ import { netbios, snmpPublic, guessOs } from "./probes.ts";
 import { nmapVersionScan, applyNmap } from "./nmap.ts";
 import { analyze, arpAnomalies, classifyDevice, deviceRiskScore } from "./analyze.ts";
 import { isRandomizedMac, mapLimit } from "./util.ts";
-import { store, type KnownDevice } from "../store.ts";
+import { readWifiName } from "./wifi-name.ts";
+import { routerName, store, type KnownDevice, type NetworkIdentity } from "../store.ts";
 import type { Device, OpenPort, ScanProgress, ScanResult } from "../../shared/types.ts";
 
 export async function runScan(progress: (p: ScanProgress) => void): Promise<ScanResult> {
@@ -17,6 +18,8 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
 
   report("network", 2, "Reading network configuration…");
   const net = await getNetworkInfo();
+  // Only with the user's say-so: reading the name needs Location access
+  if (store.settings.wifiNames && net.wifi?.connected) net.wifi.ssid = (await readWifiName()) ?? net.wifi.ssid;
 
   // Without permission the scan would find nothing wrong because it couldn't look, so check before and after the sweep
   const waiting = () => report("access", 3, "Waiting for you to allow local network access…");
@@ -91,8 +94,12 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
 
   report("analyze", 96, "Analyzing risks…");
   const now = new Date().toISOString();
-  const known: Record<string, KnownDevice> = store.known;
-  const hasPriorScan = store.hasPriorScan();
+  // The router and address range tell networks apart, so new devices and changes are judged against this network only
+  const routerMac = [...byMac].find(([, ip]) => ip === net.gateway)?.[0] ?? null;
+  const wifiName = store.settings.wifiNames ? (net.wifi?.ssid ?? null) : null;
+  const identity: NetworkIdentity = { routerMac, cidr: net.cidr, wifiName, routerName: null };
+  const known: Record<string, KnownDevice> = store.knownOn(identity);
+  const hasPriorScan = store.hasPriorScanOn(identity);
 
   const devices: Device[] = [...byMac].map(([mac, ip]) => {
     const k = known[mac];
@@ -133,15 +140,15 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
       osGuess: isSelf ? `${os.type() === "Darwin" ? "macOS" : os.type()} (this computer)` : ttl || ports.length ? guessOs(ttl, ports, vendor, nmapOs.get(ip) ?? null) : null,
       netbiosName: nb.get(ip) ?? null,
       snmp: snmp.get(ip) ?? null,
-      firstSeen: k?.firstSeen ?? now,
+      firstSeen: k?.seenHere ? k.firstSeen : now,
       lastSeen: now,
       trusted: k?.trusted ?? isSelf,
       nickname: k?.nickname ?? null,
-      isNew: !k,
+      isNew: !k?.seenHere,
     };
     known[mac] = {
       mac,
-      firstSeen: base.firstSeen,
+      firstSeen: k?.firstSeen ?? now,
       lastSeen: now,
       lastIp: ip,
       trusted: base.trusted,
@@ -155,8 +162,12 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
   const { findings, score } = analyze(arpAnomalies(arp, net.gateway, net.mac), net, devices, hasPriorScan);
   for (const d of devices) d.riskScore = deviceRiskScore(d.mac, findings);
 
+  const router = devices.find((d) => d.isGateway);
+  identity.routerName = router ? routerName({ nickname: router.nickname, upnpName: router.upnp?.friendlyName, hostname: router.hostname, vendor: router.vendor }) : null;
+
   const result: ScanResult = {
     id: randomUUID(),
+    networkId: "", // set when it's saved
     startedAt: new Date(started).toISOString(),
     finishedAt: new Date().toISOString(),
     durationMs: Date.now() - started,
@@ -167,7 +178,7 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<Scan
     nmapUsed: !!nmap,
     score,
   };
-  store.recordScan(result, known);
+  store.recordScan(result, known, identity);
   report("done", 100, `Found ${devices.length} devices and ${findings.length} findings`);
   return store.lastScan ?? result;
 }

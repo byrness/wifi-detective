@@ -20,6 +20,7 @@ import {
   privilegedFindings,
 } from "./scanner/privileged.ts";
 import { stopCommands } from "./scanner/util.ts";
+import { readWifiName, requestWifiAccess, setWifiHelper, wifiNameStatus } from "./scanner/wifi-name.ts";
 import { store } from "./store.ts";
 import type { AppState, DeepScanStatus, ScanProgress } from "../shared/types.ts";
 
@@ -62,6 +63,10 @@ function appState(): AppState {
     privilegedResults: store.privilegedResults,
     dhcp: store.dhcp,
     networkCheckRequest: store.networkCheckRequest,
+    networks: store.networks,
+    currentNetworkId: store.currentNetworkId,
+    settings: store.settings,
+    wifiName: wifiNameStatus(),
   };
 }
 
@@ -250,12 +255,61 @@ function importPrivilegedResults() {
   }
   broadcast("state", appState());
 }
+// ---- Networks and settings
+app.get("/api/networks/:id", (req, res) => {
+  const view = store.view(req.params.id);
+  if (!view) return res.status(404).json({ error: "Unknown network" });
+  res.json(view);
+});
+
+app.patch("/api/networks/:id", (req, res) => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  if (!name || name.length > 64) return res.status(400).json({ error: "The name must be 1 to 64 characters" });
+  if (!store.renameNetwork(req.params.id, name)) return res.status(404).json({ error: "Unknown network" });
+  broadcast("state", appState());
+  res.json({ ok: true });
+});
+
+app.delete("/api/networks/:id", (req, res) => {
+  if (scanning || deep) return res.status(409).json({ error: "Wait for the scan to finish first" });
+  if (!store.forgetNetwork(req.params.id)) return res.status(404).json({ error: "Unknown network" });
+  broadcast("state", appState());
+  res.json({ ok: true });
+});
+
+app.patch("/api/settings", (req, res) => {
+  const { trustScope, wifiNames } = req.body ?? {};
+  if (trustScope !== undefined && trustScope !== "shared" && trustScope !== "network")
+    return res.status(400).json({ error: "trustScope must be shared or network" });
+  if (wifiNames !== undefined && typeof wifiNames !== "boolean") return res.status(400).json({ error: "wifiNames must be boolean" });
+  if (wifiNames && !wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
+  store.updateSettings({ trustScope, wifiNames });
+  broadcast("state", appState());
+  res.json({ ok: true });
+});
+
+// Shows macOS's Location question. Only ever started by the user, from Settings.
+let asking = false;
+app.post("/api/settings/wifi-access", async (_req, res) => {
+  if (!wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
+  if (asking) return res.status(409).json({ error: "macOS is already asking" });
+  asking = true;
+  try {
+    const access = await requestWifiAccess();
+    broadcast("state", appState());
+    res.json({ access });
+  } finally {
+    asking = false;
+  }
+});
+
 app.patch("/api/devices/:mac", (req, res) => {
-  const { trusted, nickname } = req.body ?? {};
+  const { trusted, nickname, networkId } = req.body ?? {};
+  if (networkId !== undefined && typeof networkId !== "string") return res.status(400).json({ error: "networkId must be a string" });
   if (trusted !== undefined && typeof trusted !== "boolean") return res.status(400).json({ error: "trusted must be boolean" });
   if (nickname !== undefined && nickname !== null && (typeof nickname !== "string" || nickname.length > 64))
     return res.status(400).json({ error: "nickname must be a string ≤ 64 chars" });
-  if (!store.updateDevice(req.params.mac.toLowerCase(), { trusted, nickname })) return res.status(404).json({ error: "Unknown device" });
+  if (!store.updateDevice(req.params.mac.toLowerCase(), { trusted, nickname }, networkId)) return res.status(404).json({ error: "Unknown device" });
   broadcast("state", appState());
   res.json({ ok: true });
 });
@@ -267,6 +321,8 @@ export interface ServerOptions {
   dataDir: string;
   /** Folder with the built dashboard */
   distDir: string;
+  /** The helper app that reads the Wi-Fi name, in the Mac app only */
+  wifiHelper?: string;
 }
 
 export interface RunningServer {
@@ -277,8 +333,9 @@ export interface RunningServer {
 }
 
 /** Opens the database and serves the API and dashboard on this computer only. Call once per process. */
-export async function startServer({ port, anyPortIfBusy, dataDir, distDir }: ServerOptions): Promise<RunningServer> {
+export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiHelper }: ServerOptions): Promise<RunningServer> {
   setDataDir(dataDir);
+  setWifiHelper(wifiHelper ?? null);
   store.init(); // opens the database, runs migrations, imports the old JSON store once
 
   if (fs.existsSync(distDir)) {
@@ -301,6 +358,8 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir }: Ser
   });
   const importer = setInterval(importPrivilegedResults, 3000);
 
+  // Learn whether Location access is still allowed (an update can reset it), without asking for anything
+  if (store.settings.wifiNames) void readWifiName().then(() => !closing && broadcast("state", appState()));
   void detectTools().then((t) => {
     if (closing) return;
     broadcast("state", appState());

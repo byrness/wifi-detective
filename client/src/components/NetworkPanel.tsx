@@ -50,11 +50,14 @@ export function DhcpPanel({
   request,
   gateway,
   nmapInstalled,
+  elsewhere,
 }: {
   dhcp: DhcpStatus;
   request: PrivilegedRequest | null;
   gateway: string | null;
   nmapInstalled: boolean;
+  /** Showing a network this Mac isn't on, which can't be checked from here */
+  elsewhere?: boolean;
 }) {
   const [err, setErr] = useState<string | null>(null);
   const c = dhcp.latest;
@@ -66,13 +69,14 @@ export function DhcpPanel({
     <Section
       id="dhcp"
       title="DHCP servers"
-      aside={nmapInstalled && !request && <Button onClick={run}>{c ? "Check again" : "Check now"}</Button>}
+      aside={nmapInstalled && !request && !elsewhere && <Button onClick={run}>{c ? "Check again" : "Check now"}</Button>}
     >
       <div className="max-w-2xl space-y-4 leading-6">
         <p>
           Your router should be the only device handing out network settings. A second DHCP server is a classic way to intercept traffic.
           {!c &&
             !request &&
+            !elsewhere &&
             (nmapInstalled
               ? " The check takes about 10 seconds and needs administrator rights, so you run it yourself in Terminal."
               : " Install nmap to check for one. Any device’s deep scan section shows how.")}

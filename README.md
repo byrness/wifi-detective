@@ -46,6 +46,16 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 | **Network anomalies** | One MAC claiming several IPs (possible ARP spoofing), DNS pointing at an unexpected local server, UPnP port-forwarding on the router, router admin over plain HTTP |
 | **Software versions** | When nmap is installed, every scan identifies the software and version on each open port and checks it against a small built-in list of well-known vulnerabilities (offline; nothing is sent anywhere) |
 | **Change tracking** | Remembers every device it has seen; new devices since the last scan are flagged until you mark them **trusted** |
+| **Several networks** | Keeps each network's scans, history and findings apart, and lets you switch between them (see below) |
+
+### Several networks
+
+Each network you scan gets its own history, so a device that's normal on one network still shows as new on another. Networks are told apart by their router's MAC address and address range, and named after the router until you rename them under **Settings**. The picker above each page shows an earlier network's results; scans always check the network you're connected to.
+
+Two other choices are under **Settings**:
+
+- **Trusted devices and nicknames** apply on every network by default. They can be kept separate for each network instead, for example when you scan a network you share with other people.
+- **Wi-Fi network names** are off by default. Two networks on the same router, such as a main and a guest network, can only be told apart by their Wi-Fi names, and macOS only gives those to apps with Location access. Turning this on in the Mac app makes macOS ask once. A small helper app inside Wi-Fi Detective (`Contents/Helpers`) asks for the access and reads only the network name, never your location. Because the app isn't signed by a registered Apple developer, macOS may ask again after an update. Browser mode can't read the name, so it always uses the router.
 
 ### Deep scan
 
@@ -104,12 +114,13 @@ flowchart TB
 - **It only scans while it's open.** Closing the window quits the app. If a scan is running, it asks first, then stops any `ping` or nmap commands it started.
 - **Only one copy runs at a time,** because two would share one database. Opening it again brings the first window forward.
 
-`pnpm app:build` packages it in four steps:
+`pnpm app:build` packages it in five steps:
 
 1. Vite builds the dashboard into `dist/`, and bundles the server and Electron code into `dist-electron/`.
 2. `electron/licenses.mjs` collects the license notices of everything bundled, and stops the build if one is missing.
-3. [electron-builder](https://www.electron.build) puts these together with Electron. `electron/after-pack.mjs` then removes the camera, microphone, Bluetooth and audio capture entries that Electron adds, since the app uses none of them.
-4. The result is signed without an Apple certificate and saved as a `.dmg` in `release/`.
+3. `electron/wifi-name/build.sh` compiles the Swift helper app that reads the Wi-Fi name. It's a separate app so that it alone can have Location access.
+4. [electron-builder](https://www.electron.build) puts these together with Electron. `electron/after-pack.mjs` then removes the camera, microphone, Bluetooth and audio capture entries that Electron adds, since the app uses none of them.
+5. The result is signed without an Apple certificate and saved as a `.dmg` in `release/`.
 
 ### What happens in a network scan
 
@@ -119,7 +130,7 @@ flowchart TB
 4. **Identify:** look up names, manufacturers and NetBIOS and SNMP replies.
 5. **Check ports:** try about 30 common TCP ports on each device. If nmap is installed, it then identifies the software on the open ones.
 6. **Analyze:** classify each device, apply the risk rules and calculate the score.
-7. **Save and compare:** store the scan, then compare it with the previous one to mark what's new and what's resolved.
+7. **Save and compare:** work out which network this is from the router (and the Wi-Fi name, if that's turned on), store the scan against it, then compare it with that network's previous scan to mark what's new and what's resolved.
 
 A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It checks known and common ports gently first, because small devices ignore many connections when they arrive quickly, then sweeps every port. Only one scan of either kind runs at a time. Privileged scans run outside the app, in your Terminal.
 
@@ -128,7 +139,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | Path | What it does |
 | --- | --- |
 | `client/src/` | React dashboard. `views.ts` lists its pages, and `api.ts` handles all communication with the server |
-| `electron/` | The Mac app: window, menus, icon, license notices and packaging checks |
+| `electron/` | The Mac app: window, menus, icon, license notices and packaging checks. `wifi-name/` is the helper that reads the Wi-Fi name |
 | `electron-builder.yml`, `vite.electron.config.ts` | How the Mac app is bundled and packaged |
 | `.github/workflows/release.yml` | Builds and checks the installer for a release |
 | `tests/` | Automated tests, using made-up devices and databases |
@@ -139,6 +150,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/scanner/scan.ts` | Runs the steps above in order |
 | `server/scanner/network.ts`, `discovery.ts` | Network details and finding devices |
 | `server/scanner/access.ts` | Checks that macOS allows access to the local network |
+| `server/scanner/wifi-name.ts` | Runs the Wi-Fi name helper, when that setting is on |
 | `server/scanner/ports.ts`, `tcp.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
 | `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |
 | `server/scanner/deep.ts`, `privileged.ts` | Single-device deep scans, and `sudo` commands and their results |
@@ -155,8 +167,8 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 ## Notes
 
 - macOS only for now (uses `arp`, `route`, `scutil`, `system_profiler`). No root/sudo needed.
-- macOS hides the Wi-Fi network name (SSID) from command-line tools unless they have Location permission, so it may show as "Hidden".
-- Scan data is stored locally in a SQLite database (Node's built-in `node:sqlite`, so nothing extra to install). It keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. It's a detailed map of your home network, so treat it as private.
+- macOS hides the Wi-Fi network name (SSID) unless an app has Location access, so it shows as "Hidden" unless you turn on Wi-Fi names under Settings in the Mac app.
+- Scan data is stored locally in a SQLite database (Node's built-in `node:sqlite`, so nothing extra to install). For each network it keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. Wi-Fi names, when turned on, are saved too. It's a detailed map of your home network, so treat it as private.
   - **Mac app:** `~/Library/Application Support/Wi-Fi Detective/data`. Deleting the app leaves this folder behind.
   - **From source:** the `data/` folder, which is git-ignored.
   - The two don't share history. To start fresh, quit and delete the folder.

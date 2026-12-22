@@ -21,12 +21,15 @@ export function DeepScanSection({
   result,
   busy,
   tools,
+  elsewhere,
 }: {
   device: Device;
   status: DeepScanStatus | null;
   result: DeepScanResult | null;
   busy: boolean;
   tools: ToolStatus;
+  /** Showing a network this Mac isn't on, so the device can't be reached */
+  elsewhere?: boolean;
 }) {
   const [err, setErr] = useState<string | null>(null);
   const running = status?.mac === d.mac;
@@ -40,7 +43,8 @@ export function DeepScanSection({
     <DrawerSection
       title="Deep scan"
       action={
-        !running && (
+        !running &&
+        !elsewhere && (
           <Button onClick={run} disabled={busy}>
             {result ? "Run again" : "Run deep scan"}
           </Button>
@@ -50,7 +54,8 @@ export function DeepScanSection({
       {running ? (
         <Progress message={status.progress.message} percent={status.progress.percent} />
       ) : (
-        !result && (
+        !result &&
+        !elsewhere && (
           <p className="leading-6">
             Tries all 65,535 TCP ports, asks the device to identify itself over UDP, and works out its likely operating system. Usually takes
             two to three minutes.
@@ -58,7 +63,8 @@ export function DeepScanSection({
         )
       )}
       {err && <ErrorText>{err}</ErrorText>}
-      {!running && <NmapNotice tools={tools} />}
+      {elsewhere && !result && <p className="leading-6">Connect to this device’s network to run a deep scan.</p>}
+      {!running && !elsewhere && <NmapNotice tools={tools} />}
       {result && !running && <Results d={d} r={result} />}
       {!d.randomizedMac && <Research oui={d.mac.slice(0, 8).toUpperCase()} />}
     </DrawerSection>

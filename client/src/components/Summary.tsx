@@ -13,17 +13,19 @@ interface Status {
   progress: ScanProgress | null;
   error: string | null;
   onScan: () => void;
+  /** The results shown are of a network this Mac isn't on now */
+  elsewhere?: boolean;
 }
 
 const lastScan = ({ scan, busy, scanning }: Status) =>
   busy && !scanning ? "Waiting for the deep scan to finish" : scan && `Scanned ${timeAgo(scan.finishedAt)}, took ${Math.round(scan.durationMs / 1000)}s`;
 
-function ScanAction({ scan, scanning, busy, connected, progress, onScan, onDark }: Status & { onDark?: boolean }) {
+function ScanAction({ scan, scanning, busy, connected, progress, onScan, onDark, elsewhere }: Status & { onDark?: boolean }) {
   return scanning ? (
     <Progress message={progress?.message ?? "Starting…"} percent={progress?.percent ?? 0} onDark={onDark} />
   ) : (
     <Button variant="primary" onClick={onScan} disabled={busy || !connected}>
-      {scan ? "Scan again" : "Scan network"}
+      {elsewhere ? "Scan connected network" : scan ? "Scan again" : "Scan network"}
     </Button>
   );
 }

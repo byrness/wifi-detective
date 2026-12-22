@@ -90,6 +90,8 @@ export interface Finding {
 
 export interface ScanResult {
   id: string;
+  /** Which of your networks this scan was of */
+  networkId: string;
   startedAt: string;
   finishedAt: string;
   durationMs: number;
@@ -116,6 +118,44 @@ export interface ScanHistoryEntry {
   findingCounts: Record<Severity, number>;
 }
 
+export interface NetworkSummary {
+  id: string;
+  name: string;
+  /** Only known when Wi-Fi names are turned on and macOS allows it */
+  wifiName: string | null;
+  routerMac: string | null;
+  cidr: string;
+  firstSeen: string;
+  lastSeen: string;
+  scanCount: number;
+}
+
+/** Whether trust and nicknames apply on every network, or are set for each one */
+export type TrustScope = "shared" | "network";
+
+export interface Settings {
+  trustScope: TrustScope;
+  /** Read the Wi-Fi network name, which needs Location access in the Mac app */
+  wifiNames: boolean;
+}
+
+export type LocationAccess = "allowed" | "denied" | "not-asked" | "restricted";
+
+export interface WifiNameStatus {
+  /** Only the Mac app includes the helper that can read the name */
+  available: boolean;
+  access: LocationAccess | null;
+}
+
+/** Everything the dashboard shows for one network */
+export interface NetworkView {
+  lastScan: ScanResult | null;
+  history: ScanHistoryEntry[];
+  deepResults: Record<string, DeepScanResult>;
+  privilegedResults: Record<string, PrivilegedScanResult>;
+  dhcp: DhcpStatus;
+}
+
 export interface AppState {
   scanning: boolean;
   /** The last scan stopped because macOS refused access to the local network */
@@ -131,6 +171,11 @@ export interface AppState {
   privilegedResults: Record<string, PrivilegedScanResult>;
   dhcp: DhcpStatus;
   networkCheckRequest: PrivilegedRequest | null;
+  networks: NetworkSummary[];
+  /** The network of the latest scan, which is the one this Mac was connected to then */
+  currentNetworkId: string | null;
+  settings: Settings;
+  wifiName: WifiNameStatus;
 }
 
 // ---------- Deep scan ----------

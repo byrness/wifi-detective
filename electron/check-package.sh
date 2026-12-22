@@ -24,6 +24,14 @@ resources="$app/Contents/Resources"
 codesign --verify --deep --strict "$app" || fail "the signature is invalid"
 echo "ok: installer and signature"
 
+# The Wi-Fi name helper is its own app, so it alone asks for Location access; the main app must never ask for it
+helper="$app/Contents/Helpers/Wi-Fi Detective Network Name.app"
+[ -x "$helper/Contents/MacOS/Wi-Fi Detective Network Name" ] || fail "the Wi-Fi name helper is missing"
+plutil -extract NSLocationWhenInUseUsageDescription raw "$helper/Contents/Info.plist" > /dev/null || fail "the helper doesn't explain why it wants Location access"
+if plutil -extract NSLocationWhenInUseUsageDescription raw "$app/Contents/Info.plist" > /dev/null 2>&1; then fail "the main app asks for Location access"; fi
+"$helper/Contents/MacOS/Wi-Fi Detective Network Name" read | grep -q '"access"' || fail "the helper doesn't answer"
+echo "ok: Wi-Fi name helper"
+
 [ -s "$resources/licenses/THIRD-PARTY-NOTICES.txt" ] && [ -s "$resources/LICENSES.chromium.html" ] || fail "license notices are missing"
 echo "ok: license notices"
 

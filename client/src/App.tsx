@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DeviceKind } from "../../shared/types.ts";
-import { startScan, useAppState } from "./api.ts";
+import { startScan, useAppState, useNetworkView } from "./api.ts";
 import { DeviceDrawer } from "./components/DeviceDrawer.tsx";
 import { DevicesPanel, type DeviceFilter } from "./components/DevicesPanel.tsx";
 import { FindingsPanel } from "./components/FindingsPanel.tsx";
 import { Header } from "./components/Header.tsx";
 import { HistoryChart } from "./components/HistoryChart.tsx";
 import { DhcpPanel, NetworkPanel } from "./components/NetworkPanel.tsx";
+import { NetworkBar } from "./components/NetworkBar.tsx";
+import { SettingsPanel } from "./components/SettingsPanel.tsx";
 import { Sidebar, ViewTabs } from "./components/Sidebar.tsx";
 import { StatusBar, Summary } from "./components/Summary.tsx";
 import { cx, muted, rule } from "./components/ui.tsx";
@@ -19,7 +21,13 @@ export function App() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<DeviceKind | null>(null);
   const [filter, setFilter] = useState<DeviceFilter>("all");
-  const scan = state?.lastScan ?? null;
+  // Another network's results can be shown; scans always run on the one this Mac is connected to
+  const [shownId, setShownId] = useState<string | null>(null);
+  const current = state?.currentNetworkId ?? null;
+  const elsewhere = !!shownId && shownId !== current && !!state?.networks.some((n) => n.id === shownId);
+  const other = useNetworkView(elsewhere ? shownId : null, state);
+  const shown = elsewhere ? other : state;
+  const scan = shown?.lastScan ?? null;
   const scanning = state?.scanning ?? false;
   const busy = scanning || !!state?.deepScan;
 
@@ -29,6 +37,7 @@ export function App() {
 
   const onScan = () => {
     setError(null);
+    setShownId(null);
     startScan().catch((e: Error) => setError(e.message));
   };
   const onQuery = (q: string) => {
@@ -45,7 +54,7 @@ export function App() {
     if (view !== "devices") showAllDevices();
   }, [view]);
 
-  const status = { scan, blocked: !!state?.networkBlocked, scanning, busy, connected, progress, error, onScan };
+  const status = { elsewhere, scan: state?.lastScan ?? null, blocked: !!state?.networkBlocked, scanning, busy, connected, progress, error, onScan };
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -55,7 +64,7 @@ export function App() {
         <p role="status" className="px-4 py-32 text-center text-base">
           Connecting to the scanner…
         </p>
-      ) : !scan ? (
+      ) : !scan && !elsewhere ? (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <Summary {...status} issues={0} risky={risky} onSelect={setSelectedMac} />
         </main>
@@ -63,20 +72,30 @@ export function App() {
         <>
           <ViewTabs view={view} onDevices={showAllDevices} />
           <div className="mx-auto flex w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">
-            <Sidebar view={view} onDevices={showAllDevices} devices={scan.devices} kind={kind} onKind={setKind} />
+            <Sidebar view={view} onDevices={showAllDevices} devices={scan?.devices ?? []} kind={kind} onKind={setKind} />
             <main className={cx("min-w-0 flex-1 py-6 lg:ml-10 lg:border-l lg:py-10 lg:pl-12", rule)}>
-              {view === "overview" ? (
+              {view !== "settings" && (
+                <NetworkBar networks={state.networks} current={current} shown={elsewhere ? shownId! : (current ?? "")} onShow={setShownId} />
+              )}
+              {!scan || !shown ? (
+                view !== "settings" && (
+                  <p role="status" className="py-16 text-center">
+                    Loading…
+                  </p>
+                )
+              ) : view === "settings" ? null : view === "overview" ? (
                 <>
-                  <Summary {...status} issues={actionable.length} risky={risky} onSelect={setSelectedMac} />
+                  <Summary {...status} scan={scan} issues={actionable.length} risky={risky} onSelect={setSelectedMac} />
                   <p className={cx("mt-8", muted)}>Wi-Fi Detective only listens on this computer, and your scan data stays here.</p>
                 </>
               ) : (
                 <StatusBar {...status} scan={scan} />
               )}
-              {view === "findings" && (
+              {view === "settings" && <SettingsPanel state={state} onForgot={(id) => id === shownId && setShownId(null)} />}
+              {scan && shown && view === "findings" && (
                 <FindingsPanel findings={scan.findings} resolved={scan.resolvedFindings ?? []} devices={scan.devices} onSelectDevice={setSelectedMac} />
               )}
-              {view === "devices" && (
+              {scan && shown && view === "devices" && (
                 <DevicesPanel
                   devices={scan.devices}
                   risky={risky}
@@ -89,32 +108,35 @@ export function App() {
                   onSelect={setSelectedMac}
                 />
               )}
-              {view === "network" && <NetworkPanel net={scan.network} />}
-              {view === "dhcp" && (
+              {scan && shown && view === "network" && <NetworkPanel net={scan.network} />}
+              {scan && shown && view === "dhcp" && (
                 <DhcpPanel
-                  dhcp={state.dhcp}
-                  request={state.networkCheckRequest}
+                  dhcp={shown.dhcp}
+                  request={elsewhere ? null : state.networkCheckRequest}
                   gateway={scan.network.gateway}
                   nmapInstalled={state.tools.nmap.installed}
+                  elsewhere={elsewhere}
                 />
               )}
-              {view === "history" && <HistoryChart history={state.history} />}
+              {scan && shown && view === "history" && <HistoryChart history={shown.history} />}
             </main>
           </div>
         </>
       )}
 
-      {selected && state && scan && (
+      {selected && state && scan && shown && (
         <DeviceDrawer
           key={selected.mac}
           device={selected}
           findings={scan.findings.filter((f) => f.deviceMac === selected.mac)}
           deepStatus={state.deepScan}
-          deepResult={state.deepResults[selected.mac] ?? null}
+          deepResult={shown.deepResults[selected.mac] ?? null}
           busy={busy}
           tools={state.tools}
-          privRequest={state.privilegedRequests[selected.mac] ?? null}
-          privResult={state.privilegedResults[selected.mac] ?? null}
+          privRequest={elsewhere ? null : (state.privilegedRequests[selected.mac] ?? null)}
+          privResult={shown.privilegedResults[selected.mac] ?? null}
+          networkId={scan.networkId}
+          elsewhere={elsewhere}
           onClose={() => setSelectedMac(null)}
           onGoToDhcp={() => {
             setSelectedMac(null);

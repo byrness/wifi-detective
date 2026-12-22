@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 
-const LATEST = 3;
+const LATEST = 4;
 const TABLES = ["devices", "scans", "observations", "services", "script_results", "findings"];
 
 /** The module keeps one database open, so every test loads its own copy. */
@@ -51,7 +51,7 @@ async function open(dir: string) {
 }
 
 describe("upgrading", () => {
-  for (const from of [1, 2]) {
+  for (const from of [1, 2, 3]) {
     test(`version ${from} keeps every row and backs up the original`, async () => {
       const dir = oldData(from);
       const file = path.join(dir, "wifi-detective.db");
@@ -59,8 +59,14 @@ describe("upgrading", () => {
       await open(dir);
 
       const after = read(file, rows);
-      // Version 1 had no protocol column for script results; everything it recorded was TCP
-      const expected = { ...before, script_results: before.script_results!.map((r) => ({ proto: "tcp", ...r })) };
+      // Version 1 had no protocol column for script results; everything it recorded was TCP. Version 4 added a
+      // network to each scan, which the store fills in when it opens, and when each device's trust last changed.
+      const expected = {
+        ...before,
+        devices: before.devices!.map((r) => ({ ...r, updated_at: null })),
+        scans: before.scans!.map((r) => ({ ...r, network_id: null })),
+        script_results: before.script_results!.map((r) => ({ proto: "tcp", ...r })),
+      };
       assert.deepEqual(after, expected);
       assert.equal(read(file, version), LATEST);
       assert.deepEqual(read(file, (d) => d.prepare("PRAGMA foreign_key_check").all()), []);
@@ -121,7 +127,7 @@ describe("opening", () => {
   });
 
   test("current data opens unchanged without a backup", async () => {
-    const dir = oldData(2);
+    const dir = oldData(3);
     const file = await open(dir);
     const [before, saved] = [read(file, rows), backups(dir)];
     await open(dir);
