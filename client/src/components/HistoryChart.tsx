@@ -1,11 +1,12 @@
-import type { ScanHistoryEntry } from "../../../shared/types.ts";
+import type { NetworkSummary, ScanHistoryEntry } from "../../../shared/types.ts";
+import { DeleteScans } from "./DeleteScans.tsx";
 import { Section, muted, strong, cx } from "./ui.tsx";
 
-export function HistoryChart({ history }: { history: ScanHistoryEntry[] }) {
+export function HistoryChart({ history, network, onDeleted }: { history: ScanHistoryEntry[]; network?: NetworkSummary; onDeleted: (id: string) => void }) {
   const scans = history.slice(-30);
   const latest = scans[scans.length - 1];
   return (
-    <Section id="history" title="Scan history">
+    <Section id="history" title="Scan history" aside={network && <DeleteScans network={network} onDeleted={onDeleted} />}>
       {scans.length < 2 || !latest ? (
         <p>Run another scan to start seeing changes over time.</p>
       ) : (

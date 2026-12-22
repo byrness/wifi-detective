@@ -6,10 +6,14 @@ files:
   - dist/**
   - dist-electron/**
   - "!dist-electron/licenses/**"
+  - "!dist-electron/helpers/**"
   - package.json
 extraResources:
   - from: dist-electron/licenses
     to: licenses
+extraFiles: # the helper that reads the Wi-Fi name, in the usual place for helper apps
+  - from: dist-electron/helpers
+    to: Helpers
 publish: null # releases are uploaded separately; also leaves out the auto-update settings file
 npmRebuild: false # no native modules
 electronLanguages: [en] # the app is only in English

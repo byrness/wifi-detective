@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir, getDb, tx } from "./db.ts";
@@ -11,13 +12,18 @@ import type {
   DeviceKind,
   Finding,
   NetworkInfo,
+  ConnectionStatus,
+  NetworkSummary,
+  NetworkView,
   NmapService,
   OpenPort,
   PrivilegedRequest,
   PrivilegedScanResult,
   ScanHistoryEntry,
   ScanResult,
+  Settings,
   Severity,
+  TrustScope,
 } from "../shared/types.ts";
 
 export interface KnownDevice {
@@ -29,6 +35,19 @@ export interface KnownDevice {
   nickname: string | null;
   hostname?: string | null;
   upnpName?: string | null;
+  /** Seen on this network before. Without it the device is new here, even if it's known from another network. */
+  seenHere?: boolean;
+}
+
+/**
+ * What a scan found about its network. The router and address range decide which network it is. The Wi-Fi name (only
+ * known when the user has turned that on) and the router's own name are labels.
+ */
+export interface NetworkIdentity {
+  routerMac: string | null;
+  cidr: string;
+  wifiName: string | null;
+  routerName: string | null;
 }
 
 const KEEP_SCANS = 100; // always keep at least this many network scans…
@@ -42,21 +61,48 @@ const json = <T>(v: unknown): T | undefined => (typeof v === "string" ? (JSON.pa
 
 // ------------------------------------------------------------------ devices
 
-function knownDevices(): Record<string, KnownDevice> {
+/**
+ * Every device ever seen, as it stands on one network: when it was first seen there, and the trust and nickname that
+ * apply there. Names a device announces are remembered across networks.
+ */
+function knownDevices(networkId: string | null): Record<string, KnownDevice> {
+  const separate = settings().trustScope === "network";
+  const rows = db()
+    .prepare(
+      `SELECT d.mac, d.last_ip, d.hostname, d.upnp_name, d.first_seen AS any_first_seen, d.last_seen AS any_last_seen,
+              d.trusted AS shared_trusted, d.nickname AS shared_nickname,
+              n.first_seen, n.last_seen, n.trusted, n.nickname, n.mac IS NOT NULL AS seen_here
+       FROM devices d LEFT JOIN network_devices n ON n.mac = d.mac AND n.network_id = ?`,
+    )
+    .all(networkId) as Row[];
   const out: Record<string, KnownDevice> = {};
-  for (const r of db().prepare("SELECT * FROM devices").all() as Row[]) {
+  for (const r of rows) {
+    const here = !!r.seen_here;
+    const own = separate && here;
     out[r.mac as string] = {
       mac: r.mac as string,
-      firstSeen: r.first_seen as string,
-      lastSeen: r.last_seen as string,
+      firstSeen: (here ? r.first_seen : r.any_first_seen) as string,
+      lastSeen: (here ? r.last_seen : r.any_last_seen) as string,
       lastIp: (r.last_ip as string) ?? "",
-      trusted: !!r.trusted,
-      nickname: str(r.nickname),
+      trusted: !!(own ? r.trusted : r.shared_trusted),
+      nickname: str(own ? r.nickname : r.shared_nickname),
       hostname: str(r.hostname),
       upnpName: str(r.upnp_name),
+      seenHere: here,
     };
   }
   return out;
+}
+
+/** A device's record on one network. A device new to the network starts with the trust and nickname it has elsewhere. */
+function upsertNetworkDevice(networkId: string, k: KnownDevice) {
+  db()
+    .prepare(
+      `INSERT INTO network_devices (network_id, mac, first_seen, last_seen, trusted, nickname, updated_at)
+       SELECT ?, ?, ?, ?, COALESCE(d.trusted, ?), d.nickname, d.updated_at FROM (SELECT 1) LEFT JOIN devices d ON d.mac = ?
+       ON CONFLICT (network_id, mac) DO UPDATE SET last_seen = excluded.last_seen`,
+    )
+    .run(networkId, k.mac, k.firstSeen, k.lastSeen, k.trusted ? 1 : 0, k.mac);
 }
 
 function upsertDevice(k: KnownDevice) {
@@ -94,14 +140,31 @@ function insertFindings(scanId: string, findings: Finding[], now: string) {
   }
 }
 
-function latestNetworkScanId(): string | null {
-  const r = db().prepare("SELECT id FROM scans WHERE kind = 'network' ORDER BY finished_at DESC LIMIT 1").get() as Row | undefined;
+function latestNetworkScanId(networkId: string | null): string | null {
+  const r = db()
+    .prepare("SELECT id FROM scans WHERE kind = 'network' AND network_id IS ? ORDER BY finished_at DESC LIMIT 1")
+    .get(networkId) as Row | undefined;
   return r ? (r.id as string) : null;
 }
 
-/** Mark each finding new or carry forward when it was first seen (only across consecutive scans). */
-function annotateFindings(findings: Finding[], now: string) {
-  const prevId = latestNetworkScanId();
+type Connection = Pick<NetworkIdentity, "routerMac" | "cidr">;
+/** The network this Mac is on: null when it's on none, undefined until the server has looked */
+let connection: Connection | null | undefined;
+
+/**
+ * The saved network this Mac is on now, or null if it's on a network that hasn't been scanned, or none. Until the
+ * server has looked, the network of the latest scan.
+ */
+function currentNetworkId(): string | null {
+  if (connection === null) return null;
+  if (connection) return findNetwork(connection);
+  const r = db().prepare("SELECT network_id FROM scans WHERE kind = 'network' ORDER BY finished_at DESC LIMIT 1").get() as Row | undefined;
+  return r ? str(r.network_id) : null;
+}
+
+/** Mark each finding new or carry forward when it was first seen (only across consecutive scans of the same network). */
+function annotateFindings(findings: Finding[], now: string, networkId: string) {
+  const prevId = latestNetworkScanId(networkId);
   const prev = new Map<string, string>();
   if (prevId) {
     for (const r of db().prepare("SELECT finding_key, first_seen_at FROM findings WHERE scan_id = ?").all(prevId) as Row[]) {
@@ -114,32 +177,38 @@ function annotateFindings(findings: Finding[], now: string) {
   }
 }
 
+/** Each network keeps its own last 100 scans or 90 days, so a busy network can't push out a quieter one's history. */
 function prune() {
   const cutoff = new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString();
   db()
     .prepare(
       `DELETE FROM scans WHERE kind = 'network' AND finished_at < ?
-         AND id NOT IN (SELECT id FROM scans WHERE kind = 'network' ORDER BY finished_at DESC LIMIT ?)`,
+         AND id NOT IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY network_id ORDER BY finished_at DESC) AS n
+                                        FROM scans WHERE kind = 'network') WHERE n <= ?)`,
     )
     .run(cutoff, KEEP_SCANS);
-  // Old deep scans go too, but always keep the latest one per device
+  // Old deep scans go too, but always keep the latest one per device on each network
   db()
     .prepare(
       `DELETE FROM scans WHERE kind IN ('deep', 'privileged') AND finished_at < ?
-         AND id NOT IN (SELECT id FROM scans s WHERE kind IN ('deep', 'privileged')
-                        AND finished_at = (SELECT MAX(finished_at) FROM scans WHERE kind = s.kind AND target_mac = s.target_mac))`,
+         AND id NOT IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY kind, target_mac, network_id ORDER BY finished_at DESC) AS n
+                                        FROM scans WHERE kind IN ('deep', 'privileged')) WHERE n = 1)`,
     )
     .run(cutoff);
   db()
-    .prepare("DELETE FROM dhcp_checks WHERE checked_at < ? AND id != (SELECT id FROM dhcp_checks ORDER BY checked_at DESC LIMIT 1)")
+    .prepare(
+      `DELETE FROM dhcp_checks WHERE checked_at < ?
+         AND id NOT IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY network_id ORDER BY checked_at DESC) AS n
+                                        FROM dhcp_checks) WHERE n = 1)`,
+    )
     .run(cutoff);
 }
 
 function writeNetworkScan(result: ScanResult, summary?: ScanHistoryEntry) {
   db()
     .prepare(
-      `INSERT INTO scans (id, kind, started_at, finished_at, duration_ms, score, nmap_used, network_json, details_json)
-       VALUES (?, 'network', ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO scans (id, kind, started_at, finished_at, duration_ms, score, nmap_used, network_json, details_json, network_id)
+       VALUES (?, 'network', ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       result.id,
@@ -150,6 +219,7 @@ function writeNetworkScan(result: ScanResult, summary?: ScanHistoryEntry) {
       result.nmapUsed ? 1 : 0,
       JSON.stringify(result.network),
       summary ? JSON.stringify({ summary }) : null,
+      result.networkId || null,
     );
   const obs = db().prepare(
     `INSERT INTO observations (scan_id, mac, ip, hostname, vendor, kind, randomized_mac, is_gateway, is_self, is_new,
@@ -180,12 +250,12 @@ function writeNetworkScan(result: ScanResult, summary?: ScanHistoryEntry) {
   insertFindings(result.id, result.findings, result.finishedAt);
 }
 
-function writeDeepScan(r: DeepScanResult) {
+function writeDeepScan(r: DeepScanResult, networkId: string | null) {
   const scanId = `deep-${r.mac}-${r.finishedAt}`;
   db()
     .prepare(
-      `INSERT OR REPLACE INTO scans (id, kind, target_mac, started_at, finished_at, duration_ms, nmap_used, details_json)
-       VALUES (?, 'deep', ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO scans (id, kind, target_mac, started_at, finished_at, duration_ms, nmap_used, details_json, network_id)
+       VALUES (?, 'deep', ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       scanId,
@@ -203,6 +273,7 @@ function writeDeepScan(r: DeepScanResult) {
         insights: r.insights,
         nmap: r.nmap ? { status: r.nmap.status, version: r.nmap.version ?? null, note: r.nmap.note ?? null } : null,
       }),
+      networkId,
     );
   insertServices(scanId, r.mac, r.openTcp);
   const script = db().prepare("INSERT INTO script_results (scan_id, mac, port, script_id, output) VALUES (?, ?, ?, ?, ?)");
@@ -254,12 +325,14 @@ function findingsFor(scanId: string): Finding[] {
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
 const bySeverity = (a: Finding, b: Finding) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity);
 
-function readLastScan(): ScanResult | null {
-  const scans = db().prepare("SELECT * FROM scans WHERE kind = 'network' ORDER BY finished_at DESC LIMIT 2").all() as Row[];
+function readLastScan(networkId: string | null): ScanResult | null {
+  const scans = db()
+    .prepare("SELECT * FROM scans WHERE kind = 'network' AND network_id IS ? ORDER BY finished_at DESC LIMIT 2")
+    .all(networkId) as Row[];
   const s = scans[0];
   if (!s || !s.network_json) return null;
   const scanId = s.id as string;
-  const known = knownDevices();
+  const known = knownDevices(networkId);
   const services = servicesFor(scanId);
 
   // Trusting a device dismisses its "new/unidentified device" findings
@@ -276,7 +349,7 @@ function readLastScan(): ScanResult | null {
   const resolvedFindings = prevFindings.filter((f) => !currentKeys.has(f.id) && visible(f));
 
   // Network-wide DHCP check: its own timeline, merged in while it's recent enough to trust
-  const [latestCheck, prevCheck] = dhcpChecks(2);
+  const [latestCheck, prevCheck] = dhcpChecks(2, networkId);
   if (latestCheck && !isStale(latestCheck)) {
     const prevRogue = prevCheck ? dhcpFindings(prevCheck) : [];
     const current = dhcpFindings(latestCheck);
@@ -321,6 +394,7 @@ function readLastScan(): ScanResult | null {
 
   return {
     id: scanId,
+    networkId: (s.network_id as string) ?? "",
     startedAt: s.started_at as string,
     finishedAt: s.finished_at as string,
     durationMs: s.duration_ms as number,
@@ -333,14 +407,14 @@ function readLastScan(): ScanResult | null {
   };
 }
 
-function readHistory(): ScanHistoryEntry[] {
+function readHistory(networkId: string | null): ScanHistoryEntry[] {
   const rows = db()
     .prepare(
       `SELECT s.id, s.finished_at, s.score, s.details_json,
               (SELECT COUNT(*) FROM observations o WHERE o.scan_id = s.id) AS device_count
-       FROM scans s WHERE kind = 'network' ORDER BY finished_at DESC LIMIT 50`,
+       FROM scans s WHERE kind = 'network' AND network_id IS ? ORDER BY finished_at DESC LIMIT 50`,
     )
-    .all() as Row[];
+    .all(networkId) as Row[];
   const counts = db().prepare("SELECT severity, COUNT(*) AS n FROM findings WHERE scan_id = ? GROUP BY severity");
   return rows.reverse().map((r) => {
     const imported = json<{ summary?: ScanHistoryEntry }>(r.details_json)?.summary;
@@ -357,13 +431,13 @@ function readHistory(): ScanHistoryEntry[] {
   });
 }
 
-function readDeepResults(): Record<string, DeepScanResult> {
+function readDeepResults(networkId: string | null): Record<string, DeepScanResult> {
   const rows = db()
     .prepare(
-      `SELECT * FROM scans s WHERE kind = 'deep'
-         AND finished_at = (SELECT MAX(finished_at) FROM scans WHERE kind = 'deep' AND target_mac = s.target_mac)`,
+      `SELECT * FROM scans s WHERE kind = 'deep' AND network_id IS ?
+         AND finished_at = (SELECT MAX(finished_at) FROM scans WHERE kind = 'deep' AND target_mac = s.target_mac AND network_id IS s.network_id)`,
     )
-    .all() as Row[];
+    .all(networkId) as Row[];
   const out: Record<string, DeepScanResult> = {};
   for (const s of rows) {
     const scanId = s.id as string;
@@ -415,26 +489,35 @@ function rowToDhcpCheck(r: Row): DhcpCheck {
   };
 }
 
-function dhcpChecks(limit: number): DhcpCheck[] {
-  return (db().prepare("SELECT * FROM dhcp_checks ORDER BY checked_at DESC LIMIT ?").all(limit) as Row[]).map(rowToDhcpCheck);
+function dhcpChecks(limit: number, networkId: string | null): DhcpCheck[] {
+  return (db().prepare("SELECT * FROM dhcp_checks WHERE network_id IS ? ORDER BY checked_at DESC LIMIT ?").all(networkId, limit) as Row[]).map(
+    rowToDhcpCheck,
+  );
+}
+
+function dhcpStatus(networkId: string | null): DhcpStatus {
+  const [latest] = dhcpChecks(1, networkId);
+  return { latest: latest ?? null, stale: latest ? isStale(latest) : false, staleAfterDays: DHCP_STALE_DAYS };
 }
 
 const isStale = (c: DhcpCheck) => Date.now() - new Date(c.checkedAt).getTime() > DHCP_STALE_DAYS * 86_400_000;
 
-function writeDhcpCheck(c: DhcpCheck) {
+function writeDhcpCheck(c: DhcpCheck, networkId: string | null) {
   db()
-    .prepare("INSERT OR REPLACE INTO dhcp_checks (id, checked_at, source, source_mac, gateway, servers_json) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(c.id, c.checkedAt, c.source, c.sourceMac, c.gateway, JSON.stringify(c.servers));
+    .prepare(
+      "INSERT OR REPLACE INTO dhcp_checks (id, checked_at, source, source_mac, gateway, servers_json, network_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .run(c.id, c.checkedAt, c.source, c.sourceMac, c.gateway, JSON.stringify(c.servers), networkId);
 }
 
 // ------------------------------------------------------------------ privileged scans
 
-function writePrivilegedScan(r: PrivilegedScanResult) {
+function writePrivilegedScan(r: PrivilegedScanResult, networkId: string | null) {
   const scanId = `priv-${r.mac}-${r.finishedAt}`;
   db()
     .prepare(
-      `INSERT OR REPLACE INTO scans (id, kind, target_mac, started_at, finished_at, duration_ms, nmap_used, details_json)
-       VALUES (?, 'privileged', ?, ?, ?, ?, 1, ?)`,
+      `INSERT OR REPLACE INTO scans (id, kind, target_mac, started_at, finished_at, duration_ms, nmap_used, details_json, network_id)
+       VALUES (?, 'privileged', ?, ?, ?, ?, 1, ?, ?)`,
     )
     .run(
       scanId,
@@ -451,6 +534,7 @@ function writePrivilegedScan(r: PrivilegedScanResult) {
         dhcpServers: r.dhcpServers,
         dhcpChecked: r.dhcpChecked,
       }),
+      networkId,
     );
   insertServices(scanId, r.mac, r.tcp);
   const udp = db().prepare(
@@ -465,13 +549,13 @@ function writePrivilegedScan(r: PrivilegedScanResult) {
   insertFindings(scanId, r.findings, r.finishedAt);
 }
 
-function readPrivilegedResults(): Record<string, PrivilegedScanResult> {
+function readPrivilegedResults(networkId: string | null): Record<string, PrivilegedScanResult> {
   const rows = db()
     .prepare(
-      `SELECT * FROM scans s WHERE kind = 'privileged'
-         AND finished_at = (SELECT MAX(finished_at) FROM scans WHERE kind = 'privileged' AND target_mac = s.target_mac)`,
+      `SELECT * FROM scans s WHERE kind = 'privileged' AND network_id IS ?
+         AND finished_at = (SELECT MAX(finished_at) FROM scans WHERE kind = 'privileged' AND target_mac = s.target_mac AND network_id IS s.network_id)`,
     )
-    .all() as Row[];
+    .all(networkId) as Row[];
   const out: Record<string, PrivilegedScanResult> = {};
   for (const s of rows) {
     const scanId = s.id as string;
@@ -586,7 +670,7 @@ function importLegacyJson() {
         netbiosName: d.netbiosName ?? null,
         snmp: d.snmp ?? null,
       }));
-      writeNetworkScan({ ...ls, devices, findings, resolvedFindings: [], nmapUsed: false });
+      writeNetworkScan({ ...ls, networkId: "", devices, findings, resolvedFindings: [], nmapUsed: false });
     }
     for (const r of Object.values(legacy.deepResults ?? {})) {
       // Old results kept nmap output only in nmap.services; fold it into the structured port list
@@ -594,46 +678,309 @@ function importLegacyJson() {
         const n = r.nmap?.services.find((s) => s.port === p.port);
         return n ? { ...p, product: n.product, version: n.version, extrainfo: n.extrainfo, source: "nmap" as const } : p;
       });
-      writeDeepScan({ ...r, openTcp });
+      writeDeepScan({ ...r, openTcp }, null);
     }
   });
   fs.renameSync(file, `${file}.migrated`);
   console.log("  Imported data/state.json into SQLite (original kept as state.json.migrated)");
 }
 
+// ------------------------------------------------------------------ networks
+
+function readNetworks(): NetworkSummary[] {
+  const names = new Map<string, string[]>();
+  for (const r of db().prepare("SELECT network_id, wifi_name FROM network_wifi_names ORDER BY first_seen").all() as Row[]) {
+    const id = r.network_id as string;
+    names.set(id, [...(names.get(id) ?? []), r.wifi_name as string]);
+  }
+  return (
+    db()
+      .prepare(
+        `SELECT n.*, (SELECT COUNT(*) FROM scans s WHERE s.network_id = n.id AND s.kind = 'network') AS scan_count
+         FROM networks n ORDER BY last_seen DESC`,
+      )
+      .all() as Row[]
+  ).map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+    nameSource: r.name_source as NetworkSummary["nameSource"],
+    wifiNames: names.get(r.id as string) ?? [],
+    routerMac: str(r.router_mac),
+    routerName: str(r.router_name),
+    cidr: r.cidr as string,
+    firstSeen: r.first_seen as string,
+    lastSeen: r.last_seen as string,
+    scanCount: r.scan_count as number,
+  }));
+}
+
+/** The saved network on this router and address range, if any. Wi-Fi names play no part, so a router's bands stay together. */
+function findNetwork(id: Pick<NetworkIdentity, "routerMac" | "cidr">): string | null {
+  const r = db()
+    .prepare(`SELECT id FROM networks WHERE router_mac IS ? AND cidr = ? ORDER BY last_seen DESC LIMIT 1`)
+    .get(id.routerMac, id.cidr) as Row | undefined;
+  return r ? (r.id as string) : null;
+}
+
+/** "192.0.2.x" for an ordinary home range, or the range itself */
+const rangeLabel = (cidr: string) => (cidr.endsWith(".0/24") ? cidr.replace(/\.0\/24$/, ".x") : cidr);
+
+/** An automatic name: the Wi-Fi name, else the router's. Adds the address range if another network already has it. */
+function automaticName(id: NetworkIdentity, except: string | null): string {
+  const base = id.wifiName ?? (id.routerName ? `${id.routerName} network` : `Network ${rangeLabel(id.cidr)}`);
+  const taken = db().prepare("SELECT 1 FROM networks WHERE name = ? AND id IS NOT ?").get(base, except);
+  return taken && id.cidr !== "unknown" ? `${base} (${rangeLabel(id.cidr)})` : base;
+}
+
+/**
+ * Finds the network for a scan by its router and address range, saving it the first time. A Wi-Fi name seen with it
+ * is kept as a label. Automatic names can improve (a router's name becomes the first Wi-Fi name seen); a name the
+ * user gave is never changed.
+ */
+function networkFor(id: NetworkIdentity, now: string): string {
+  const found = findNetwork(id);
+  if (!found) {
+    const networkId = randomUUID();
+    db()
+      .prepare(
+        "INSERT INTO networks (id, name, name_source, router_mac, router_name, cidr, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(networkId, automaticName(id, null), id.wifiName ? "wifi" : "router", id.routerMac, id.routerName, id.cidr, now, now);
+    if (id.wifiName) addWifiName(networkId, id.wifiName, now);
+    return networkId;
+  }
+  db().prepare("UPDATE networks SET last_seen = ?, router_name = COALESCE(?, router_name) WHERE id = ?").run(now, id.routerName, found);
+  if (id.wifiName) {
+    addWifiName(found, id.wifiName, now);
+    const n = db().prepare("SELECT name_source FROM networks WHERE id = ?").get(found) as Row;
+    if (n.name_source === "router") {
+      db().prepare("UPDATE networks SET name = ?, name_source = 'wifi' WHERE id = ?").run(automaticName(id, found), found);
+    }
+  }
+  return found;
+}
+
+function addWifiName(networkId: string, wifiName: string, now: string) {
+  db()
+    .prepare(
+      `INSERT INTO network_wifi_names (network_id, wifi_name, first_seen, last_seen) VALUES (?, ?, ?, ?)
+       ON CONFLICT (network_id, wifi_name) DO UPDATE SET last_seen = excluded.last_seen`,
+    )
+    .run(networkId, wifiName, now, now);
+}
+
+/** Gives a network a name of the user's, or, with null, goes back to its automatic name. Never changes which network it is. */
+function renameNetwork(networkId: string, name: string | null): boolean {
+  const n = db().prepare("SELECT * FROM networks WHERE id = ?").get(networkId) as Row | undefined;
+  if (!n) return false;
+  if (name !== null) {
+    db().prepare("UPDATE networks SET name = ?, name_source = 'user' WHERE id = ?").run(name, networkId);
+    return true;
+  }
+  const wifi = db()
+    .prepare("SELECT wifi_name FROM network_wifi_names WHERE network_id = ? ORDER BY first_seen LIMIT 1")
+    .get(networkId) as Row | undefined;
+  const id = { routerMac: str(n.router_mac), cidr: n.cidr as string, wifiName: str(wifi?.wifi_name), routerName: str(n.router_name) };
+  db()
+    .prepare("UPDATE networks SET name = ?, name_source = ? WHERE id = ?")
+    .run(automaticName(id, networkId), id.wifiName ? "wifi" : "router", networkId);
+  return true;
+}
+
+/** The router's best name, as a device on a network: what you called it, then what it calls itself, then its maker. */
+export const routerName = (r: { nickname?: string | null; upnpName?: string | null; hostname?: string | null; vendor?: string | null }) =>
+  r.nickname ?? r.upnpName ?? r.hostname ?? r.vendor?.split(/[ ,]/)[0] ?? null;
+
+/**
+ * Scans saved before networks existed, or imported from the old JSON store, have none. They're all from one
+ * network, so they become one, named after the router in the latest of them.
+ */
+function adoptUnassignedScans() {
+  const latest = db()
+    .prepare("SELECT id, finished_at, network_json FROM scans WHERE kind = 'network' AND network_id IS NULL ORDER BY finished_at DESC LIMIT 1")
+    .get() as Row | undefined;
+  const any = db().prepare("SELECT MIN(started_at) AS first FROM scans WHERE network_id IS NULL").get() as Row;
+  if (!latest && !any.first) return;
+  const net = json<{ cidr?: string; gateway?: string }>(latest?.network_json) ?? {};
+  const router = latest
+    ? (db()
+        .prepare(
+          `SELECT o.mac, o.vendor, d.nickname, d.upnp_name, d.hostname FROM observations o LEFT JOIN devices d ON d.mac = o.mac
+           WHERE o.scan_id = ? AND o.is_gateway = 1`,
+        )
+        .get(latest.id) as Row | undefined)
+    : undefined;
+  const now = (latest?.finished_at as string) ?? (any.first as string);
+  tx(db(), () => {
+    const networkId = networkFor(
+      {
+        routerMac: str(router?.mac),
+        cidr: net.cidr ?? "unknown",
+        wifiName: null,
+        routerName: router ? routerName({ nickname: str(router.nickname), upnpName: str(router.upnp_name), hostname: str(router.hostname), vendor: str(router.vendor) }) : null,
+      },
+      now,
+    );
+    db().prepare("UPDATE networks SET first_seen = MIN(first_seen, ?) WHERE id = ?").run(any.first ?? now, networkId);
+    db().prepare("UPDATE scans SET network_id = ? WHERE network_id IS NULL").run(networkId);
+    db().prepare("UPDATE dhcp_checks SET network_id = ? WHERE network_id IS NULL").run(networkId);
+    // Every device seen so far was seen on this network
+    db()
+      .prepare(
+        `INSERT OR IGNORE INTO network_devices (network_id, mac, first_seen, last_seen, trusted, nickname, updated_at)
+         SELECT ?, mac, first_seen, last_seen, trusted, nickname, updated_at FROM devices`,
+      )
+      .run(networkId);
+  });
+}
+
+/** Networks saved before the router's name was kept get it from their latest scan. */
+function fillRouterNames() {
+  const rows = db()
+    .prepare(
+      `SELECT n.id, o.vendor, d.nickname, d.upnp_name, d.hostname FROM networks n
+       JOIN observations o ON o.is_gateway = 1 AND o.scan_id = (SELECT id FROM scans WHERE network_id = n.id AND kind = 'network' ORDER BY finished_at DESC LIMIT 1)
+       LEFT JOIN devices d ON d.mac = o.mac
+       WHERE n.router_name IS NULL`,
+    )
+    .all() as Row[];
+  for (const r of rows) {
+    const name = routerName({ nickname: str(r.nickname), upnpName: str(r.upnp_name), hostname: str(r.hostname), vendor: str(r.vendor) });
+    if (name) db().prepare("UPDATE networks SET router_name = ? WHERE id = ?").run(name, r.id);
+  }
+}
+
+// ------------------------------------------------------------------ settings
+
+const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false };
+
+function settings(): Settings {
+  const out = { ...DEFAULTS };
+  for (const r of db().prepare("SELECT key, value FROM settings").all() as Row[]) {
+    if ((r.key as string) in out) (out as Record<string, unknown>)[r.key as string] = JSON.parse(r.value as string);
+  }
+  return out;
+}
+
+function saveSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
+  db().prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, JSON.stringify(value));
+}
+
+/**
+ * Moving to separate trust copies what's shared to every network, so nothing is lost. Moving back keeps, for each
+ * device, whichever choice was made most recently.
+ */
+function setTrustScope(scope: TrustScope) {
+  if (settings().trustScope === scope) return;
+  tx(db(), () => {
+    if (scope === "network") {
+      db().exec(
+        `UPDATE network_devices SET trusted = d.trusted, nickname = d.nickname, updated_at = d.updated_at
+         FROM devices d WHERE d.mac = network_devices.mac`,
+      );
+    } else {
+      db().exec(
+        `UPDATE devices SET trusted = x.trusted, nickname = x.nickname, updated_at = x.updated_at
+         FROM (SELECT mac, trusted, nickname, updated_at, ROW_NUMBER() OVER (PARTITION BY mac ORDER BY updated_at DESC) AS n
+               FROM network_devices WHERE updated_at IS NOT NULL) x
+         WHERE x.n = 1 AND x.mac = devices.mac AND (devices.updated_at IS NULL OR x.updated_at > devices.updated_at)`,
+      );
+    }
+    saveSetting("trustScope", scope);
+  });
+}
+
 // ------------------------------------------------------------------ public API
 
+/** Everything below about scans means the network this Mac was last connected to, unless a network is named. */
 export const store = {
   init() {
     getDb();
     importLegacyJson();
+    adoptUnassignedScans();
+    fillRouterNames();
   },
   get known() {
-    return knownDevices();
+    return knownDevices(currentNetworkId());
+  },
+  /** Devices as they stand on the network a scan found, or on a network seen for the first time */
+  knownOn(identity: NetworkIdentity) {
+    return knownDevices(findNetwork(identity));
+  },
+  hasPriorScanOn(identity: NetworkIdentity) {
+    const found = findNetwork(identity);
+    return !!found && latestNetworkScanId(found) !== null;
   },
   get history() {
-    return readHistory();
+    return readHistory(currentNetworkId());
   },
   get lastScan() {
-    return readLastScan();
+    return readLastScan(currentNetworkId());
   },
   get deepResults() {
-    return readDeepResults();
+    return readDeepResults(currentNetworkId());
   },
-  hasPriorScan() {
-    return latestNetworkScanId() !== null;
+  get currentNetworkId() {
+    return currentNetworkId();
   },
-  recordScan(result: ScanResult, known: Record<string, KnownDevice>) {
+  setConnection(c: Connection | null) {
+    connection = c;
+  },
+  /** Whether this Mac is on a saved network, one not scanned yet, or none */
+  get connection(): ConnectionStatus {
+    if (connection === undefined) return "checking";
+    if (connection === null) return "offline";
+    return findNetwork(connection) ? "known" : "new";
+  },
+  get networks() {
+    return readNetworks();
+  },
+  view(networkId: string): NetworkView | null {
+    if (!db().prepare("SELECT 1 FROM networks WHERE id = ?").get(networkId)) return null;
+    return {
+      lastScan: readLastScan(networkId),
+      history: readHistory(networkId),
+      deepResults: readDeepResults(networkId),
+      privilegedResults: readPrivilegedResults(networkId),
+      dhcp: dhcpStatus(networkId),
+    };
+  },
+  renameNetwork(networkId: string, name: string | null) {
+    return renameNetwork(networkId, name);
+  },
+  /** Deletes a network and everything scanned on it. Devices stay known from other networks. */
+  forgetNetwork(networkId: string) {
+    return tx(db(), () => {
+      db().prepare("DELETE FROM scans WHERE network_id = ?").run(networkId);
+      db().prepare("DELETE FROM dhcp_checks WHERE network_id = ?").run(networkId);
+      db().prepare("DELETE FROM network_devices WHERE network_id = ?").run(networkId);
+      db().prepare("DELETE FROM network_wifi_names WHERE network_id = ?").run(networkId);
+      db().exec("DELETE FROM devices WHERE mac NOT IN (SELECT mac FROM network_devices)");
+      return db().prepare("DELETE FROM networks WHERE id = ?").run(networkId).changes > 0;
+    });
+  },
+  get settings() {
+    return settings();
+  },
+  updateSettings(patch: Partial<Settings>) {
+    if (patch.trustScope) setTrustScope(patch.trustScope);
+    if (patch.wifiNames !== undefined) saveSetting("wifiNames", patch.wifiNames);
+  },
+  /** Saves a scan against its network, saving the network first if it's new. */
+  recordScan(result: ScanResult, known: Record<string, KnownDevice>, identity: NetworkIdentity) {
     tx(db(), () => {
-      annotateFindings(result.findings, result.finishedAt);
+      const networkId = networkFor(identity, result.finishedAt);
+      result.networkId = networkId;
+      annotateFindings(result.findings, result.finishedAt, networkId);
       for (const k of Object.values(known)) upsertDevice(k);
+      for (const d of result.devices) upsertNetworkDevice(networkId, { ...known[d.mac]!, firstSeen: d.firstSeen, lastSeen: d.lastSeen, trusted: d.trusted });
       writeNetworkScan(result);
       prune();
     });
   },
   saveDeepResult(r: DeepScanResult) {
     tx(db(), () => {
-      writeDeepScan(r);
+      writeDeepScan(r, currentNetworkId());
       prune();
     });
   },
@@ -641,7 +988,7 @@ export const store = {
     return readPrivilegedRequests();
   },
   get privilegedResults() {
-    return readPrivilegedResults();
+    return readPrivilegedResults(currentNetworkId());
   },
   savePrivilegedRequest(r: PrivilegedRequest) {
     db()
@@ -652,8 +999,7 @@ export const store = {
     db().prepare("DELETE FROM privileged_requests WHERE mac = ?").run(mac);
   },
   get dhcp(): DhcpStatus {
-    const [latest] = dhcpChecks(1);
-    return { latest: latest ?? null, stale: latest ? isStale(latest) : false, staleAfterDays: DHCP_STALE_DAYS };
+    return dhcpStatus(currentNetworkId());
   },
   get networkCheckRequest(): PrivilegedRequest | null {
     const r = db().prepare("SELECT * FROM privileged_requests WHERE mac = ?").get(NETWORK_CHECK_KEY) as Row | undefined;
@@ -663,24 +1009,31 @@ export const store = {
   },
   saveDhcpCheck(c: DhcpCheck) {
     tx(db(), () => {
-      writeDhcpCheck(c);
+      writeDhcpCheck(c, currentNetworkId());
       db().prepare("DELETE FROM privileged_requests WHERE mac = ?").run(NETWORK_CHECK_KEY);
       prune();
     });
   },
   savePrivilegedResult(r: PrivilegedScanResult, dhcp?: DhcpCheck) {
     tx(db(), () => {
-      if (dhcp) writeDhcpCheck(dhcp);
-      writePrivilegedScan(r);
+      const networkId = currentNetworkId();
+      if (dhcp) writeDhcpCheck(dhcp, networkId);
+      writePrivilegedScan(r, networkId);
       db().prepare("DELETE FROM privileged_requests WHERE mac = ?").run(r.mac);
       prune();
     });
   },
-  updateDevice(mac: string, patch: { trusted?: boolean; nickname?: string | null }) {
-    const exists = db().prepare("SELECT 1 FROM devices WHERE mac = ?").get(mac);
-    if (!exists) return false;
-    if (patch.trusted !== undefined) db().prepare("UPDATE devices SET trusted = ? WHERE mac = ?").run(patch.trusted ? 1 : 0, mac);
-    if (patch.nickname !== undefined) db().prepare("UPDATE devices SET nickname = ? WHERE mac = ?").run(patch.nickname?.trim() || null, mac);
+  /** Trust and nicknames apply everywhere, or only on the given network, depending on the setting. */
+  updateDevice(mac: string, patch: { trusted?: boolean; nickname?: string | null }, networkId = currentNetworkId()) {
+    const separate = settings().trustScope === "network";
+    const table = separate ? "network_devices" : "devices";
+    const where = separate ? "mac = ? AND network_id = ?" : "mac = ?";
+    const args = separate ? [mac, networkId] : [mac];
+    if (!db().prepare(`SELECT 1 FROM ${table} WHERE ${where}`).get(...args)) return false;
+    const now = new Date().toISOString();
+    if (patch.trusted !== undefined) db().prepare(`UPDATE ${table} SET trusted = ?, updated_at = ? WHERE ${where}`).run(patch.trusted ? 1 : 0, now, ...args);
+    if (patch.nickname !== undefined)
+      db().prepare(`UPDATE ${table} SET nickname = ?, updated_at = ? WHERE ${where}`).run(patch.nickname?.trim() || null, now, ...args);
     return true;
   },
 };

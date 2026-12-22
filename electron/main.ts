@@ -31,12 +31,17 @@ if (!app.requestSingleInstanceLock()) {
     });
 }
 
+const WIFI_HELPER = "Wi-Fi Detective Network Name.app";
+
 async function start() {
   server = await startServer({
     port: PORT,
     anyPortIfBusy: true,
     dataDir: path.join(app.getPath("userData"), "data"),
     distDir: path.join(app.getAppPath(), "dist"),
+    wifiHelper: app.isPackaged
+      ? path.join(process.resourcesPath, "..", "Helpers", WIFI_HELPER)
+      : path.join(app.getAppPath(), "dist-electron", "helpers", WIFI_HELPER),
   });
   setMenu(() => server?.startScan());
   // The dashboard only ever needs to copy commands

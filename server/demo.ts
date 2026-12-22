@@ -1,0 +1,184 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { startServer } from "./app.ts";
+import { analyze, classifyDevice, deviceRiskScore } from "./scanner/analyze.ts";
+import { store, type KnownDevice, type NetworkIdentity } from "./store.ts";
+import type { DeepScanResult, Device, NetworkInfo, OpenPort } from "../shared/types.ts";
+
+/*
+ * The dashboard with a made-up home network, for screenshots and for trying the app without scanning. Nothing here
+ * describes a real network: addresses are reserved for documentation (192.0.2.x, 198.51.100.x), MAC addresses use
+ * the documentation prefix 00:00:5e:00:53 or are marked private, and names are invented. Scanning is turned off,
+ * and the data lives in a temporary folder that's deleted when the server stops.
+ *
+ *   pnpm demo     then open http://127.0.0.1:4550
+ */
+
+const port = Number(process.env.PORT ?? 4550);
+const root = path.resolve(import.meta.dirname, "..");
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "wifi-detective-demo-"));
+
+const DAY = 86_400_000;
+const now = Date.now();
+const at = (daysAgo: number) => new Date(now - daysAgo * DAY).toISOString();
+
+const p = (port: number, service: string, extra: Partial<OpenPort> = {}): OpenPort => ({ port, service, ...extra });
+
+interface Spec {
+  mac: string;
+  last: number;
+  host?: string;
+  vendor?: string;
+  nickname?: string;
+  trusted?: boolean;
+  ports?: OpenPort[];
+  upnp?: Device["upnp"];
+  mdns?: string[];
+  ttl?: number;
+  os?: string;
+  self?: boolean;
+  /** Scans (by number) it was seen in; all of them if missing */
+  seen?: (scan: number) => boolean;
+  /** Ports by scan number, for issues that come and go */
+  portsAt?: (scan: number) => OpenPort[];
+}
+
+const HOME_ROUTER = "00:00:5e:00:53:01";
+const HOME: Spec[] = [
+  { mac: HOME_ROUTER, last: 1, host: "router", vendor: "Example Networks", trusted: true, ttl: 64, upnp: { friendlyName: "Home router", manufacturer: "Example Networks", model: "EX-3000", igd: true }, ports: [p(53, "DNS"), p(80, "HTTP"), p(443, "HTTPS")] },
+  { mac: "00:00:5e:00:53:0a", last: 10, host: "Demo-MacBook", vendor: "Apple, Inc.", trusted: true, self: true, os: "macOS (this computer)" },
+  { mac: "a2:00:5e:00:53:0b", last: 11, nickname: "Sam's phone", trusted: true, ttl: 64, mdns: ["_companion-link._tcp"] },
+  { mac: "00:00:5e:00:53:0c", last: 20, host: "living-room-tv", vendor: "Example Displays", nickname: "Living room TV", trusted: true, ttl: 64, mdns: ["_airplay._tcp", "_googlecast._tcp"], ports: [p(8001, "TV remote API"), p(8008, "Cast")] },
+  { mac: "00:00:5e:00:53:0d", last: 21, host: "kitchen-speaker", vendor: "Example Audio", nickname: "Kitchen speaker", trusted: true, ttl: 64, mdns: ["_raop._tcp", "_spotify-connect._tcp"], ports: [p(1400, "Speaker control")] },
+  { mac: "00:00:5e:00:53:0e", last: 30, host: "office-printer", vendor: "Example Printers", trusted: false, ttl: 255, mdns: ["_ipp._tcp", "_printer._tcp"], ports: [p(23, "Telnet", { banner: "Printer login:" }), p(80, "HTTP"), p(631, "IPP"), p(9100, "Raw printing")] },
+  { mac: "00:00:5e:00:53:0f", last: 31, host: "front-door-cam", vendor: "Example Cameras", nickname: "Front door camera", trusted: true, ttl: 64, ports: [p(80, "HTTP"), p(554, "RTSP")] },
+  { mac: "00:00:5e:00:53:10", last: 40, host: "nas", vendor: "Example Storage", nickname: "Photo storage", trusted: true, ttl: 64, mdns: ["_smb._tcp"], portsAt: (s) => [p(443, "HTTPS"), p(445, "SMB"), ...(s >= 4 ? [p(21, "FTP", { product: "vsftpd", version: "3.0.5", source: "nmap" as const })] : [])] },
+  { mac: "00:00:5e:00:53:11", last: 50, host: "family-pc", vendor: "Example Computers", trusted: true, ttl: 128, os: "Windows", portsAt: (s) => [p(445, "SMB"), ...(s < 7 ? [p(3389, "Remote Desktop")] : []), ...(s < 2 ? [p(5900, "VNC")] : [])] },
+  { mac: "00:00:5e:00:53:12", last: 60, host: "smart-plug-2f", vendor: "Example IoT", nickname: "Lamp plug", trusted: true, ttl: 255, mdns: ["_hap._tcp"] },
+  { mac: "00:00:5e:00:53:13", last: 61, host: "game-console", vendor: "Example Games", trusted: true, ttl: 64 },
+  { mac: "e6:00:5e:00:53:14", last: 77, ttl: 64, seen: (s) => s === 7 },
+];
+
+const UPSTAIRS_ROUTER = "00:00:5e:00:53:21";
+const UPSTAIRS: Spec[] = [
+  { mac: UPSTAIRS_ROUTER, last: 1, host: "mesh", vendor: "Example Mesh", trusted: true, ttl: 64, upnp: { friendlyName: "Mesh point" }, ports: [p(80, "HTTP"), p(443, "HTTPS")] },
+  { mac: "00:00:5e:00:53:0a", last: 10, host: "Demo-MacBook", vendor: "Apple, Inc.", trusted: true, self: true, os: "macOS (this computer)" },
+  { mac: "00:00:5e:00:53:22", last: 20, host: "study-printer", vendor: "Example Printers", trusted: true, ttl: 255, ports: [p(631, "IPP")] },
+];
+
+function network(cidrBase: string, gateway: string, ssid: string): NetworkInfo {
+  return {
+    interface: "en0",
+    ip: `${cidrBase}.10`,
+    mac: "00:00:5e:00:53:0a",
+    netmask: "255.255.255.0",
+    cidr: `${cidrBase}.0/24`,
+    gateway,
+    dnsServers: [gateway],
+    publicIp: "203.0.113.24",
+    wifi: { connected: true, ssid, security: "WPA2/WPA3 Personal", phyMode: "802.11ax", channel: "149 (5GHz, 80MHz)", signalDbm: -52, noiseDbm: -94, txRate: 864, nearbyNetworks: [] },
+  };
+}
+
+/** Saves one scan the way runScan does: devices are judged against what's already known on that network. */
+function record(specs: Spec[], scan: number, when: string, cidrBase: string, routerMac: string, routerName: string, ssid: string) {
+  const net = network(cidrBase, `${cidrBase}.1`, ssid);
+  const identity: NetworkIdentity = { routerMac, cidr: net.cidr, wifiName: null, routerName };
+  const known = store.knownOn(identity);
+  const devices: Device[] = specs
+    .filter((s) => s.seen?.(scan) ?? true)
+    .map((s) => {
+      const k = known[s.mac];
+      const base = {
+        mac: s.mac,
+        ip: `${cidrBase}.${s.last}`,
+        hostname: s.host ?? null,
+        vendor: s.vendor ?? null,
+        randomizedMac: /^.[26ae]/.test(s.mac),
+        isGateway: s.mac === routerMac,
+        isSelf: !!s.self,
+        openPorts: s.portsAt?.(scan) ?? s.ports ?? [],
+        upnp: s.upnp,
+        mdnsServices: s.mdns ?? [],
+        ttl: s.self ? null : (s.ttl ?? null),
+        osGuess: s.os ?? (s.ttl === 128 ? "Windows" : s.ttl === 255 ? "Embedded device (printer, camera or network gear)" : s.ttl ? "Linux / Unix-like — includes Android, macOS and most smart-home gadgets" : null),
+        netbiosName: null,
+        snmp: null,
+        firstSeen: k?.seenHere ? k.firstSeen : when,
+        lastSeen: when,
+        trusted: s.trusted ?? false,
+        nickname: s.nickname ?? null,
+        isNew: !k?.seenHere,
+      };
+      return { ...base, kind: classifyDevice(base), riskScore: 0 };
+    });
+  const { findings, score } = analyze([], net, devices, store.hasPriorScanOn(identity));
+  for (const d of devices) d.riskScore = deviceRiskScore(d.mac, findings);
+  const knownNow: Record<string, KnownDevice> = Object.fromEntries(
+    devices.map((d) => [d.mac, { mac: d.mac, firstSeen: known[d.mac]?.firstSeen ?? when, lastSeen: when, lastIp: d.ip, trusted: d.trusted, nickname: d.nickname, hostname: d.hostname, upnpName: d.upnp?.friendlyName ?? null }]),
+  );
+  const started = new Date(Date.parse(when) - 41_000).toISOString();
+  store.recordScan(
+    { id: `demo-${routerMac}-${scan}`, networkId: "", startedAt: started, finishedAt: when, durationMs: 41_000, network: net, devices, findings, resolvedFindings: [], nmapUsed: true, score },
+    knownNow,
+    identity,
+  );
+}
+
+function printerDeepScan(): DeepScanResult {
+  const finished = at(0.05);
+  return {
+    mac: "00:00:5e:00:53:0e",
+    ip: "192.0.2.30",
+    startedAt: new Date(Date.parse(finished) - 152_000).toISOString(),
+    finishedAt: finished,
+    durationMs: 152_000,
+    ping: { sent: 20, received: 20, lossPct: 0, minMs: 2.1, avgMs: 3.4, maxMs: 7.9, jitterMs: 1.2, ttl: 255, duplicates: 0 },
+    osGuess: "Embedded device (printer, camera or network gear)",
+    openTcp: [
+      p(23, "Telnet", { banner: "Printer login:" }),
+      p(80, "HTTP", { product: "Embedded web server", source: "nmap" }),
+      p(443, "HTTPS"),
+      p(515, "LPD"),
+      p(631, "IPP", { product: "CUPS", version: "2.4", source: "nmap" }),
+      p(9100, "Raw printing"),
+    ],
+    udp: [
+      { port: 161, service: "SNMP", detail: "Answers with the default “public” community" },
+      { port: 5353, service: "mDNS", detail: "Announces itself as a printer" },
+    ],
+    names: [
+      { source: "mDNS", name: "office-printer.local" },
+      { source: "SNMP", name: "Example Printers LaserJet 400" },
+    ],
+    insights: [
+      { label: "What it is", text: "A network laser printer, going by its name, its printing ports and how it answers.", tone: "neutral" },
+      { label: "Telnet", text: "Telnet is open with a login prompt. Anyone on your network can try passwords on it.", tone: "bad" },
+      { label: "SNMP", text: "It shares its details with anyone who asks using the default community name.", tone: "warn" },
+      { label: "Connection", text: "Every ping answered, in 3 ms on average.", tone: "good" },
+    ],
+    findings: [],
+  };
+}
+
+try {
+  const server = await startServer({ port, dataDir, distDir: path.join(root, "dist"), demo: true });
+  const days = [9, 8, 7, 6, 5, 3, 2, 0.08];
+  for (const [i, d] of [10, 9].entries()) record(UPSTAIRS, i, at(d), "198.51.100", UPSTAIRS_ROUTER, "Mesh point", "Example Upstairs");
+  for (const [i, d] of days.entries()) record(HOME, i, at(d), "192.0.2", HOME_ROUTER, "Home router", "Example Home");
+  store.saveDeepResult(printerDeepScan());
+  for (const n of store.networks) store.renameNetwork(n.id, n.routerMac === HOME_ROUTER ? "Home" : "Upstairs");
+
+  console.log(`\n  🔍 Wi-Fi Detective demo, with made-up data, running at ${server.url}\n`);
+  const stop = () => {
+    server.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    process.exit(0);
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+} catch (e) {
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  throw e;
+}

@@ -31,6 +31,8 @@ export function DeviceDrawer({
   privResult,
   onClose,
   onGoToDhcp,
+  networkId,
+  elsewhere,
 }: {
   device: Device;
   findings: Finding[];
@@ -42,6 +44,10 @@ export function DeviceDrawer({
   privResult: PrivilegedScanResult | null;
   onClose: () => void;
   onGoToDhcp: () => void;
+  /** Where trust and nicknames are saved, if they're kept separately for each network */
+  networkId: string;
+  /** The network to join to scan this device, when this Mac isn't on it */
+  elsewhere?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(d.nickname ?? "");
@@ -63,7 +69,7 @@ export function DeviceDrawer({
 
   const save = (patch: Parameters<typeof updateDevice>[1]) => {
     setErr(null);
-    return updateDevice(d.mac, patch).catch((e: Error) => setErr(e.message));
+    return updateDevice(d.mac, { ...patch, networkId }).catch((e: Error) => setErr(e.message));
   };
 
   const mono = (v: React.ReactNode) => <span className="font-mono text-[13px]">{v}</span>;
@@ -190,13 +196,14 @@ export function DeviceDrawer({
         )}
       </DrawerSection>
 
-      {!d.isSelf && <DeepScanSection device={d} status={deepStatus} result={deepResult} busy={busy} tools={tools} />}
+      {!d.isSelf && <DeepScanSection device={d} status={deepStatus} result={deepResult} busy={busy} tools={tools} elsewhere={elsewhere} />}
       {!d.isSelf && tools.nmap.installed && (
         <PrivilegedSection
           device={d}
           request={privRequest}
           result={privResult}
           onGoToDhcp={onGoToDhcp}
+          elsewhere={elsewhere}
         />
       )}
     </dialog>

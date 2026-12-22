@@ -80,7 +80,8 @@ async function publicIp(): Promise<string | null> {
   }
 }
 
-export async function getNetworkInfo(): Promise<NetworkInfo> {
+/** The interface, address and range this Mac is using, and its router's address. Quick, and needs no permission. */
+export async function localNetwork() {
   const route = await defaultRoute();
   const ifaces = os.networkInterfaces();
   let ifaceName = route.iface;
@@ -99,8 +100,6 @@ export async function getNetworkInfo(): Promise<NetworkInfo> {
 
   const prefix = maskToPrefix(addr.netmask);
   const network = intToIp((ipToInt(addr.address) & ipToInt(addr.netmask)) >>> 0);
-  const [dns, wifi, pub] = await Promise.all([dnsServers(), wifiInfo(ifaceName), publicIp()]);
-
   return {
     interface: ifaceName,
     ip: addr.address,
@@ -108,6 +107,15 @@ export async function getNetworkInfo(): Promise<NetworkInfo> {
     netmask: addr.netmask,
     cidr: `${network}/${prefix}`,
     gateway: route.gateway,
+  };
+}
+
+export async function getNetworkInfo(): Promise<NetworkInfo> {
+  const local = await localNetwork();
+  const [dns, wifi, pub] = await Promise.all([dnsServers(), wifiInfo(local.interface), publicIp()]);
+
+  return {
+    ...local,
     dnsServers: dns,
     publicIp: pub,
     wifi,

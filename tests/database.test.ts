@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 
-const LATEST = 3;
+const LATEST = 5;
 const TABLES = ["devices", "scans", "observations", "services", "script_results", "findings"];
 
 /** The module keeps one database open, so every test loads its own copy. */
@@ -51,7 +51,7 @@ async function open(dir: string) {
 }
 
 describe("upgrading", () => {
-  for (const from of [1, 2]) {
+  for (const from of [1, 2, 3, 4]) {
     test(`version ${from} keeps every row and backs up the original`, async () => {
       const dir = oldData(from);
       const file = path.join(dir, "wifi-detective.db");
@@ -59,8 +59,14 @@ describe("upgrading", () => {
       await open(dir);
 
       const after = read(file, rows);
-      // Version 1 had no protocol column for script results; everything it recorded was TCP
-      const expected = { ...before, script_results: before.script_results!.map((r) => ({ proto: "tcp", ...r })) };
+      // Version 1 had no protocol column for script results; everything it recorded was TCP. Version 4 added a
+      // network to each scan, which the store fills in when it opens, and when each device's trust last changed.
+      const expected = {
+        ...before,
+        devices: before.devices!.map((r) => ({ updated_at: null, ...r })),
+        scans: before.scans!.map((r) => ({ network_id: null, ...r })),
+        script_results: before.script_results!.map((r) => ({ proto: "tcp", ...r })),
+      };
       assert.deepEqual(after, expected);
       assert.equal(read(file, version), LATEST);
       assert.deepEqual(read(file, (d) => d.prepare("PRAGMA foreign_key_check").all()), []);
@@ -79,6 +85,20 @@ describe("upgrading", () => {
       assert.deepEqual(read(upgraded, indexes), read(fresh, indexes));
     });
   }
+
+  test("version 4's Wi-Fi names become labels, and names you gave are kept as yours", async () => {
+    const file = await open(oldData(4));
+    read(file, (d) => {
+      assert.deepEqual(
+        d.prepare("SELECT id, name, name_source, router_mac, cidr FROM networks ORDER BY id").all().map((r) => ({ ...r })),
+        [
+          { id: "net-1", name: "Example router network", name_source: "router", router_mac: "00:00:5e:00:53:01", cidr: "192.0.2.0/24" },
+          { id: "net-2", name: "Example upstairs", name_source: "user", router_mac: "00:00:5e:00:53:11", cidr: "198.51.100.0/24" },
+        ],
+      );
+      assert.deepEqual(d.prepare("SELECT network_id, wifi_name FROM network_wifi_names").all().map((r) => ({ ...r })), [{ network_id: "net-2", wifi_name: "Example Wi-Fi" }]);
+    });
+  });
 
   test("deleting a scan still removes its details afterwards", async () => {
     const m = await load();
@@ -121,7 +141,7 @@ describe("opening", () => {
   });
 
   test("current data opens unchanged without a backup", async () => {
-    const dir = oldData(2);
+    const dir = oldData(4);
     const file = await open(dir);
     const [before, saved] = [read(file, rows), backups(dir)];
     await open(dir);

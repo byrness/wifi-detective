@@ -12,9 +12,11 @@
     "dev": "concurrently -k -n server,client -c cyan,magenta \"NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx watch server/index.ts\" \"vite\"",
     "build": "vite build",
     "start": "vite build && NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/index.ts",
-    "app:compile": "vite build && vite build -c vite.electron.config.ts && node electron/licenses.mjs",
+    "app:compile": "vite build && vite build -c vite.electron.config.ts && node electron/licenses.mjs && electron/wifi-name/build.sh",
     "app:start": "pnpm app:compile && electron .",
     "app:build": "pnpm app:compile && electron-builder --mac --publish never",
+    "demo": "vite build && NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/demo.ts",
+    "screenshots": "electron scripts/screenshots.mjs",
     "test": "node --disable-warning=ExperimentalWarning --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

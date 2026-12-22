@@ -20,6 +20,8 @@ import {
   privilegedFindings,
 } from "./scanner/privileged.ts";
 import { stopCommands } from "./scanner/util.ts";
+import { readConnection, sameConnection, watchNetworkChanges, type Connection } from "./scanner/connection.ts";
+import { readWifiName, requestWifiAccess, setWifiHelper, wifiNameStatus } from "./scanner/wifi-name.ts";
 import { store } from "./store.ts";
 import type { AppState, DeepScanStatus, ScanProgress } from "../shared/types.ts";
 
@@ -32,6 +34,14 @@ app.use(express.json());
 app.use((req, res, next) => {
   const host = (req.headers.host ?? "").replace(/:\d+$/, "");
   if (host !== "127.0.0.1" && host !== "localhost") return res.status(403).send("Forbidden");
+  next();
+});
+
+// The demo shows made-up data, so it must never scan or read the real network into it
+let demo = false;
+app.use((req, res, next) => {
+  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|settings\/wifi-access)$/;
+  if (demo && req.method === "POST" && scans.test(req.path)) return res.status(403).json({ error: "This is a demo with made-up data, so it doesn't scan." });
   next();
 });
 
@@ -57,11 +67,17 @@ function appState(): AppState {
     knownDeviceCount: Object.keys(store.known).length,
     deepScan: deep,
     deepResults: store.deepResults,
-    tools: toolStatus(),
+    // The demo describes a made-up computer, not this one
+    tools: demo ? { nmap: { installed: true, version: "7.95", path: null }, brew: true, checkedAt: new Date().toISOString() } : toolStatus(),
     privilegedRequests: store.privilegedRequests,
     privilegedResults: store.privilegedResults,
     dhcp: store.dhcp,
     networkCheckRequest: store.networkCheckRequest,
+    networks: store.networks,
+    currentNetworkId: store.currentNetworkId,
+    connection: store.connection,
+    settings: store.settings,
+    wifiName: wifiNameStatus(),
   };
 }
 
@@ -204,6 +220,30 @@ app.delete("/api/network/dhcp-check", (_req, res) => {
   res.json({ ok: true });
 });
 
+/** Looks up which network this Mac is on, and tells the dashboard if it changed. */
+let connection: Connection | null | undefined;
+let lookingUp = false;
+let retries = 0;
+async function watchConnection() {
+  if (lookingUp || closing) return;
+  lookingUp = true;
+  try {
+    const now = await readConnection();
+    if (now === undefined) {
+      // Just joined a network and the router isn't known yet: look again shortly, a few times
+      if (!closing && retries++ < 5) setTimeout(() => void watchConnection(), 2000);
+      return;
+    }
+    retries = 0;
+    if (sameConnection(now, connection)) return;
+    connection = now;
+    store.setConnection(now);
+    if (!closing) broadcast("state", appState());
+  } finally {
+    lookingUp = false;
+  }
+}
+
 /** Every few seconds, import any finished result file for a pending request. Only our own expected paths are read. */
 function importPrivilegedResults() {
   const requests = store.privilegedRequests;
@@ -250,12 +290,64 @@ function importPrivilegedResults() {
   }
   broadcast("state", appState());
 }
+// ---- Networks and settings
+app.get("/api/networks/:id", (req, res) => {
+  const view = store.view(req.params.id);
+  if (!view) return res.status(404).json({ error: "Unknown network" });
+  res.json(view);
+});
+
+// A name of the user's, or null to go back to the automatic one. Which network it is never changes.
+app.patch("/api/networks/:id", (req, res) => {
+  const raw = req.body?.name;
+  const name = typeof raw === "string" ? raw.trim() : raw === null ? null : undefined;
+  if (name === undefined || (name !== null && (!name || name.length > 64)))
+    return res.status(400).json({ error: "The name must be 1 to 64 characters, or null for the automatic name" });
+  if (!store.renameNetwork(req.params.id, name)) return res.status(404).json({ error: "Unknown network" });
+  broadcast("state", appState());
+  res.json({ ok: true });
+});
+
+app.delete("/api/networks/:id", (req, res) => {
+  if (scanning || deep) return res.status(409).json({ error: "Wait for the scan to finish first" });
+  if (!store.forgetNetwork(req.params.id)) return res.status(404).json({ error: "Unknown network" });
+  broadcast("state", appState());
+  res.json({ ok: true });
+});
+
+app.patch("/api/settings", (req, res) => {
+  const { trustScope, wifiNames } = req.body ?? {};
+  if (trustScope !== undefined && trustScope !== "shared" && trustScope !== "network")
+    return res.status(400).json({ error: "trustScope must be shared or network" });
+  if (wifiNames !== undefined && typeof wifiNames !== "boolean") return res.status(400).json({ error: "wifiNames must be boolean" });
+  if (wifiNames && !wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
+  store.updateSettings({ trustScope, wifiNames });
+  broadcast("state", appState());
+  res.json({ ok: true });
+});
+
+// Shows macOS's Location question. Only ever started by the user, from Settings.
+let asking = false;
+app.post("/api/settings/wifi-access", async (_req, res) => {
+  if (!wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
+  if (asking) return res.status(409).json({ error: "macOS is already asking" });
+  asking = true;
+  try {
+    const access = await requestWifiAccess();
+    broadcast("state", appState());
+    res.json({ access });
+  } finally {
+    asking = false;
+  }
+});
+
 app.patch("/api/devices/:mac", (req, res) => {
-  const { trusted, nickname } = req.body ?? {};
+  const { trusted, nickname, networkId } = req.body ?? {};
+  if (networkId !== undefined && typeof networkId !== "string") return res.status(400).json({ error: "networkId must be a string" });
   if (trusted !== undefined && typeof trusted !== "boolean") return res.status(400).json({ error: "trusted must be boolean" });
   if (nickname !== undefined && nickname !== null && (typeof nickname !== "string" || nickname.length > 64))
     return res.status(400).json({ error: "nickname must be a string ≤ 64 chars" });
-  if (!store.updateDevice(req.params.mac.toLowerCase(), { trusted, nickname })) return res.status(404).json({ error: "Unknown device" });
+  if (!store.updateDevice(req.params.mac.toLowerCase(), { trusted, nickname }, networkId)) return res.status(404).json({ error: "Unknown device" });
   broadcast("state", appState());
   res.json({ ok: true });
 });
@@ -267,6 +359,10 @@ export interface ServerOptions {
   dataDir: string;
   /** Folder with the built dashboard */
   distDir: string;
+  /** The helper app that reads the Wi-Fi name, in the Mac app only */
+  wifiHelper?: string;
+  /** Made-up data only: no scanning, and the real network isn't looked at */
+  demo?: boolean;
 }
 
 export interface RunningServer {
@@ -277,8 +373,10 @@ export interface RunningServer {
 }
 
 /** Opens the database and serves the API and dashboard on this computer only. Call once per process. */
-export async function startServer({ port, anyPortIfBusy, dataDir, distDir }: ServerOptions): Promise<RunningServer> {
+export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiHelper, demo: isDemo }: ServerOptions): Promise<RunningServer> {
+  demo = !!isDemo;
   setDataDir(dataDir);
+  setWifiHelper(wifiHelper ?? null);
   store.init(); // opens the database, runs migrations, imports the old JSON store once
 
   if (fs.existsSync(distDir)) {
@@ -300,8 +398,15 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir }: Ser
     return listen(0);
   });
   const importer = setInterval(importPrivilegedResults, 3000);
+  // macOS says when the network changes. The slow check is a backup for a change it doesn't report,
+  // such as a router replaced by one at the same address.
+  if (!demo) await watchConnection();
+  const watcher = demo ? { stop() {} } : watchNetworkChanges(() => void watchConnection());
+  const backup = setInterval(() => !demo && void watchConnection(), 60_000);
 
-  void detectTools().then((t) => {
+  // Learn whether Location access is still allowed (an update can reset it), without asking for anything
+  if (store.settings.wifiNames && !demo) void readWifiName().then(() => !closing && broadcast("state", appState()));
+  if (!demo) void detectTools().then((t) => {
     if (closing) return;
     broadcast("state", appState());
     console.log(t.nmap.installed ? `  nmap ${t.nmap.version} found at ${t.nmap.path}` : "  nmap not found — deep scans will use the built-in scanner only");
@@ -315,6 +420,8 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir }: Ser
       if (closing) return;
       closing = true;
       clearInterval(importer);
+      watcher.stop();
+      clearInterval(backup);
       stopCommands();
       server.close();
       server.closeAllConnections();
