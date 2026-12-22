@@ -1,0 +1,41 @@
+server/store.ts
+  s_ce71fe2124c175::t_4cc06fa9634fd9 827-842,891
+  s_ce71fe2124c175::t_55d0306a787461 898,902
+  s_ce71fe2124c175::t_4152fff624cd53 41-44,681-685,696-697,699,707-722,725-729,732-733,735-748,750-753,755-759,762-778,929-930,938
+shared/types.ts
+  s_ce71fe2124c175::t_55d0306a787461 121-124,128-131,133-134
+README.md
+  s_ce71fe2124c175::t_640da1f006b9f3 53,58,133
+tests/networks.test.ts
+  s_ce71fe2124c175::t_0b015162598105 121,123-136,140,142-147,151-155
+  s_ce71fe2124c175::t_4cc06fa9634fd9 52
+  s_ce71fe2124c175::t_3375f97e7ad991 156
+tests/database.test.ts
+  s_ce71fe2124c175::t_0b015162598105 8,54,66-67,89-102,144
+client/src/api.ts
+  s_ce71fe2124c175::t_55d0306a787461 97
+client/src/components/SettingsPanel.tsx
+  s_ce71fe2124c175::t_7f66dd808d07a2 12-14,39-58,92-95,104,202-203
+tests/fixtures/v4.sql
+  s_ce71fe2124c175::t_634057bf4cd68c 1-149
+server/app.ts
+  s_ce71fe2124c175::t_55d0306a787461 265,267-270
+server/db.ts
+  s_ce71fe2124c175::t_f9876764cb7ecd 200-219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "599dfd90524f1b046cfdf763704e0c35152a60d0",
+  "prompts": {},
+  "sessions": {
+    "s_ce71fe2124c175": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b3997b6-5096-4bcb-a569-b93eef8c77bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
