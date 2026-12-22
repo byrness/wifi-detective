@@ -50,7 +50,7 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 
 ### Several networks
 
-Each network you scan gets its own history, so a device that's normal on one network still shows as new on another. A network is its router's MAC address plus its address range: scans from them always go to it, whatever it's called. It's named after the router (with the address range added if another network already has that name) until you rename it under **Settings**. Renaming only changes the label. The picker above each page shows an earlier network's results; scans always check the network you're connected to.
+Each network you scan gets its own history, so a device that's normal on one network still shows as new on another. A network is its router's MAC address plus its address range: scans from them always go to it, whatever it's called. It's named after the router (with the address range added if another network already has that name) until you rename it under **Settings**. Renaming only changes the label. The picker above each page shows an earlier network's results; scans always check the network you're connected to. **Delete scans** (under **Scan history** or **Settings**) deletes everything saved about a network, after asking, so its next scan treats it as a network the app has never seen.
 
 Two other choices are under **Settings**:
 

@@ -154,6 +154,18 @@ test("networks", async (t) => {
     assert.deepEqual([net.name, net.nameSource], ["Example upstairs Wi-Fi", "wifi"]);
   });
 
+  await t.test("after its scans are deleted, a network starts fresh, as if it had never been scanned", () => {
+    const before = scan(UPSTAIRS, [OTHER_ROUTER, PRINTER, PHONE]);
+    assert.ok(store.forgetNetwork(before.networkId));
+    const again = scan(UPSTAIRS, [OTHER_ROUTER, PRINTER, PHONE]);
+    assert.notEqual(again.networkId, before.networkId);
+    assert.ok(again.devices.every((d) => d.isNew), "every device is new to it again");
+    assert.deepEqual(store.history.map((h) => h.id), [again.id]);
+    const net = store.networks.find((x) => x.id === again.networkId)!;
+    assert.deepEqual([net.nameSource, net.scanCount], ["router", 1]);
+    upstairs = again.networkId;
+  });
+
   await t.test("forgetting a network deletes its history but not devices seen elsewhere", () => {
     assert.ok(store.forgetNetwork(home));
     assert.deepEqual(store.networks.map((x) => x.id), [upstairs]);

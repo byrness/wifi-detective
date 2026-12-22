@@ -141,7 +141,13 @@ export function App() {
                   elsewhere={elsewhere}
                 />
               )}
-              {scan && shown && view === "history" && <HistoryChart history={shown.history} />}
+              {scan && shown && view === "history" && (
+                <HistoryChart
+                  history={shown.history}
+                  network={state.networks.find((n) => n.id === (elsewhere ? shownId : current))}
+                  onDeleted={() => setShownId(null)}
+                />
+              )}
             </main>
           </div>
         </>

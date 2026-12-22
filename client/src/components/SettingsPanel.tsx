@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { AppState, NetworkSummary, TrustScope } from "../../../shared/types.ts";
-import { forgetNetwork, renameNetwork, requestWifiAccess, updateSettings } from "../api.ts";
+import { renameNetwork, requestWifiAccess, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
+import { DeleteScans } from "./DeleteScans.tsx";
 import { Button, ErrorText, Section, cx, muted, rule, strong } from "./ui.tsx";
 
 export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: (id: string) => void }) {
@@ -26,7 +27,7 @@ export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: 
 }
 
 function NetworkRow({ network: n, connected, onForgot }: { network: NetworkSummary; connected: boolean; onForgot: (id: string) => void }) {
-  const [mode, setMode] = useState<"view" | "rename" | "forget">("view");
+  const [mode, setMode] = useState<"view" | "rename">("view");
   const [name, setName] = useState(n.name);
   const [err, setErr] = useState<string | null>(null);
   const act = (p: Promise<unknown>, after?: () => void) => {
@@ -104,25 +105,11 @@ function NetworkRow({ network: n, connected, onForgot }: { network: NetworkSumma
             {details}
           </div>
           {mode === "view" && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-start justify-end gap-2 has-[[role=alert]]:w-full">
               <Button onClick={() => setMode("rename")}>Rename</Button>
-              <Button onClick={() => setMode("forget")}>Forget</Button>
+              <DeleteScans network={n} onDeleted={onForgot} />
             </div>
           )}
-        </div>
-      )}
-      {mode === "forget" && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-3 dark:bg-red-950/40">
-          <p className="text-red-800 dark:text-red-300">
-            Delete all {n.scanCount} {n.scanCount === 1 ? "scan" : "scans"} of {n.name}? This can’t be undone.
-            {connected && " Its next scan starts it again."}
-          </p>
-          <div className="flex gap-2">
-            <Button className="bg-red-600! text-white! hover:bg-red-500!" onClick={() => act(forgetNetwork(n.id), () => onForgot(n.id))}>
-              Forget network
-            </Button>
-            <Button onClick={() => setMode("view")}>Cancel</Button>
-          </div>
         </div>
       )}
       {err && <ErrorText>{err}</ErrorText>}
