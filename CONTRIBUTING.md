@@ -98,4 +98,6 @@ Automated tests cover scoring, tracking findings between scans, keeping networks
 
 Keep each pull request to one change, and explain why it's needed. New dependencies need a good reason and a license that allows them to be included in the app. If your change affects how people use the app, update the README too.
 
+GitHub runs the type check, the tests, the Mac app build and a security scan on every pull request. They need to pass before it's merged.
+
 By contributing, you agree that your work is released under the project's [MIT license](LICENSE).
