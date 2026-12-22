@@ -50,7 +50,7 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 
 ### Several networks
 
-Each network you scan gets its own history, so a device that's normal on one network still shows as new on another. A network is its router's MAC address plus its address range: scans from them always go to it, whatever it's called. It's named after the router (with the address range added if another network already has that name) until you rename it under **Settings**. Renaming only changes the label. The picker above each page shows an earlier network's results; scans always check the network you're connected to. **Delete scans** (under **Scan history** or **Settings**) deletes everything saved about a network, after asking, so its next scan treats it as a network the app has never seen.
+Each network you scan gets its own history, so a device that's normal on one network still shows as new on another. A network is its router's MAC address plus its address range: scans from them always go to it, whatever it's called. It's named after the router (with the address range added if another network already has that name) until you rename it under **Settings**. Renaming only changes the label. The app follows the network your Mac is on and shows it automatically, even when you switch networks while it's open. On a network it hasn't scanned before, it says so and offers a scan. The picker above each page shows an earlier network's results; scans always check the network you're connected to. **Delete scans** (under **Scan history** or **Settings**) deletes everything saved about a network, after asking, so its next scan treats it as a network the app has never seen.
 
 Two other choices are under **Settings**:
 
@@ -132,6 +132,8 @@ flowchart TB
 6. **Analyze:** classify each device, apply the risk rules and calculate the score.
 7. **Save and compare:** work out which network this is from the router and address range, store the scan against it, then compare it with that network's previous scan to mark what's new and what's resolved.
 
+Between scans, the server keeps track of which network the Mac is on, in `server/scanner/connection.ts`. It runs `scutil` to hear from macOS when the network changes, then reads the router's MAC address (from the ARP table) and the address range, which takes about a tenth of a second and needs no permission. A check once a minute catches anything macOS doesn't announce. The dashboard uses this to show the connected network, or "not scanned yet".
+
 A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It checks known and common ports gently first, because small devices ignore many connections when they arrive quickly, then sweeps every port. Only one scan of either kind runs at a time. Privileged scans run outside the app, in your Terminal.
 
 ### Where things are
@@ -150,6 +152,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/scanner/scan.ts` | Runs the steps above in order |
 | `server/scanner/network.ts`, `discovery.ts` | Network details and finding devices |
 | `server/scanner/access.ts` | Checks that macOS allows access to the local network |
+| `server/scanner/connection.ts` | Which network the Mac is on, and listening for network changes |
 | `server/scanner/wifi-name.ts` | Runs the Wi-Fi name helper, when that setting is on |
 | `server/scanner/ports.ts`, `tcp.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
 | `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |
