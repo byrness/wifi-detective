@@ -4,9 +4,20 @@
     {
       "name": "wifi-detective",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["start"],
+      "runtimeArgs": [
+        "start"
+      ],
       "port": 4545,
       "url": "http://127.0.0.1:4545"
+    },
+    {
+      "name": "demo",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "demo"
+      ],
+      "port": 4550,
+      "url": "http://127.0.0.1:4550"
     }
   ]
 }

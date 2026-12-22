@@ -8,7 +8,7 @@ A Mac app, built with [Electron](https://www.electronjs.org), that scans your ho
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-  <img src="docs/screenshots/overview-light.png" alt="The overview: a security score of 62 out of 100, 12 devices online with 1 new, and a map of which addresses on the network answered">
+  <img src="docs/screenshots/overview-light.png" alt="The overview: a security score of 53 out of 100, 12 devices online with 1 new, and a map of which addresses on the network answered">
 </picture>
 
 <table>
@@ -17,10 +17,10 @@ A Mac app, built with [Electron](https://www.electronjs.org), that scans your ho
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/findings-dark.png">
-  <img src="docs/screenshots/findings-light.png" alt="The Findings page listing five issues by severity, from Telnet open on a printer to a camera's video stream">
+  <img src="docs/screenshots/findings-light.png" alt="The Findings page listing seven issues by severity, from Telnet open on a printer to ports the router opens to the internet">
 </picture>
 
-**Findings** ranks what to look at first, says why it matters and what to do, and notes what's new or fixed since the last scan.
+**Findings** ranks what to look at first, says why it matters and what to do, and notes what's new or fixed since the last scan. You can accept the ones you've decided to live with.
 
 </td>
 <td width="50%" valign="top">
@@ -30,7 +30,7 @@ A Mac app, built with [Electron](https://www.electronjs.org), that scans your ho
   <img src="docs/screenshots/devices-light.png" alt="The Devices page listing each device with its type, address, open ports and whether it's trusted">
 </picture>
 
-**Devices** shows everything that answered, sorted by type, with its open ports and whether you've marked it as trusted.
+**Devices** shows everything that answered, sorted by type, with its open ports and whether you've marked it as trusted. Devices that have gone offline are listed too.
 
 </td>
 </tr>
@@ -42,7 +42,7 @@ A Mac app, built with [Electron](https://www.electronjs.org), that scans your ho
   <img src="docs/screenshots/device-light.png" alt="A printer's device panel, with a high-severity Telnet issue, a Trust button and its identity details">
 </picture>
 
-**A device's panel** gives its issues, how it was identified and its open ports, and lets you trust or name it.
+**A device's panel** gives its issues, how it was identified and its open ports, and lets you trust it, name it, correct its type or add a note. A timeline shows when it came and went.
 
 </td>
 <td width="50%" valign="top">
@@ -96,13 +96,15 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 
 | Area | How |
 | --- | --- |
-| **Device discovery** | Ping sweep of your subnet + ARP table, Bonjour/mDNS browsing, UPnP/SSDP discovery, reverse DNS via your router |
+| **Device discovery** | Ping sweep of your subnet + ARP table, Bonjour/mDNS browsing, UPnP/SSDP discovery, reverse DNS via your router, and IPv6 neighbors |
 | **Identification** | MAC manufacturer lookup (IEEE OUI database), hostnames, advertised services, UPnP model info, HTTP page titles |
 | **Risky services** | SNMP with the default `public` community, NetBIOS names, and TCP probes of ~30 common ports: Telnet, FTP, RDP, VNC, exposed databases, Docker API, TR-069, camera/DVR ports… |
 | **Wi-Fi security** | Encryption mode (open / WEP / WPA / WPA2 / WPA3), signal strength, nearby open networks |
 | **Network anomalies** | One MAC claiming several IPs (possible ARP spoofing), DNS pointing at an unexpected local server, UPnP port-forwarding on the router, router admin over plain HTTP |
+| **Open to the internet** | Asks the router over UPnP which ports it forwards and to which device. It only reads the list. Some routers don't share it, or leave out ports opened by hand, and the app says when it couldn't get it |
+| **IPv6** | Finds devices' IPv6 addresses and tries the same ports over IPv6, since a port can be closed on IPv4 and open there |
 | **Software versions** | When nmap is installed, every scan identifies the software and version on each open port and checks it against a small built-in list of well-known vulnerabilities (offline; nothing is sent anywhere) |
-| **Change tracking** | Remembers every device it has seen; new devices since the last scan are flagged until you mark them **trusted** |
+| **Change tracking** | Remembers every device it has seen; new ones stay flagged until you **trust** them or mark them as **reviewed**, even if they leave |
 | **Several networks** | Keeps each network's scans, history and findings apart, and lets you switch between them (see below) |
 
 ### Several networks
@@ -119,6 +121,20 @@ Two other choices are under **Settings**:
 - **Trusted devices and nicknames** apply on every network by default. They can be kept separate for each network instead, for example when you scan a network you share with other people.
 - **Wi-Fi network names** are off by default. Turned on, scans record the Wi-Fi name and list it with the network, and a network with an automatic name takes the first Wi-Fi name seen. Wi-Fi names are only labels, so a router's 2.4 GHz and 5 GHz names stay one network, while a guest network on its own address range is a network of its own. macOS only gives Wi-Fi names to apps with Location access, so turning this on in the Mac app makes macOS ask once. A small helper app inside Wi-Fi Detective (`Contents/Helpers`) asks for the access and reads only the network name, never your location. Because the app isn't signed by a registered Apple developer, macOS may ask again after an update. Browser mode can't read the name, so it always uses the router.
 
+### Automatic scans and notifications
+
+Under **Settings**, you can have a network scanned every hour, 6 hours or day. It's off until you turn it on for that network, so your Mac never scans one you haven't chosen. Scans run while your Mac is awake, connected to that network, and the app (or the server, in browser mode) is running.
+
+In the Mac app, **Keep running in the menu bar** lets it carry on after you close the window. It also sends a notification when a scan finds a new device or a new issue of medium severity or higher. You can turn notifications off.
+
+### Accepting a finding
+
+Some findings are fine as they are, such as a camera's video stream you use. **Accept this finding** moves it to its own list and stops it lowering the score, on that network only. If its details or severity change, it counts again. New devices can't be accepted: trust them or mark them as reviewed instead.
+
+### Saving a report
+
+**Save report** on the overview makes a single web page with the score, findings and devices, to keep or to send to someone who's helping you. It leaves out names and addresses unless you choose otherwise, listing devices as "Printer 1". The full version is a map of your network, so be careful who gets it.
+
 ### Deep scan
 
 Open any device and press **Run deep scan** (usually two to three minutes) to dig further:
@@ -130,6 +146,8 @@ Open any device and press **Run deep scan** (usually two to three minutes) to di
 - **Privileged scan (optional, needs nmap):** some checks need root: scanning the top 100 UDP ports, OS fingerprinting, and finding every DHCP server on the network (a second one is a classic man-in-the-middle setup). The app never runs as root. Instead, **Prepare command** gives you a `sudo nmap …` command to run yourself in Terminal. When nmap finishes writing its result file, the app imports it automatically and shows the OS fingerprint, open UDP services and any findings (TFTP, IPMI, outdated software). Its DHCP result goes to the dashboard (below).
 - **DHCP check (network-wide, needs nmap):** the "DHCP servers" section lists every DHCP server found and when it was checked. Any server other than your router becomes a high-severity finding on the dashboard and lowers the score. **Check now** gives a quick `sudo nmap --script broadcast-dhcp-discover` command (about 10 seconds); every privileged device scan also updates it. A check older than 7 days is marked "Not checked recently" and stops counting toward findings and the score.
 - Explains what it found in plain language, flags extra risks (open SNMP, network ADB, hidden Telnet), and links to a lookup of the manufacturer prefix.
+
+Issues from a deep or privileged scan join the main findings and the score for 30 days, unless a later network scan shows they're gone.
 
 Each scan produces a 0–100 security score, a prioritized list of findings with fixes, and a history chart.
 
@@ -173,7 +191,7 @@ flowchart TB
 | Data | `~/Library/Application Support/Wi-Fi Detective/data` | `data/`, or the folder in `WIFI_DETECTIVE_DATA` |
 
 - **Scanning stays in the main process,** so macOS links the local network permission to Wi-Fi Detective itself.
-- **It only scans while it's open.** Closing the window quits the app. If a scan is running, it asks first, then stops any `ping` or nmap commands it started.
+- **It only scans while it's running.** Closing the window quits the app, unless you've chosen to keep it in the menu bar (`electron/tray.ts`). If a scan is running, quitting asks first, then stops any `ping` or nmap commands it started.
 - **Only one copy runs at a time,** because two would share one database. Opening it again brings the first window forward.
 
 `pnpm app:build` packages it in five steps:
@@ -188,13 +206,13 @@ flowchart TB
 
 1. **Read the network:** find the router, subnet, DNS servers and Wi-Fi settings using macOS commands. Then confirm macOS allows access to the local network, and stop if it doesn't.
 2. **Listen:** collect Bonjour and UPnP announcements. This comes first because replies are easy to miss once the ping sweep starts.
-3. **Sweep:** ping every address (at most a /24, so 254 hosts), then read the ARP table to match IP addresses to MAC addresses.
+3. **Sweep:** ping every address (at most a /24, so 254 hosts), then read the ARP table to match IP addresses to MAC addresses. Then ask IPv6 devices to answer, and match their addresses the same way.
 4. **Identify:** look up names, manufacturers and NetBIOS and SNMP replies.
-5. **Check ports:** try about 30 common TCP ports on each device. If nmap is installed, it then identifies the software on the open ones.
+5. **Check ports:** try about 30 common TCP ports on each device. Devices with an IPv6 address are tried over that too. If nmap is installed, it then identifies the software on the open ones.
 6. **Analyze:** classify each device, apply the risk rules and calculate the score.
 7. **Save and compare:** work out which network this is from the router and address range, store the scan against it, then compare it with that network's previous scan to mark what's new and what's resolved.
 
-Between scans, the server keeps track of which network the Mac is on, in `server/scanner/connection.ts`. It runs `scutil` to hear from macOS when the network changes, then reads the router's MAC address (from the ARP table) and the address range, which takes about a tenth of a second and needs no permission. A check once a minute catches anything macOS doesn't announce. The dashboard uses this to show the connected network, or "not scanned yet".
+Between scans, the server keeps track of which network the Mac is on, in `server/scanner/connection.ts`. It runs `scutil` to hear from macOS when the network changes, then reads the router's MAC address (from the ARP table) and the address range, which takes about a tenth of a second and needs no permission. A check once a minute catches anything macOS doesn't announce, and starts an automatic scan if one is due. The dashboard uses this to show the connected network, or "not scanned yet".
 
 A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It checks known and common ports gently first, because small devices ignore many connections when they arrive quickly, then sweeps every port. Only one scan of either kind runs at a time. Privileged scans run outside the app, in your Terminal.
 
@@ -203,7 +221,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | Path | What it does |
 | --- | --- |
 | `client/src/` | React dashboard. `views.ts` lists its pages, and `api.ts` handles all communication with the server |
-| `electron/` | The Mac app: window, menus, icon, license notices and packaging checks. `wifi-name/` is the helper that reads the Wi-Fi name |
+| `electron/` | The Mac app: window, menus, menu bar icon, notifications, icon, license notices and packaging checks. `wifi-name/` is the helper that reads the Wi-Fi name |
 | `electron-builder.yml`, `vite.electron.config.ts` | How the Mac app is bundled and packaged |
 | `.github/workflows/` | `checks.yml` tests every pull request and builds the Mac app, `codeql.yml` looks for security problems, and `release.yml` builds and checks the installer for a release |
 | `tests/` | Automated tests, using made-up devices and databases |
@@ -211,14 +229,18 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/app.ts` | API routes, live updates and importing privileged scan results |
 | `server/index.ts` | Starts the server for browser mode |
 | `server/store.ts`, `server/db.ts` | Saving and reading scans, database setup, upgrades and backups |
+| `server/schedule.ts` | When an automatic scan is due, and what a notification says |
+| `server/report.ts` | The saved report, with or without names and addresses |
 | `server/scanner/scan.ts` | Runs the steps above in order |
 | `server/scanner/network.ts`, `discovery.ts` | Network details and finding devices |
+| `server/scanner/ipv6.ts`, `upnp.ts` | IPv6 neighbors, and the router's list of forwarded ports |
 | `server/scanner/access.ts` | Checks that macOS allows access to the local network |
 | `server/scanner/connection.ts` | Which network the Mac is on, and listening for network changes |
 | `server/scanner/wifi-name.ts` | Runs the Wi-Fi name helper, when that setting is on |
 | `server/scanner/ports.ts`, `tcp.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
 | `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |
 | `server/scanner/deep.ts`, `privileged.ts` | Single-device deep scans, and `sudo` commands and their results |
+| `server/scanner/merge.ts` | Which deep and privileged scan findings still count |
 
 ### Design choices
 
@@ -226,7 +248,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 - **A blocked scan never looks like a clean one.** If macOS refuses local network access, the scan stops and saves nothing, instead of giving a good score to a network it couldn't check.
 - **The app window is just a web page.** It runs in Electron's sandbox with no access to Node or your files, can't use any permission except copying to the clipboard, and opens links in your normal browser.
 - **nmap is optional.** The built-in scanner works alone, and nmap adds detail to what it finds.
-- **Scan data stays on your machine.** The server makes one request to the internet per scan, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. The dashboard loads nothing from other sites; the research links open one only when you click them.
+- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. The dashboard loads nothing from other sites; the research links open one only when you click them.
 - **Findings have stable IDs**, such as `port:<mac>:23`, which is how the app can tell a new issue from an ongoing or resolved one.
 
 ## Notes
@@ -246,8 +268,8 @@ Bug reports, new checks and fixes are welcome. Start with the [contributing guid
 
 ## Releasing
 
-1. Change `version` in `package.json`, and commit it.
-2. Push a matching tag, such as `v0.2.0`.
+1. Change `version` in `package.json` in a pull request, and merge it once its checks pass. `main` only accepts changes this way.
+2. Update your local `main`, then tag that commit with the matching version, such as `v0.2.0`, and push the tag.
 3. GitHub Actions runs the tests, builds the installer, runs `electron/check-package.sh` on it, and creates a draft release. Check the draft, then publish it.
 
 ## Credits

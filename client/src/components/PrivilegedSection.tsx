@@ -12,8 +12,11 @@ export function PrivilegedSection({
   result,
   onGoToDhcp,
   elsewhere,
+  listed,
 }: {
   device: Device;
+  /** Findings already shown at the top of the panel */
+  listed: Set<string>;
   request: PrivilegedRequest | null;
   result: PrivilegedScanResult | null;
   onGoToDhcp: () => void;
@@ -27,11 +30,13 @@ export function PrivilegedSection({
     preparePrivilegedScan(d.mac).catch((e: Error) => setErr(e.message));
   };
 
-  if (elsewhere)
+  // A device that isn't answering, or has no IPv4 address, can't be scanned now, but earlier results still help
+  const unreachable = elsewhere ? `Connect to ${elsewhere} to run it again.` : d.offline ? "This device didn’t answer the latest scan, so it can’t be run again now." : d.ip.includes(":") ? "This needs an IPv4 address." : null;
+  if (unreachable && !request)
     return result ? (
       <DrawerSection title="Privileged scan">
-        <p className="leading-6">Connect to {elsewhere} to run it again.</p>
-        <PrivilegedResults r={result} />
+        <p className="leading-6">{unreachable}</p>
+        <PrivilegedResults r={result} listed={listed} />
       </DrawerSection>
     ) : null;
   return (
@@ -58,7 +63,7 @@ export function PrivilegedSection({
           note="You can close this panel. Results are imported automatically when nmap finishes."
         />
       )}
-      {result && !request && <PrivilegedResults r={result} />}
+      {result && !request && <PrivilegedResults r={result} listed={listed} />}
     </DrawerSection>
   );
 }
@@ -92,14 +97,14 @@ function fmtElapsed(s: number) {
   return m ? `${m}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`;
 }
 
-function PrivilegedResults({ r }: { r: PrivilegedScanResult }) {
+function PrivilegedResults({ r, listed }: { r: PrivilegedScanResult; listed: Set<string> }) {
   return (
     <div className="space-y-7">
       <p className={muted}>
         Imported {timeAgo(r.finishedAt)}. nmap ran for {r.durationMs < 60_000 ? "less than a minute" : `${Math.round(r.durationMs / 60_000)} min`}.
         {r.dhcpChecked && " It also checked your whole network for DHCP servers. That result is on the main page."}
       </p>
-      <IssueList findings={r.findings} />
+      <IssueList findings={r.findings.filter((f) => !listed.has(f.id))} />
 
       <div>
         <SubHeading>Operating system fingerprint</SubHeading>

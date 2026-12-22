@@ -22,8 +22,11 @@ export function DeepScanSection({
   busy,
   tools,
   elsewhere,
+  listed,
 }: {
   device: Device;
+  /** Findings already shown at the top of the panel */
+  listed: Set<string>;
   status: DeepScanStatus | null;
   result: DeepScanResult | null;
   busy: boolean;
@@ -33,6 +36,13 @@ export function DeepScanSection({
 }) {
   const [err, setErr] = useState<string | null>(null);
   const running = status?.mac === d.mac;
+  const unreachable = elsewhere
+    ? `Connect to ${elsewhere} to ${result ? "run it again" : "run a deep scan"}.`
+    : d.offline
+      ? "This device didn’t answer the latest scan. Scan the network again when it’s on, then run a deep scan."
+      : d.ip.includes(":")
+        ? "Deep scans need an IPv4 address, and this device only has IPv6."
+        : null;
 
   const run = () => {
     setErr(null);
@@ -44,7 +54,7 @@ export function DeepScanSection({
       title="Deep scan"
       action={
         !running &&
-        !elsewhere && (
+        !unreachable && (
           <Button onClick={run} disabled={busy}>
             {result ? "Run again" : "Run deep scan"}
           </Button>
@@ -55,7 +65,7 @@ export function DeepScanSection({
         <Progress message={status.progress.message} percent={status.progress.percent} />
       ) : (
         !result &&
-        !elsewhere && (
+        !unreachable && (
           <p className="leading-6">
             Tries all 65,535 TCP ports, asks the device to identify itself over UDP, and works out its likely operating system. Usually takes
             two to three minutes.
@@ -63,15 +73,16 @@ export function DeepScanSection({
         )
       )}
       {err && <ErrorText>{err}</ErrorText>}
-      {elsewhere && <p className="leading-6">Connect to {elsewhere} to {result ? "run it again" : "run a deep scan"}.</p>}
-      {!running && !elsewhere && <NmapNotice tools={tools} />}
-      {result && !running && <Results d={d} r={result} />}
+      {unreachable && !running && <p className="leading-6">{unreachable}</p>}
+      {!running && !unreachable && <NmapNotice tools={tools} />}
+      {result && !running && <Results d={d} r={result} listed={listed} />}
       {!d.randomizedMac && <Research oui={d.mac.slice(0, 8).toUpperCase()} />}
     </DrawerSection>
   );
 }
 
-function Results({ d, r }: { d: Device; r: DeepScanResult }) {
+function Results({ d, r, listed }: { d: Device; r: DeepScanResult; listed: Set<string> }) {
+  const others = r.findings.filter((f) => !listed.has(f.id));
   const p = r.ping;
   return (
     <div className="space-y-7">
@@ -79,7 +90,12 @@ function Results({ d, r }: { d: Device; r: DeepScanResult }) {
         Last run {timeAgo(r.finishedAt)}, took {Math.round(r.durationMs / 1000)}s
         {r.ip !== d.ip && `. The device was at ${r.ip}`}
       </p>
-      <IssueList findings={r.findings} />
+      {others.length > 0 && (
+        <div className="space-y-4">
+          <p className={muted}>Found then, but no longer counted: a newer scan shows it’s gone, or this scan is over 30 days old.</p>
+          <IssueList findings={others} />
+        </div>
+      )}
 
       <ul className="space-y-4">
         {r.insights.map((i) => (

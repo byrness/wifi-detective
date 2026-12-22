@@ -5,6 +5,7 @@ import { DeviceDrawer } from "./components/DeviceDrawer.tsx";
 import { DevicesPanel, type DeviceFilter } from "./components/DevicesPanel.tsx";
 import { FindingsPanel } from "./components/FindingsPanel.tsx";
 import { Header } from "./components/Header.tsx";
+import { ReportCard } from "./components/ReportCard.tsx";
 import { HistoryChart } from "./components/HistoryChart.tsx";
 import { DhcpPanel, NetworkPanel } from "./components/NetworkPanel.tsx";
 import { NetworkBar } from "./components/NetworkBar.tsx";
@@ -45,7 +46,7 @@ export function App() {
 
   const actionable = useMemo(() => (scan?.findings ?? []).filter((f) => ["critical", "high", "medium"].includes(f.severity)), [scan]);
   const risky = useMemo(() => new Set(actionable.map((f) => f.deviceMac).filter(Boolean)), [actionable]);
-  const selected = scan?.devices.find((d) => d.mac === selectedMac);
+  const selected = scan && [...scan.devices, ...scan.offlineDevices].find((d) => d.mac === selectedMac);
 
   const onScan = () => {
     setError(null);
@@ -117,6 +118,7 @@ export function App() {
               ) : view === "overview" ? (
                 <>
                   <Summary {...status} scan={scan} issues={actionable.length} risky={risky} onSelect={setSelectedMac} />
+                  <ReportCard networkId={scan.networkId} />
                   <p className={cx("mt-8", muted)}>Wi-Fi Detective only listens on this computer, and your scan data stays here.</p>
                 </>
               ) : (
@@ -124,11 +126,19 @@ export function App() {
               )}
               {view === "settings" && <SettingsPanel state={state} onForgot={(id) => id === shownId && setShownId(null)} />}
               {scan && shown && view === "findings" && (
-                <FindingsPanel findings={scan.findings} resolved={scan.resolvedFindings ?? []} devices={scan.devices} onSelectDevice={setSelectedMac} />
+                <FindingsPanel
+                  findings={scan.findings}
+                  accepted={scan.acceptedFindings}
+                  resolved={scan.resolvedFindings}
+                  devices={[...scan.devices, ...scan.offlineDevices]}
+                  networkId={scan.networkId}
+                  onSelectDevice={setSelectedMac}
+                />
               )}
               {scan && shown && view === "devices" && (
                 <DevicesPanel
                   devices={scan.devices}
+                  offline={scan.offlineDevices}
                   risky={risky}
                   query={query}
                   kind={kind}
@@ -139,7 +149,7 @@ export function App() {
                   onSelect={setSelectedMac}
                 />
               )}
-              {scan && shown && view === "network" && <NetworkPanel net={scan.network} />}
+              {scan && shown && view === "network" && <NetworkPanel net={scan.network} devices={scan.devices} onSelect={setSelectedMac} />}
               {scan && shown && view === "dhcp" && (
                 <DhcpPanel
                   dhcp={shown.dhcp}
@@ -166,6 +176,8 @@ export function App() {
           key={selected.mac}
           device={selected}
           findings={scan.findings.filter((f) => f.deviceMac === selected.mac)}
+          accepted={scan.acceptedFindings.filter((f) => f.deviceMac === selected.mac)}
+          scanId={scan.id}
           deepStatus={state.deepScan}
           deepResult={shown.deepResults[selected.mac] ?? null}
           busy={busy}

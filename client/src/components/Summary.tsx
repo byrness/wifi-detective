@@ -73,7 +73,7 @@ export function Summary({
   const { scan, scanning, blocked, error } = status;
   const count = (test: (d: Device) => boolean) => scan?.devices.filter(test).length ?? 0;
   const untrusted = count((d) => !d.trusted);
-  const arrivals = count((d) => d.isNew);
+  const arrivals = count((d) => d.isNew) + (scan?.offlineDevices.filter((d) => d.isNew).length ?? 0);
   const failure = error && (
     <p role="alert" className="mt-3 text-red-400">
       The scan failed: {error}

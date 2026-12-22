@@ -22,6 +22,21 @@ export interface NetworkInfo {
   dnsServers: string[];
   publicIp: string | null;
   wifi: WifiInfo | null;
+  /** Missing on scans saved before IPv6 was checked */
+  ipv6?: { enabled: boolean; /** This Mac has an address that works on the internet, so devices here can too */ global: boolean };
+  /** Ports the router forwards from the internet, as it lists them over UPnP. Null if it didn't give a list */
+  portForwards?: PortForward[] | null;
+}
+
+/** One port the router passes from the internet to a device here */
+export interface PortForward {
+  protocol: "TCP" | "UDP";
+  externalPort: number;
+  ip: string;
+  internalPort: number;
+  enabled: boolean;
+  /** What the program that asked for it calls itself */
+  description: string;
 }
 
 export interface OpenPort {
@@ -34,11 +49,15 @@ export interface OpenPort {
   extrainfo?: string | null;
   cpe?: string | null;
   source?: "builtin" | "nmap";
+  /** Set when it answers over IPv6: as well as IPv4, or only there */
+  ipv6?: "also" | "only";
 }
 
 export interface Device {
   mac: string;
+  /** Its IPv4 address, or an IPv6 one if that's all it uses */
   ip: string;
+  ipv6?: string[];
   hostname: string | null;
   vendor: string | null;
   randomizedMac: boolean;
@@ -47,7 +66,10 @@ export interface Device {
   openPorts: OpenPort[];
   upnp?: { friendlyName?: string; manufacturer?: string; model?: string; server?: string; igd?: boolean };
   mdnsServices: string[];
+  /** The type you chose, or the detected one */
   kind: DeviceKind;
+  /** The detected type */
+  autoKind?: DeviceKind;
   ttl: number | null;
   osGuess: string | null;
   netbiosName: string | null;
@@ -58,7 +80,11 @@ export interface Device {
   lastSeen: string;
   trusted: boolean;
   nickname: string | null;
+  note?: string | null;
+  /** Not trusted or reviewed yet, and joined since the network's first scan (or this is its first scan) */
   isNew: boolean;
+  /** It didn't answer the latest scan. What's shown is from the last scan that found it */
+  offline?: boolean;
   riskScore: number;
 }
 
@@ -86,6 +112,15 @@ export interface Finding {
   /** When this finding (same id) was first seen in an unbroken run of scans */
   firstSeenAt?: string;
   isNew?: boolean;
+  /** The facts this rests on, such as a software version. If they change, accepting it no longer applies */
+  basis?: string;
+  /** The device name used in the text */
+  subject?: string;
+  /** Set when it came from a scan of one device, rather than the network scan */
+  from?: { scan: "deep" | "privileged"; at: string };
+  accepted?: { at: string; note: string | null };
+  /** You accepted this before, but its severity or the facts behind it have changed */
+  changedSinceAccepted?: boolean;
 }
 
 export interface ScanResult {
@@ -100,9 +135,16 @@ export interface ScanResult {
   findings: Finding[];
   /** Findings present in the previous network scan that are gone now */
   resolvedFindings: Finding[];
+  /** Findings you've chosen to live with. They don't count toward the score */
+  acceptedFindings: Finding[];
+  /** Devices seen on this network before that didn't answer this scan, latest first */
+  offlineDevices: Device[];
   nmapUsed: boolean;
   score: number;
 }
+
+/** A scan as it's first saved, before it's combined with what else is known */
+export type NewScan = Omit<ScanResult, "acceptedFindings" | "offlineDevices">;
 
 export interface ScanProgress {
   phase: string;
@@ -136,6 +178,19 @@ export interface NetworkSummary {
   firstSeen: string;
   lastSeen: string;
   scanCount: number;
+  /** Hours between automatic scans while this Mac is on it, or 0 for none */
+  autoScanHours: AutoScanHours;
+}
+
+export const AUTO_SCAN_HOURS = [0, 1, 6, 24] as const;
+export type AutoScanHours = (typeof AUTO_SCAN_HOURS)[number];
+
+/** What happened to one device over this network's scans */
+export interface DeviceTimeline {
+  /** Every scan since the device was first found, oldest first */
+  scans: { at: string; seen: boolean }[];
+  /** Latest first */
+  events: { at: string; text: string }[];
 }
 
 /** known: on a saved network. new: on a network not scanned yet. offline: on none. checking: not looked yet */
@@ -148,6 +203,10 @@ export interface Settings {
   trustScope: TrustScope;
   /** Read the Wi-Fi network name, which needs Location access in the Mac app */
   wifiNames: boolean;
+  /** Mac app only: show a notification when a scan finds something new */
+  notifications: boolean;
+  /** Mac app only: keep running in the menu bar when the window is closed */
+  menuBar: boolean;
 }
 
 export type LocationAccess = "allowed" | "denied" | "not-asked" | "restricted";
@@ -188,6 +247,8 @@ export interface AppState {
   connection: ConnectionStatus;
   settings: Settings;
   wifiName: WifiNameStatus;
+  /** Set in the Mac app, which can show notifications and stay in the menu bar */
+  desktop: { notificationProblem: string | null } | null;
 }
 
 // ---------- Deep scan ----------

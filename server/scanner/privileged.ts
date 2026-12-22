@@ -202,6 +202,7 @@ export function privilegedFindings(r: Omit<PrivilegedScanResult, "findings">, na
       detail: `${r.ip}:${u.port}/udp — ${rule.why}`,
       recommendation: rule.fix,
       deviceMac: r.mac,
+      subject: name,
     });
   }
   out.push(...versionFindings(r.mac, name, r.ip, r.tcp));

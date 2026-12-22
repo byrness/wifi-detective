@@ -22,8 +22,11 @@ import {
 import { stopCommands } from "./scanner/util.ts";
 import { readConnection, sameConnection, watchNetworkChanges, type Connection } from "./scanner/connection.ts";
 import { readWifiName, requestWifiAccess, setWifiHelper, wifiNameStatus } from "./scanner/wifi-name.ts";
+import { KIND_LABEL } from "../shared/labels.ts";
+import { buildReport } from "./report.ts";
+import { describeNews, scanDue, type News } from "./schedule.ts";
 import { store } from "./store.ts";
-import type { AppState, DeepScanStatus, ScanProgress } from "../shared/types.ts";
+import { AUTO_SCAN_HOURS, type AppState, type DeepScanStatus, type DeviceKind, type ScanProgress } from "../shared/types.ts";
 
 const HOST = "127.0.0.1"; // localhost only — never exposed to the LAN
 
@@ -50,11 +53,21 @@ let networkBlocked = false;
 let progress: ScanProgress | null = null;
 let deep: DeepScanStatus | null = null;
 let closing = false;
+/** Set in the Mac app, which shows notifications and the menu bar item */
+let desktop: DesktopHooks | null = null;
+let notificationProblem: string | null = null;
 const clients = new Set<Response>();
 
 function broadcast(event: string, data: unknown) {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const c of clients) c.write(msg);
+}
+
+/** Tells every open dashboard, and the Mac app's menu bar item, that something changed. */
+function publishState() {
+  const state = appState();
+  broadcast("state", state);
+  desktop?.onState(state);
 }
 
 function appState(): AppState {
@@ -78,6 +91,7 @@ function appState(): AppState {
     connection: store.connection,
     settings: store.settings,
     wifiName: wifiNameStatus(),
+    desktop: desktop && { notificationProblem },
   };
 }
 
@@ -116,16 +130,31 @@ function startScan(): boolean {
     progress = p;
     broadcast("progress", p);
   })
-    .then(() => {
+    .then((result) => {
       networkBlocked = false;
+      if (!desktop || closing || !store.settings.notifications) return;
+      const name = store.networks.find((n) => n.id === result.networkId)?.name ?? "your network";
+      const news = describeNews(store.news(result.networkId), name);
+      if (news) desktop.onNews(news);
     })
     .catch((err: Error) => scanFailed("Scan", err))
     .finally(() => {
       scanning = false;
       progress = null;
-      if (!closing) broadcast("state", appState());
+      if (!closing) publishState();
     });
   return true;
+}
+
+/** Called just after checking the connection. Starts an automatic scan if this Mac is on a network that has them turned on and it's time for one. */
+let attemptedAt = 0;
+async function scanIfDue() {
+  if (scanning || deep || closing) return;
+  const network = store.connection === "known" ? store.networks.find((n) => n.id === store.currentNetworkId) : undefined;
+  if (!network?.autoScanHours || closing) return;
+  const scannedAt = Date.parse(store.history.at(-1)?.finishedAt ?? "") || 0;
+  if (!scanDue({ hours: network.autoScanHours, scannedAt, attemptedAt, now: Date.now() })) return;
+  if (startScan()) attemptedAt = Date.now();
 }
 
 app.post("/api/scan", (_req, res) => {
@@ -139,6 +168,7 @@ app.post("/api/devices/:mac/deep-scan", (req, res) => {
   const device = store.lastScan?.devices.find((d) => d.mac === mac);
   if (!device) return res.status(404).json({ error: "Unknown device — run a network scan first" });
   if (device.isSelf) return res.status(400).json({ error: "Deep scan targets other devices, not this computer" });
+  if (device.ip.includes(":")) return res.status(400).json({ error: "Deep scans need an IPv4 address, and this device only has IPv6" });
 
   deep = { mac, progress: { phase: "start", percent: 0, message: "Starting deep scan…" } };
   broadcast("deep-progress", deep);
@@ -161,14 +191,14 @@ app.post("/api/devices/:mac/deep-scan", (req, res) => {
     .catch((err: Error) => scanFailed("Deep scan", err))
     .finally(() => {
       deep = null;
-      if (!closing) broadcast("state", appState());
+      if (!closing) publishState();
     });
 });
 
 // Re-check for nmap so users can install it without restarting the server
 app.post("/api/tools/refresh", async (_req, res) => {
   await detectTools();
-  broadcast("state", appState());
+  publishState();
   res.json(toolStatus());
 });
 
@@ -179,13 +209,14 @@ app.post("/api/devices/:mac/privileged", async (req, res) => {
   const device = scan?.devices.find((d) => d.mac === mac);
   if (!scan || !device) return res.status(404).json({ error: "Unknown device — run a network scan first" });
   if (device.isSelf) return res.status(400).json({ error: "Privileged scans target other devices, not this computer" });
+  if (device.ip.includes(":")) return res.status(400).json({ error: "Privileged scans need an IPv4 address, and this device only has IPv6" });
   const tools = await detectTools();
   if (!tools.nmap.installed || !tools.nmap.path) return res.status(400).json({ error: "nmap isn't installed" });
   try {
     const { command, outputPath } = buildCommand({ nmapPath: tools.nmap.path, ip: device.ip, mac, iface: scan.network.interface });
     const request = { mac, ip: device.ip, command, outputPath, createdAt: new Date().toISOString() };
     store.savePrivilegedRequest(request);
-    broadcast("state", appState());
+    publishState();
     res.json(request);
   } catch (e) {
     res.status(400).json({ error: (e as Error).message });
@@ -194,7 +225,7 @@ app.post("/api/devices/:mac/privileged", async (req, res) => {
 
 app.delete("/api/devices/:mac/privileged", (req, res) => {
   store.deletePrivilegedRequest(req.params.mac.toLowerCase());
-  broadcast("state", appState());
+  publishState();
   res.json({ ok: true });
 });
 
@@ -207,7 +238,7 @@ app.post("/api/network/dhcp-check", async (_req, res) => {
   try {
     const { command, outputPath } = buildNetworkCheckCommand({ nmapPath: tools.nmap.path, iface: scan.network.interface });
     store.savePrivilegedRequest({ mac: NETWORK_CHECK_KEY, ip: "", command, outputPath, createdAt: new Date().toISOString() });
-    broadcast("state", appState());
+    publishState();
     res.json(store.networkCheckRequest);
   } catch (e) {
     res.status(400).json({ error: (e as Error).message });
@@ -216,7 +247,7 @@ app.post("/api/network/dhcp-check", async (_req, res) => {
 
 app.delete("/api/network/dhcp-check", (_req, res) => {
   store.deletePrivilegedRequest(NETWORK_CHECK_KEY);
-  broadcast("state", appState());
+  publishState();
   res.json({ ok: true });
 });
 
@@ -238,7 +269,7 @@ async function watchConnection() {
     if (sameConnection(now, connection)) return;
     connection = now;
     store.setConnection(now);
-    if (!closing) broadcast("state", appState());
+    if (!closing) publishState();
   } finally {
     lookingUp = false;
   }
@@ -288,7 +319,7 @@ function importPrivilegedResults() {
       else store.deletePrivilegedRequest(mac);
     }
   }
-  broadcast("state", appState());
+  publishState();
 }
 // ---- Networks and settings
 app.get("/api/networks/:id", (req, res) => {
@@ -299,30 +330,74 @@ app.get("/api/networks/:id", (req, res) => {
 
 // A name of the user's, or null to go back to the automatic one. Which network it is never changes.
 app.patch("/api/networks/:id", (req, res) => {
-  const raw = req.body?.name;
-  const name = typeof raw === "string" ? raw.trim() : raw === null ? null : undefined;
-  if (name === undefined || (name !== null && (!name || name.length > 64)))
+  const { name: raw, autoScanHours } = req.body ?? {};
+  const name = typeof raw === "string" ? raw.trim() : raw;
+  if (name === undefined && autoScanHours === undefined) return res.status(400).json({ error: "Nothing to change" });
+  if (name !== undefined && name !== null && (typeof name !== "string" || !name || name.length > 64))
     return res.status(400).json({ error: "The name must be 1 to 64 characters, or null for the automatic name" });
-  if (!store.renameNetwork(req.params.id, name)) return res.status(404).json({ error: "Unknown network" });
-  broadcast("state", appState());
+  if (autoScanHours !== undefined && !AUTO_SCAN_HOURS.includes(autoScanHours))
+    return res.status(400).json({ error: `autoScanHours must be one of ${AUTO_SCAN_HOURS.join(", ")}` });
+  const { id } = req.params;
+  if (!store.networks.some((n) => n.id === id)) return res.status(404).json({ error: "Unknown network" });
+  if (name !== undefined) store.renameNetwork(id, name);
+  if (autoScanHours !== undefined) store.setAutoScan(id, autoScanHours);
+  publishState();
   res.json({ ok: true });
+});
+
+// ---- Accepting a finding: it stops counting until its severity or the facts behind it change
+app.post("/api/networks/:id/accepted", (req, res) => {
+  const { key, note } = req.body ?? {};
+  if (typeof key !== "string") return res.status(400).json({ error: "key must be a finding's id" });
+  if (note !== undefined && note !== null && (typeof note !== "string" || note.length > 500))
+    return res.status(400).json({ error: "The note must be 500 characters or fewer" });
+  if (key.startsWith("device-new:")) return res.status(400).json({ error: "Trust or review a new device instead" });
+  if (!store.acceptFinding(req.params.id, key, note ?? null)) return res.status(404).json({ error: "That finding isn't there any more" });
+  publishState();
+  res.json({ ok: true });
+});
+
+app.delete("/api/networks/:id/accepted/:key", (req, res) => {
+  if (!store.unacceptFinding(req.params.id, req.params.key)) return res.status(404).json({ error: "That finding isn't accepted" });
+  publishState();
+  res.json({ ok: true });
+});
+
+app.get("/api/networks/:id/devices/:mac/timeline", (req, res) => {
+  const timeline = store.timeline(req.params.id, req.params.mac.toLowerCase());
+  if (!timeline) return res.status(404).json({ error: "This device hasn't been seen on that network" });
+  res.json(timeline);
+});
+
+app.get("/api/networks/:id/report", (req, res) => {
+  const view = store.view(req.params.id);
+  const network = store.networks.find((n) => n.id === req.params.id);
+  const html = view && network && buildReport(view, network, req.query.names === "hidden");
+  if (!html) return res.status(404).json({ error: "There's no scan to report on" });
+  res.setHeader("Content-Disposition", `attachment; filename="wifi-detective-report-${view.lastScan!.finishedAt.slice(0, 10)}.html"`);
+  res.type("html").send(html);
 });
 
 app.delete("/api/networks/:id", (req, res) => {
   if (scanning || deep) return res.status(409).json({ error: "Wait for the scan to finish first" });
   if (!store.forgetNetwork(req.params.id)) return res.status(404).json({ error: "Unknown network" });
-  broadcast("state", appState());
+  publishState();
   res.json({ ok: true });
 });
 
 app.patch("/api/settings", (req, res) => {
-  const { trustScope, wifiNames } = req.body ?? {};
+  const { trustScope, wifiNames, notifications, menuBar } = req.body ?? {};
   if (trustScope !== undefined && trustScope !== "shared" && trustScope !== "network")
     return res.status(400).json({ error: "trustScope must be shared or network" });
   if (wifiNames !== undefined && typeof wifiNames !== "boolean") return res.status(400).json({ error: "wifiNames must be boolean" });
   if (wifiNames && !wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
-  store.updateSettings({ trustScope, wifiNames });
-  broadcast("state", appState());
+  for (const [key, value] of Object.entries({ notifications, menuBar })) {
+    if (value === undefined) continue;
+    if (typeof value !== "boolean") return res.status(400).json({ error: `${key} must be boolean` });
+    if (!desktop) return res.status(400).json({ error: "This is only available in the Mac app" });
+  }
+  store.updateSettings({ trustScope, wifiNames, notifications, menuBar });
+  publishState();
   res.json({ ok: true });
 });
 
@@ -334,7 +409,7 @@ app.post("/api/settings/wifi-access", async (_req, res) => {
   asking = true;
   try {
     const access = await requestWifiAccess();
-    broadcast("state", appState());
+    publishState();
     res.json({ access });
   } finally {
     asking = false;
@@ -342,15 +417,24 @@ app.post("/api/settings/wifi-access", async (_req, res) => {
 });
 
 app.patch("/api/devices/:mac", (req, res) => {
-  const { trusted, nickname, networkId } = req.body ?? {};
+  const { trusted, nickname, networkId, reviewed, kind, note } = req.body ?? {};
   if (networkId !== undefined && typeof networkId !== "string") return res.status(400).json({ error: "networkId must be a string" });
   if (trusted !== undefined && typeof trusted !== "boolean") return res.status(400).json({ error: "trusted must be boolean" });
   if (nickname !== undefined && nickname !== null && (typeof nickname !== "string" || nickname.length > 64))
     return res.status(400).json({ error: "nickname must be a string ≤ 64 chars" });
-  if (!store.updateDevice(req.params.mac.toLowerCase(), { trusted, nickname }, networkId)) return res.status(404).json({ error: "Unknown device" });
-  broadcast("state", appState());
+  if (reviewed !== undefined && reviewed !== true) return res.status(400).json({ error: "reviewed can only be true" });
+  if (kind !== undefined && kind !== null && !Object.hasOwn(KIND_LABEL, kind)) return res.status(400).json({ error: "Unknown device type" });
+  if (note !== undefined && note !== null && (typeof note !== "string" || note.length > 1000))
+    return res.status(400).json({ error: "The note must be 1,000 characters or fewer" });
+  if (!store.updateDevice(req.params.mac.toLowerCase(), { trusted, nickname, reviewed, kind: kind as DeviceKind | null | undefined, note }, networkId)) return res.status(404).json({ error: "Unknown device" });
+  publishState();
   res.json({ ok: true });
 });
+
+export interface DesktopHooks {
+  onState: (state: AppState) => void;
+  onNews: (news: News) => void;
+}
 
 export interface ServerOptions {
   port: number;
@@ -363,18 +447,24 @@ export interface ServerOptions {
   wifiHelper?: string;
   /** Made-up data only: no scanning, and the real network isn't looked at */
   demo?: boolean;
+  /** Only in the Mac app */
+  desktop?: DesktopHooks;
 }
 
 export interface RunningServer {
   url: string;
   startScan: () => boolean;
   isScanning: () => boolean;
+  state: () => AppState;
+  /** Why macOS didn't show a notification, or null once one works */
+  setNotificationProblem: (problem: string | null) => void;
   close: () => void;
 }
 
 /** Opens the database and serves the API and dashboard on this computer only. Call once per process. */
-export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiHelper, demo: isDemo }: ServerOptions): Promise<RunningServer> {
+export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiHelper, demo: isDemo, desktop: hooks }: ServerOptions): Promise<RunningServer> {
   demo = !!isDemo;
+  desktop = hooks ?? null;
   setDataDir(dataDir);
   setWifiHelper(wifiHelper ?? null);
   store.init(); // opens the database, runs migrations, imports the old JSON store once
@@ -402,13 +492,13 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   // such as a router replaced by one at the same address.
   if (!demo) await watchConnection();
   const watcher = demo ? { stop() {} } : watchNetworkChanges(() => void watchConnection());
-  const backup = setInterval(() => !demo && void watchConnection(), 60_000);
+  const backup = setInterval(() => !demo && void watchConnection().then(scanIfDue), 60_000);
 
   // Learn whether Location access is still allowed (an update can reset it), without asking for anything
-  if (store.settings.wifiNames && !demo) void readWifiName().then(() => !closing && broadcast("state", appState()));
+  if (store.settings.wifiNames && !demo) void readWifiName().then(() => !closing && publishState());
   if (!demo) void detectTools().then((t) => {
     if (closing) return;
-    broadcast("state", appState());
+    publishState();
     console.log(t.nmap.installed ? `  nmap ${t.nmap.version} found at ${t.nmap.path}` : "  nmap not found — deep scans will use the built-in scanner only");
   });
 
@@ -416,6 +506,12 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
     url: `http://${HOST}:${(server.address() as AddressInfo).port}`,
     startScan,
     isScanning: () => scanning || !!deep,
+    state: appState,
+    setNotificationProblem(problem) {
+      if (closing || problem === notificationProblem) return;
+      notificationProblem = problem;
+      publishState();
+    },
     close() {
       if (closing) return;
       closing = true;

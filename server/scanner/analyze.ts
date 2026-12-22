@@ -1,4 +1,5 @@
-import type { Device, DeviceKind, Finding, NetworkInfo, Severity } from "../../shared/types.ts";
+import type { Device, DeviceKind, Finding, NetworkInfo, PortForward, Severity } from "../../shared/types.ts";
+import { isPublicIpv6 } from "./ipv6.ts";
 import { versionFindings } from "./versions.ts";
 
 const has = (s: string | null | undefined, re: RegExp) => !!s && re.test(s);
@@ -43,9 +44,10 @@ export const f = (
   detail: string,
   recommendation: string,
   deviceMac?: string,
-): Finding => ({ id, severity, category, title, detail, recommendation, deviceMac });
+  extra: Pick<Finding, "basis" | "subject"> = {},
+): Finding => ({ id, severity, category, title, detail, recommendation, deviceMac, ...extra });
 
-const label = (d: Device) => d.nickname ?? d.hostname ?? d.upnp?.friendlyName ?? d.vendor ?? d.ip;
+export const label = (d: Pick<Device, "nickname" | "hostname" | "upnp" | "vendor" | "ip">) => d.nickname ?? d.hostname ?? d.upnp?.friendlyName ?? d.vendor ?? d.ip;
 
 interface PortRule {
   severity: Severity;
@@ -141,6 +143,39 @@ const PORT_RULES: Record<number, PortRule> = {
   },
 };
 
+/** Services that should never be reachable from the internet, on top of the ones that are risky anywhere */
+const NOT_FOR_INTERNET = new Set([139, 445, 548, 515, 631, 9100, ...Object.keys(PORT_RULES).map(Number)]);
+
+/** One finding for each device the router opens to the internet, rather than one for every port. */
+function forwardFindings(net: NetworkInfo, devices: Device[]): Finding[] {
+  const byIp = new Map<string, PortForward[]>();
+  for (const p of net.portForwards ?? []) if (p.enabled) byIp.set(p.ip, [...(byIp.get(p.ip) ?? []), p]);
+  return [...byIp].map(([ip, forwards]) => {
+    const d = devices.find((x) => x.ip === ip);
+    const name = d ? label(d) : ip;
+    const risky = forwards.filter((p) => p.protocol === "TCP" && NOT_FOR_INTERNET.has(p.internalPort));
+    const list = forwards.map((p) => `${p.protocol} ${p.externalPort}${p.internalPort === p.externalPort ? "" : ` (to its port ${p.internalPort})`}`);
+    const shown = list.length > 8 ? `${list.slice(0, 8).join(", ")} and ${list.length - 8} more` : list.join(", ");
+    // Games and calls ask for a different UDP port each time, so only TCP ports count as a change
+    const tcp = [...new Set(forwards.filter((p) => p.protocol === "TCP").map((p) => p.internalPort))].sort((a, b) => a - b);
+    return f(
+      `upnp-forward:${d?.mac ?? ip}`,
+      risky.length ? "high" : "low",
+      "network",
+      `Router opens ${list.length === 1 ? "a port" : `${list.length} ports`} to the internet for ${name}`,
+      `The router forwards ${shown} to ${ip}.` +
+        (risky.length
+          ? ` Port ${risky.map((p) => p.internalPort).join(", ")} is for use inside a home network, and attackers search the internet for it.`
+          : " Games, calls and file sharing often ask for this, but anything can."),
+      risky.length
+        ? "Remove this forward in your router's settings now, unless you set it up on purpose. A VPN is a safer way to connect from outside."
+        : "If you don't know why this device needs it, remove the forward in your router's settings.",
+      d?.mac,
+      { basis: tcp.join(","), subject: name },
+    );
+  });
+}
+
 const SEVERITY_WEIGHT: Record<Severity, number> = { critical: 30, high: 15, medium: 7, low: 2, info: 0 };
 
 export function analyze(
@@ -151,7 +186,11 @@ export function analyze(
   // --- Wi-Fi ---
   const sec = net.wifi?.security ?? "";
   if (net.wifi?.connected) {
-    if (/^none$|open/i.test(sec) || sec === "") {
+    if (!sec) {
+      findings.push(
+        f("wifi:unknown", "info", "wifi", "Couldn't check your Wi-Fi's security", "macOS didn't say how this Wi-Fi network is protected.", "Check in System Settings > Wi-Fi, or scan again."),
+      );
+    } else if (/^(none|open)$/i.test(sec)) {
       findings.push(
         f("wifi:open", "critical", "wifi", "Wi-Fi network has no password", "Anyone nearby can join and see unencrypted traffic.", "Enable WPA3 or WPA2 (AES) in your router settings."),
       );
@@ -167,7 +206,7 @@ export function analyze(
     if (net.wifi.signalDbm !== null && net.wifi.signalDbm < -75) {
       findings.push(f("wifi:weak-signal", "info", "wifi", "Weak Wi-Fi signal", `Signal is ${net.wifi.signalDbm} dBm.`, "Move closer to the router or add an access point."));
     }
-    const openNearby = net.wifi.nearbyNetworks.filter((n) => !n.security || /none|open|WEP/i.test(n.security));
+    const openNearby = net.wifi.nearbyNetworks.filter((n) => /^(none|open)$|WEP/i.test(n.security ?? ""));
     if (openNearby.length) {
       findings.push(
         f("wifi:open-nearby", "info", "wifi", `${openNearby.length} open/WEP network(s) nearby`, "Your devices could auto-join untrusted open networks with familiar names.", "Remove unused open networks from your devices' saved Wi-Fi lists."),
@@ -181,10 +220,12 @@ export function analyze(
     const odd = net.dnsServers.filter((s) => privateRe.test(s) && s !== net.gateway);
     if (odd.length) {
       findings.push(
-        f("network:dns-local", "low", "network", "DNS points to a non-router local address", `DNS servers: ${odd.join(", ")}. This is normal if you run Pi-hole/AdGuard; otherwise it could mean a rogue DHCP server.`, "Confirm you recognise this DNS server."),
+        f("network:dns-local", "low", "network", "DNS points to a non-router local address", `DNS servers: ${odd.join(", ")}. This is normal if you run Pi-hole/AdGuard; otherwise it could mean a rogue DHCP server.`, "Confirm you recognise this DNS server.", undefined, { basis: [...odd].sort().join(",") }),
       );
     }
   }
+
+  findings.push(...forwardFindings(net, devices));
 
   // --- Per device ---
   for (const d of devices) {
@@ -193,7 +234,7 @@ export function analyze(
 
     for (const p of d.openPorts) {
       const rule = PORT_RULES[p.port];
-      if (rule) findings.push(f(`port:${d.mac}:${p.port}`, rule.severity, "service", `${rule.title} on ${name}`, `${d.ip}:${p.port} — ${rule.why}`, rule.fix, d.mac));
+      if (rule) findings.push(f(`port:${d.mac}:${p.port}`, rule.severity, "service", `${rule.title} on ${name}`, `${d.ip}:${p.port} — ${rule.why}${overIpv6(d, p)}`, rule.fix, d.mac, { subject: name }));
     }
 
     findings.push(...versionFindings(d.mac, name, d.ip, d.openPorts));
@@ -208,6 +249,7 @@ export function analyze(
           `${d.ip}:161 reveals system details to anyone on the network: ${d.snmp.slice(0, 120)}`,
           "Disable SNMP or change the community string; prefer SNMPv3.",
           d.mac,
+          { subject: name },
         ),
       );
     }
@@ -220,16 +262,23 @@ export function analyze(
         );
       }
       if (d.upnp?.igd) {
+        const open = net.portForwards?.filter((p) => p.enabled).length;
+        const now =
+          open === undefined
+            ? net.portForwards === null
+              ? " The router didn't share its list of open ports."
+              : ""
+            : open
+              ? ` It lists ${open} open now. The Network page shows them.`
+              : " It lists none open now.";
         findings.push(
-          f(`upnp-igd:${d.mac}`, "medium", "network", "UPnP port forwarding is enabled on the router", "Any device (including malware) can open ports on your router to the internet without asking.", "Disable UPnP in router settings unless a game console or app requires it.", d.mac),
+          f(`upnp-igd:${d.mac}`, "medium", "network", "UPnP port forwarding is enabled on the router", `Any device (including malware) can open ports on your router to the internet without asking.${now}`, "Disable UPnP in router settings unless a game console or app requires it.", d.mac),
         );
       }
     }
 
     if (d.isNew && hasPriorScan && !d.trusted) {
-      findings.push(
-        f(`device-new:${d.mac}`, "medium", "device", `New device joined: ${name}`, `${d.ip} (${d.mac}) wasn't seen in earlier scans.`, "If you don't recognise it, change your Wi-Fi password and check your router's client list.", d.mac),
-      );
+      findings.push(newDeviceFinding(d, false));
     } else if (!d.trusted && !d.vendor && !d.randomizedMac && !d.hostname) {
       findings.push(
         f(`device-unidentified:${d.mac}`, "low", "device", `Unidentified device at ${d.ip}`, `MAC ${d.mac} has no registered manufacturer and no hostname.`, "Find it in your router's client list; mark it trusted once identified.", d.mac),
@@ -238,7 +287,7 @@ export function analyze(
 
     if (d.kind === "camera" && !d.trusted) {
       findings.push(
-        f(`device-camera:${d.mac}`, "info", "device", `Camera detected: ${name}`, "Cameras are high-value targets and often run outdated firmware.", "Keep it updated and consider putting IoT devices on a guest network.", d.mac),
+        f(`device-camera:${d.mac}`, "info", "device", `Camera detected: ${name}`, "Cameras are high-value targets and often run outdated firmware.", "Keep it updated and consider putting IoT devices on a guest network.", d.mac, { subject: name }),
       );
     }
   }
@@ -248,6 +297,27 @@ export function analyze(
   findings.sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity));
   return { findings, score };
 }
+
+function overIpv6(d: Device, p: Device["openPorts"][number]): string {
+  if (!p.ipv6) return "";
+  const where = p.ipv6 === "only" ? " It answers only over IPv6." : " It also answers over IPv6.";
+  return d.ipv6?.some(isPublicIpv6) ? `${where} This device has a public IPv6 address, so only the router's firewall keeps it off the internet.` : where;
+}
+
+/** A device that joined after the network's first scan. Kept until you trust or review it, even if it has left. */
+export const newDeviceFinding = (d: Pick<Device, "mac" | "ip" | "firstSeen" | "nickname" | "hostname" | "upnp" | "vendor">, gone: boolean): Finding => {
+  const name = label(d);
+  return f(
+    `device-new:${d.mac}`,
+    "medium",
+    "device",
+    `New device joined: ${name}`,
+    `${d.ip} (${d.mac}) wasn't seen in earlier scans.${gone ? " It didn't answer the latest scan, so it may have left." : ""}`,
+    "If you don't recognise it, change your Wi-Fi password and check your router's client list. If you do, trust it or mark it as reviewed.",
+    d.mac,
+    { subject: name },
+  );
+};
 
 /** ARP-level anomaly check: one MAC answering for several IPs (possible ARP spoofing / MITM). */
 export function arpAnomalies(
@@ -270,6 +340,7 @@ export function arpAnomalies(
         `${mac} → ${ips.join(", ")}. ${gw ? "This is a classic sign of ARP spoofing (a man-in-the-middle attack), though mesh systems and range extenders can also cause it." : "Often harmless (range extenders, VMs, stale cache) but can indicate ARP spoofing."}`,
         gw ? "Identify the device behind these IPs. If it isn't your mesh/extender, disconnect it and change your Wi-Fi password." : "Re-scan; if it persists, identify the device.",
         mac,
+        { basis: [...ips].sort().join(",") },
       ),
     );
   }

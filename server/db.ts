@@ -217,6 +217,32 @@ const MIGRATIONS: (string | Migration)[] = [
   ALTER TABLE networks ADD COLUMN router_name TEXT;   -- what the router calls itself, to show beside the name
   ALTER TABLE networks DROP COLUMN wifi_name;
   `,
+
+  /* 6: devices to review, accepted findings, your own device types and notes, IPv6, and automatic scans */ `
+  -- 'needed': joined after the network's first scan and nobody has looked yet. 'done': looked at. NULL: was there from the start
+  ALTER TABLE network_devices ADD COLUMN review TEXT;
+  -- Facts about the device itself, so they're the same on every network
+  ALTER TABLE devices ADD COLUMN kind TEXT;
+  ALTER TABLE devices ADD COLUMN note TEXT;
+
+  ALTER TABLE networks ADD COLUMN auto_scan_hours INTEGER NOT NULL DEFAULT 0;
+
+  ALTER TABLE observations ADD COLUMN ipv6_json TEXT;
+  ALTER TABLE services ADD COLUMN ipv6 TEXT;      -- 'also' or 'only' when it answered over IPv6
+
+  ALTER TABLE findings ADD COLUMN basis TEXT;     -- the facts it rests on. If they change, accepting it no longer applies
+  ALTER TABLE findings ADD COLUMN subject TEXT;   -- the device name used in its text, so reports can leave it out
+
+  CREATE TABLE accepted_findings (
+    network_id   TEXT NOT NULL REFERENCES networks (id) ON DELETE CASCADE,
+    finding_key  TEXT NOT NULL,
+    severity     TEXT NOT NULL,
+    basis        TEXT,
+    note         TEXT,
+    accepted_at  TEXT NOT NULL,
+    PRIMARY KEY (network_id, finding_key)
+  );
+  `,
 ];
 
 const KEEP_BACKUPS = 3;
