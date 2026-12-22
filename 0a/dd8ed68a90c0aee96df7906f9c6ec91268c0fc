@@ -1,0 +1,27 @@
+client/src/App.tsx
+  s_ce71fe2124c175::t_03cac5ded21993 30-37,149,176
+client/src/components/DeepScanSection.tsx
+  s_ce71fe2124c175::t_03cac5ded21993 31-32,66
+client/src/components/DeviceDrawer.tsx
+  s_ce71fe2124c175::t_03cac5ded21993 49-50
+client/src/components/NetworkPanel.tsx
+  s_ce71fe2124c175::t_03cac5ded21993 59-60,77
+client/src/components/PrivilegedSection.tsx
+  s_ce71fe2124c175::t_03cac5ded21993 20-21,30-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0add8ed68a90c0aee96df7906f9c6ec91268c0fc",
+  "prompts": {},
+  "sessions": {
+    "s_ce71fe2124c175": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b3997b6-5096-4bcb-a569-b93eef8c77bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
