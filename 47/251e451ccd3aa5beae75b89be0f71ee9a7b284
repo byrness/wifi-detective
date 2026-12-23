@@ -1,0 +1,62 @@
+server/store.ts
+  s_158cdc4a875c51::t_160989c9860760 8,10
+  s_158cdc4a875c51::t_40d3be365c1679 245-246,267,369,894,1052-1074,1088,1117,1256,1290
+server/demo.ts
+  s_158cdc4a875c51::t_160989c9860760 42-43,53-62,98,117
+client/src/components/DeviceDrawer.tsx
+  s_158cdc4a875c51::t_160989c9860760 6,109-115
+tests/fixtures/v8.sql
+  s_158cdc4a875c51::t_40d3be365c1679 1
+  s_158cdc4a875c51::t_7767a8d98b0eda 2-194
+shared/types.ts
+  s_158cdc4a875c51::t_40d3be365c1679 29-39,80-81,190-191,226-227,308-309
+server/db.ts
+  s_158cdc4a875c51::t_40d3be365c1679 277-281
+server/app.ts
+  s_158cdc4a875c51::t_40d3be365c1679 495,499,508
+shared/signal.ts
+  s_158cdc4a875c51::t_40d3be365c1679 1-14
+client/src/components/SettingsPanel.tsx
+  s_158cdc4a875c51::t_160989c9860760 25,238-259
+  s_158cdc4a875c51::t_f1bb36351b8b10 260-265
+scripts/screenshots.mjs
+  s_158cdc4a875c51::t_c8b2ef377a2135 18
+server/scanner/router-details.ts
+  s_158cdc4a875c51::t_160989c9860760 88
+  s_158cdc4a875c51::t_40d3be365c1679 1-87,89
+client/src/App.tsx
+  s_158cdc4a875c51::t_160989c9860760 157-171
+client/src/components/DeviceSignals.tsx
+  s_158cdc4a875c51::t_160989c9860760 1-64,66-92
+  s_158cdc4a875c51::t_d42b067d8d20b9 65
+client/src/components/DevicesPanel.tsx
+  s_158cdc4a875c51::t_160989c9860760 3,9,18,38-40,50,65,112-122
+tests/router-details.test.ts
+  s_158cdc4a875c51::t_596bad35bdbfbe 1-145
+README.md
+  s_158cdc4a875c51::t_970638e808534a 64,67
+  s_158cdc4a875c51::t_596bad35bdbfbe 157-158,164-174,260-261,287
+tests/database.test.ts
+  s_158cdc4a875c51::t_596bad35bdbfbe 8,54,64,69
+client/src/components/HealthPanel.tsx
+  s_158cdc4a875c51::t_160989c9860760 2,6,20,25-26,29,36-37,94-95,99
+  s_158cdc4a875c51::t_3b672f5d788073 100
+server/scanner/scan.ts
+  s_158cdc4a875c51::t_40d3be365c1679 12,32-34,119-125,171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "47251e451ccd3aa5beae75b89be0f71ee9a7b284",
+  "prompts": {},
+  "sessions": {
+    "s_158cdc4a875c51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da20e37f-674c-418d-8d20-c2b437436468",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
