@@ -1,0 +1,88 @@
+tests/routers/att-bgw320.ts
+  s_158cdc4a875c51::t_24b48ca665610e 18,22,29,47
+tests/routers/sample.ts
+  s_158cdc4a875c51::t_24b48ca665610e 1,15
+tests/usage.test.ts
+  s_158cdc4a875c51::t_24b48ca665610e 1-93
+scripts/screenshots.mjs
+  s_158cdc4a875c51::t_41f5b7fbac04ba 20,50-53
+  s_158cdc4a875c51::t_219b7f36719fda 54-56
+client/src/components/SettingsPanel.tsx
+  s_158cdc4a875c51::t_4256edbc1c903f 2,25,239-272
+  s_158cdc4a875c51::t_625f2fa3b5f0a8 273-284
+server/app.ts
+  s_158cdc4a875c51::t_cc8b023870b75a 32,318-319,325-327,331,333-342,591,598-599,606,707-708
+  s_158cdc4a875c51::t_4256edbc1c903f 34,36,315-317,320-324,328-330,332
+README.md
+  s_158cdc4a875c51::t_7f2c62e83395df 163-173,319,332,339
+server/routers/adapter.ts
+  s_158cdc4a875c51::t_cc8b023870b75a 55-64
+server/routers/line.ts
+  s_158cdc4a875c51::t_cc8b023870b75a 1,53-79
+  s_158cdc4a875c51::t_84bb6616acdacd 80-81
+tests/fixtures/v10.sql
+  s_158cdc4a875c51::t_24b48ca665610e 1-194
+client/src/components/HealthPanel.tsx
+  s_158cdc4a875c51::t_4256edbc1c903f 5,7,39,147-148,260
+  s_158cdc4a875c51::t_24b48ca665610e 8,12,61
+tests/database.test.ts
+  s_158cdc4a875c51::t_24b48ca665610e 8,54
+CONTRIBUTING.md
+  s_158cdc4a875c51::t_7f2c62e83395df 155-156
+server/schedule.ts
+  s_158cdc4a875c51::t_4256edbc1c903f 1,17-25
+  s_158cdc4a875c51::t_de39edce14529d 26
+client/src/timeAxis.ts
+  s_158cdc4a875c51::t_6b75743b6b6e41 31
+shared/usage.ts
+  s_158cdc4a875c51::t_cc8b023870b75a 1-67,69-75,77-91,93-98
+  s_158cdc4a875c51::t_24b48ca665610e 68,76,92
+client/src/components/TimeChart.tsx
+  s_158cdc4a875c51::t_24b48ca665610e 2,6-34,163
+  s_158cdc4a875c51::t_4256edbc1c903f 43-55,111,133-134,150-153,158-162,164-171,198,231-233,255
+server/store.ts
+  s_158cdc4a875c51::t_4256edbc1c903f 7,36-37,72
+  s_158cdc4a875c51::t_cc8b023870b75a 1121,1231-1243,1273
+shared/types.ts
+  s_158cdc4a875c51::t_24b48ca665610e 374
+  s_158cdc4a875c51::t_cc8b023870b75a 242-245,251,350-373,375-383
+  s_158cdc4a875c51::t_ff071189261997 384
+tests/routers.test.ts
+  s_158cdc4a875c51::t_24b48ca665610e 102-117
+client/src/components/DataUsage.tsx
+  s_158cdc4a875c51::t_4256edbc1c903f 1-4,6-21,23-114
+  s_158cdc4a875c51::t_24b48ca665610e 5,22
+server/demo.ts
+  s_158cdc4a875c51::t_6b75743b6b6e41 170
+  s_158cdc4a875c51::t_24b48ca665610e 159-169,171-172
+tests/line.test.ts
+  s_158cdc4a875c51::t_24b48ca665610e 5,59-77
+  s_158cdc4a875c51::t_a4f6a8b667c7cf 78
+server/db.ts
+  s_158cdc4a875c51::t_cc8b023870b75a 286-297
+tests/health.test.ts
+  s_158cdc4a875c51::t_24b48ca665610e 6,95-106,109,113-123
+  s_158cdc4a875c51::t_d71783e2d4ff4a 124-125
+client/src/api.ts
+  s_158cdc4a875c51::t_4256edbc1c903f 2,121-127,132-133,136,146,148
+client/src/format.ts
+  s_158cdc4a875c51::t_4256edbc1c903f 46-51
+server/routers/att-bgw320.ts
+  s_158cdc4a875c51::t_cc8b023870b75a 2,27-30,34-50,54-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "24be33bee908ca17eef20ed0529a97893812959c",
+  "prompts": {},
+  "sessions": {
+    "s_158cdc4a875c51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da20e37f-674c-418d-8d20-c2b437436468",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
