@@ -1,0 +1,151 @@
+tests/fixtures/v11.sql
+  s_158cdc4a875c51::t_0f111fc3b7f1b1 1-204
+server/store/read-scans.ts
+  s_158cdc4a875c51::t_0f111fc3b7f1b1 1
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 2-365
+tests/server.test.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 51-65
+server/scanner/util.ts
+  s_158cdc4a875c51::t_8cb7c55a67869e 24-38
+server/store/sql.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-6
+client/src/components/DeviceDrawer.tsx
+  s_158cdc4a875c51::t_4893c15db23f6a 12,127
+server/store/types.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-30
+client/src/components/TimelineSection.tsx
+  s_158cdc4a875c51::t_4893c15db23f6a 3
+tests/database.test.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 8,54
+server/scanner/scan.ts
+  s_158cdc4a875c51::t_8cb7c55a67869e 26-30,146
+server/store/health.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-78
+client/src/components/DeepScanSection.tsx
+  s_158cdc4a875c51::t_4893c15db23f6a 6
+server/store/dhcp.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-37
+server/routes/devices.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-46
+server/app.ts
+  s_158cdc4a875c51::t_5f625a9c9f2bd0 120,122
+  s_158cdc4a875c51::t_8cb7c55a67869e 1,6,8-20,22,24,29-41,46-47,56-57,63-64,67,82-83,85-91,121,125,132,154-159,163,165,173,176-177,181-182
+server/demo.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 247
+server/store/settings.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-42
+server/store.ts
+  s_158cdc4a875c51::t_8cb7c55a67869e 179,186,188-192,197,199-200,209,214,222
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 2-19,65,68
+server/store/devices.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-65
+server/routes/scans.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-88
+package.json
+  s_158cdc4a875c51::t_5f625a9c9f2bd0 21-22,49-50
+server/jobs/results.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-77
+.github/workflows/checks.yml
+  s_158cdc4a875c51::t_5f625a9c9f2bd0 38
+server/store/legacy.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-86
+server/store/networks.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-190
+client/src/components/ui.tsx
+  s_158cdc4a875c51::t_4893c15db23f6a 1,62-64,97,168,181,225,266-276
+  s_158cdc4a875c51::t_0055f2d5c06e1c 277-278
+server/jobs/readings.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-42
+tests/health-routes.test.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 7-8,11,50,86-96,139-187
+  s_158cdc4a875c51::t_90da10b260c2ec 188-189
+client/src/components/SettingsPanel.tsx
+  s_158cdc4a875c51::t_5f625a9c9f2bd0 251-258,280-287
+  s_158cdc4a875c51::t_8cb7c55a67869e 1,196-213,216,218,220,225,229,231,242-250,259-265,288-295
+  s_158cdc4a875c51::t_f9a89eddb47386 266-268
+.github/workflows/release.yml
+  s_158cdc4a875c51::t_5f625a9c9f2bd0 35
+tests/router-sign-in.test.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 64-67
+server/routes/settings.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-43
+CONTRIBUTING.md
+  s_158cdc4a875c51::t_04a154c5aa16f4 69,178,182,184,193
+.oxlintrc.json
+  s_158cdc4a875c51::t_5f625a9c9f2bd0 1-2,4-5,12,14-15
+  s_158cdc4a875c51::t_d7e8b99062ab2f 3,6-11,13
+server/scanner/privileged.ts
+  s_158cdc4a875c51::t_8cb7c55a67869e 86-97
+client/src/api.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 141
+server/routes/router-sign-in.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-71
+electron-builder.yml
+  s_158cdc4a875c51::t_5f625a9c9f2bd0 21-29
+tests/network-changes.test.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 1-138
+server/routes/health.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-86
+server/jobs/scans.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-94
+tests/fake-mac.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 1-15,18-35
+  s_158cdc4a875c51::t_106a31e4337a58 16-17
+tests/review.test.ts
+  s_158cdc4a875c51::t_8d87079ad3b12e 116,129,132
+tests/upnp.test.ts
+  s_158cdc4a875c51::t_4893c15db23f6a 6,65-78
+  s_158cdc4a875c51::t_1696837b417262 79-80
+server/current-network.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-63
+server/db.ts
+  s_158cdc4a875c51::t_8cb7c55a67869e 298-302
+server/scanner/network.ts
+  s_158cdc4a875c51::t_8cb7c55a67869e 2,77
+server/routers/line.ts
+  s_158cdc4a875c51::t_8cb7c55a67869e 2,92-99,101-106
+server/routes/networks.ts
+  s_158cdc4a875c51::t_8cb7c55a67869e 2
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1,3-48
+server/scanner/discovery.ts
+  s_158cdc4a875c51::t_4893c15db23f6a 223,244-245
+  s_158cdc4a875c51::t_8cb7c55a67869e 5,65-79,233
+README.md
+  s_158cdc4a875c51::t_04a154c5aa16f4 109,116,216-218,224,244,309-313,315,337,340
+server/store/write-scans.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-154
+client/src/components/PrivilegedSection.tsx
+  s_158cdc4a875c51::t_4893c15db23f6a 6
+client/public/theme.js
+  s_158cdc4a875c51::t_8cb7c55a67869e 1-7
+server/scanner/upnp.ts
+  s_158cdc4a875c51::t_4893c15db23f6a 16
+  s_158cdc4a875c51::t_8cb7c55a67869e 1,24-28,84,97
+client/index.html
+  s_158cdc4a875c51::t_8cb7c55a67869e 8
+server/store/privileged.ts
+  s_158cdc4a875c51::t_09fd84c6ca9e0e 1-87,89,91-100
+  s_158cdc4a875c51::t_8cb7c55a67869e 88,90
+server/live.ts
+  s_158cdc4a875c51::t_e3ec6f025af5fa 1-77
+electron/check-package.sh
+  s_158cdc4a875c51::t_5f625a9c9f2bd0 27-36
+pnpm-lock.yaml
+  s_158cdc4a875c51::t_1368a4a79eb060 252-257,526-677,1965-1981,2708-2782,4046-4077
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2a20d40bc8cf70e770f615af971849ad4ce5f08f",
+  "prompts": {},
+  "sessions": {
+    "s_158cdc4a875c51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da20e37f-674c-418d-8d20-c2b437436468",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
