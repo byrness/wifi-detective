@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AppState, AutoScanHours, NetworkSummary, RouterCertificate, SignalMinutes, TrustScope } from "../../../shared/types.ts";
+import type { AppState, AutoScanHours, NetworkSummary, RouterCertificate, SignalMinutes, TrustScope, UsageMinutes } from "../../../shared/types.ts";
 import { readRouterCertificate, removeRouterLogin, renameNetwork, requestWifiAccess, saveRouterLogin, setAutoScan, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
 import { DeleteScans } from "./DeleteScans.tsx";
@@ -22,6 +22,7 @@ export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: 
       </Section>
       <AutoScanSetting state={state} />
       <SignalSetting minutes={state.settings.signalMinutes} desktop={!!state.desktop} />
+      <UsageSetting minutes={state.settings.usageMinutes} desktop={!!state.desktop} />
       <RouterSetting state={state} />
       <TrustSetting scope={state.settings.trustScope} />
       <WifiNameSetting state={state} />
@@ -223,6 +224,52 @@ function SignalSetting({ minutes, desktop }: { minutes: SignalMinutes; desktop: 
             className={cx("shrink-0 rounded-lg border bg-white py-1.5 pr-8 pl-3 dark:bg-slate-900", rule, strong)}
           >
             {SIGNAL_EVERY.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {err && <ErrorText>{err}</ErrorText>}
+      </div>
+    </Section>
+  );
+}
+
+const USAGE_EVERY: [UsageMinutes, string][] = [
+  [0, "Off"],
+  [15, "Every 15 minutes"],
+  [30, "Every 30 minutes"],
+  [60, "Every hour"],
+  [360, "Every 6 hours"],
+  [1440, "Every day"],
+];
+
+function UsageSetting({ minutes, desktop }: { minutes: UsageMinutes; desktop: boolean }) {
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Section id="data-usage-checks" title="Data usage">
+      <div className="max-w-2xl space-y-5 leading-7">
+        <p>
+          Notes how much data your whole home has downloaded and uploaded, for a chart on the{" "}
+          <a href="#health" className={linkCls}>
+            Health
+          </a>{" "}
+          page. It works when your router, or one it plugs into, counts this and shares it without a password, which the AT&amp;T BGW320 does. Only the totals are
+          read, not which device or site used them. Readings happen on networks you’ve scanned, while your Mac is awake and{" "}
+          {desktop ? "Wi-Fi Detective is open or in the menu bar" : "the server is running"}. More frequent ones show more exactly when data was used.
+        </p>
+        <label className={cx("flex items-center justify-between gap-4 border-y py-3", rule)}>
+          <span className={cx("font-medium", strong)}>Read data usage</span>
+          <select
+            value={minutes}
+            onChange={(e) => {
+              setErr(null);
+              updateSettings({ usageMinutes: Number(e.target.value) as UsageMinutes }).catch((e: Error) => setErr(e.message));
+            }}
+            className={cx("shrink-0 rounded-lg border bg-white py-1.5 pr-8 pl-3 dark:bg-slate-900", rule, strong)}
+          >
+            {USAGE_EVERY.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>

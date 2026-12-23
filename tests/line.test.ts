@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import { parseSecondRouter, watchLine } from "../server/routers/line.ts";
+import { parseSecondRouter, readUsage, watchLine } from "../server/routers/line.ts";
 import { attBgw320Sample, linePage } from "./routers/att-bgw320.ts";
 
 // A stand-in router, so nothing here touches a real network
@@ -55,4 +55,24 @@ test("only a second router in the home is ever asked", () => {
   const hop = (ip: string) => `traceroute to 1.1.1.1 (1.1.1.1), 2 hops max, 40 byte packets\n 2  ${ip}  5.107 ms\n`;
   assert.equal(parseSecondRouter(hop("192.168.1.254")), "192.168.1.254");
   for (const out of [hop("10.0.0.1"), hop("172.16.0.1"), hop("100.64.0.1"), hop("203.0.113.1"), hop("1.1.1.1"), " 2  *\n", ""]) assert.equal(parseSecondRouter(out), null, out);
+});
+
+test("data totals come from this network's router, or one past it", async () => {
+  const read = (gateway: string | null, next: () => Promise<string | null>) => readUsage(gateway, { port, limitMs: 400, next });
+  const never = () => assert.fail("a second router is only looked for when the first can't say");
+  line = [linePage("Up", 0, 0, [2000, 300])];
+  const got = (await read("127.0.0.1", never))!;
+  assert.deepEqual([got.router, got.received, got.sent], ["BGW320-505", 2000, 300]);
+  assert.ok(Math.abs(Date.parse(got.at) - 288_531_000 - Date.parse(got.startedAt!)) <= 1);
+  line = [linePage("Up", 0, 0, [4000, 500])];
+  assert.equal((await read("127.0.0.2", async () => "127.0.0.1"))?.received, 4000);
+
+  assert.equal(await read(null, never), null);
+  for (const bad of ["", null, linePage("Up", 0, 0, ["n/a", 5])]) {
+    line = [bad];
+    assert.equal(await read("127.0.0.1", async () => null), null);
+  }
+  model = false;
+  line = [];
+  assert.equal(await read("127.0.0.1", async () => { throw new Error("Oops"); }), null);
 });

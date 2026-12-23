@@ -4,6 +4,7 @@ import path from "node:path";
 import { dataDir, getDb, tx } from "./db.ts";
 import { deviceRiskScore, newDeviceFinding, scoreFindings } from "./scanner/analyze.ts";
 import { isStaleDeviceScan, stillStands } from "./scanner/merge.ts";
+import { usageHistory } from "../shared/usage.ts";
 import { dhcpFindings, NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
 import type {
   DeviceLink,
@@ -32,6 +33,8 @@ import type {
   Settings,
   Severity,
   SpeedTest,
+  UsageHistory,
+  UsageReading,
   TrustScope,
 } from "../shared/types.ts";
 
@@ -66,6 +69,7 @@ export interface NetworkIdentity {
 
 const KEEP_SCANS = 100; // always keep at least this many network scans…
 const KEEP_DAYS = 90; // …and everything newer than this
+const KEEP_USAGE_DAYS = 32; // the longest chart, and the part day before it
 const KEEP_SIGNAL_DAYS = 30; // readings can be taken every minute, so they're kept for less time than scans
 const DHCP_STALE_DAYS = 7; // older DHCP checks no longer count toward findings or the score
 
@@ -1114,7 +1118,7 @@ function readHealth(networkId: string, hours: HealthHours): NetworkHealth {
 
 // ------------------------------------------------------------------ settings
 
-const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, signalMinutes: 1, routerDetails: true, notifications: true, menuBar: false };
+const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, signalMinutes: 1, usageMinutes: 60, routerDetails: true, notifications: true, menuBar: false };
 
 function settings(): Settings {
   const out = { ...DEFAULTS };
@@ -1224,6 +1228,19 @@ export const store = {
     db().prepare("INSERT OR REPLACE INTO signal_readings (network_id, at, signal_dbm) VALUES (?, ?, ?)").run(networkId, at, dbm);
     db().prepare("DELETE FROM signal_readings WHERE at < ?").run(new Date(Date.now() - KEEP_SIGNAL_DAYS * 86_400_000).toISOString());
   },
+  /** Null if the network is gone, or no router on it has given a reading */
+  usage(networkId: string, hours: HealthHours): UsageHistory | null {
+    const rows = db().prepare("SELECT * FROM usage_readings WHERE network_id = ? ORDER BY at").all(networkId) as Row[];
+    const readings = rows.map((r) => ({ at: r.at as string, router: r.router as string, startedAt: r.started_at as string | null, received: r.received as number, sent: r.sent as number }));
+    return readings.length ? usageHistory(readings, { now: Date.now(), hours, everyMinutes: settings().usageMinutes }) : null;
+  },
+  hasUsage: (networkId: string) => !!db().prepare("SELECT 1 FROM usage_readings WHERE network_id = ? LIMIT 1").get(networkId),
+  saveUsage(networkId: string, r: UsageReading) {
+    db()
+      .prepare("INSERT OR REPLACE INTO usage_readings (network_id, at, router, started_at, received, sent) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(networkId, r.at, r.router, r.startedAt, r.received, r.sent);
+    db().prepare("DELETE FROM usage_readings WHERE at < ?").run(new Date(Date.now() - KEEP_USAGE_DAYS * 86_400_000).toISOString());
+  },
   saveSpeedTest(networkId: string, t: SpeedTest) {
     db()
       .prepare("INSERT OR REPLACE INTO speed_tests (network_id, at, down_mbps, up_mbps, idle_ms, busy_ms, bytes_used, signal_dbm) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
@@ -1253,7 +1270,7 @@ export const store = {
   },
   updateSettings(patch: Partial<Settings>) {
     if (patch.trustScope) setTrustScope(patch.trustScope);
-    for (const key of ["wifiNames", "signalMinutes", "routerDetails", "notifications", "menuBar"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
+    for (const key of ["wifiNames", "signalMinutes", "usageMinutes", "routerDetails", "notifications", "menuBar"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
   },
   setAutoScan(networkId: string, hours: AutoScanHours) {
     return db().prepare("UPDATE networks SET auto_scan_hours = ? WHERE id = ?").run(hours, networkId).changes > 0;

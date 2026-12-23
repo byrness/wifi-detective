@@ -2,18 +2,14 @@ import { useState } from "react";
 import type { AppState, ConnectionCheck, Delay, HealthHours, ScanResult, SignalPoint, SpeedTest } from "../../../shared/types.ts";
 import { findSlowdown, lineText } from "../../../shared/slowdown.ts";
 import { runConnectionCheck, runSpeedTest, useHealth } from "../api.ts";
-import { SIGNAL_LEVELS, signalQuality, timeAgo } from "../format.ts";
+import { SIGNAL_LEVELS, signalQuality, size, timeAgo } from "../format.ts";
 import { DeviceSignals } from "./DeviceSignals.tsx";
-import { TableView, TimeChart, moment } from "./TimeChart.tsx";
+import { DataUsage } from "./DataUsage.tsx";
+import { Ranges, HISTORY_RANGES, TableView, TimeChart, moment, roundLines } from "./TimeChart.tsx";
 import { Button, ErrorText, Section, cx, linkCls, muted, strong } from "./ui.tsx";
 
-const SIGNAL_RANGES: [HealthHours, string][] = [
-  [24, "24 hours"],
-  [168, "7 days"],
-  [720, "30 days"],
-];
 /** Speed tests are kept for longer than signal readings, and there are far fewer of them */
-const SPEED_RANGES: [number, string][] = [...SIGNAL_RANGES, [8760, "1 year"]];
+const SPEED_RANGES: [number, string][] = [...HISTORY_RANGES, [8760, "1 year"]];
 
 export function HealthPanel({
   networkId,
@@ -40,7 +36,7 @@ export function HealthPanel({
   const [speedHours, setSpeedHours] = useState(720);
   const [err, setErr] = useState<string | null>(null);
   const [checkErr, setCheckErr] = useState<string | null>(null);
-  const { health, failed } = useHealth(networkId, hours, state);
+  const { loaded: health, failed } = useHealth(networkId, hours, state);
   const every = state.settings.signalMinutes;
   const running = elsewhere ? null : state.healthTest;
   const testing = running === "speed";
@@ -62,7 +58,7 @@ export function HealthPanel({
 
   return (
     <div className="space-y-14">
-      <Section id="signal" title="Wi-Fi signal" aside={<Ranges ranges={SIGNAL_RANGES} value={hours} onChange={setHours} label="Signal history shown" />}>
+      <Section id="signal" title="Wi-Fi signal" aside={<Ranges ranges={HISTORY_RANGES} value={hours} onChange={setHours} label="Signal history shown" />}>
         {latestSignal && (
           <p className="mb-4">
             <span className={cx("font-medium", strong)}>
@@ -148,6 +144,8 @@ export function HealthPanel({
           </p>
         </div>
       </Section>
+
+      <DataUsage networkId={networkId} state={state} />
     </div>
   );
 }
@@ -205,29 +203,6 @@ const CheckTable = ({ checks }: { checks: ConnectionCheck[] }) => (
   />
 );
 
-function Ranges<T extends number>({ ranges, value, onChange, label }: { ranges: [T, string][]; value: T; onChange: (v: T) => void; label: string }) {
-  return (
-    <div role="group" aria-label={label} className="flex gap-5">
-      {ranges.map(([h, text]) => (
-        <button
-          key={h}
-          type="button"
-          aria-pressed={value === h}
-          onClick={() => onChange(h)}
-          className={cx(
-            "border-b-2 py-1 font-medium",
-            value === h
-              ? "border-sky-500 text-sky-700 dark:text-sky-400"
-              : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
-          )}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 const SIGNAL_TOP = -35;
 const SIGNAL_BOTTOM = -90;
 /** Each level's name goes halfway up the band it covers */
@@ -278,20 +253,11 @@ function SignalChart({ points, hours, stepMinutes }: { points: SignalPoint[]; ho
 
 const mbps = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)} Mbps`;
 const ms = (n: number | null) => (n === null ? "Unknown" : `${Math.round(n)} ms`);
-const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
-
-/** A round step that covers the fastest result in two to five lines */
-function speedStep(max: number): number {
-  const unit = 10 ** Math.floor(Math.log10(max));
-  return [0.2, 0.5, 1, 2].map((m) => m * unit).find((s) => max / s <= 5)!;
-}
 
 /** Takes tests latest first, as they're listed */
 function SpeedChart({ tests, hours }: { tests: SpeedTest[]; hours: number }) {
   const ordered = [...tests].reverse();
-  const step = speedStep(Math.max(...tests.flatMap((t) => [t.downMbps, t.upMbps])));
-  const count = Math.ceil(Math.max(...tests.flatMap((t) => [t.downMbps, t.upMbps])) / step);
-  const lines = Array.from({ length: count + 1 }, (_, i) => Number((i * step).toPrecision(3)));
+  const lines = roundLines(Math.max(...tests.flatMap((t) => [t.downMbps, t.upMbps])));
   const latest = tests[0]!;
   return (
     <TimeChart

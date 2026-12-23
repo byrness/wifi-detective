@@ -239,11 +239,16 @@ export type TrustScope = "shared" | "network";
 export const SIGNAL_MINUTES = [0, 1, 5, 15] as const;
 export type SignalMinutes = (typeof SIGNAL_MINUTES)[number];
 
+/** Minutes between readings of how much data the home has used, or 0 for none */
+export const USAGE_MINUTES = [0, 15, 30, 60, 360, 1440] as const;
+export type UsageMinutes = (typeof USAGE_MINUTES)[number];
+
 export interface Settings {
   trustScope: TrustScope;
   /** Read the Wi-Fi network name, which needs Location access in the Mac app */
   wifiNames: boolean;
   signalMinutes: SignalMinutes;
+  usageMinutes: UsageMinutes;
   /** Read how devices are connected from routers that list it, during scans */
   routerDetails: boolean;
   /** Mac app only: show a notification when a scan finds something new */
@@ -340,6 +345,41 @@ export interface LineCheck {
   up: boolean | null;
   /** Errors that appeared during the check. Null if there was nothing to compare */
   newErrors: number | null;
+}
+
+/** A router's totals for its internet line, in bytes, since it last started */
+export interface UsageReading {
+  at: string;
+  /** The model that said so. It may be a second one, past this network's own */
+  router: string;
+  /** Null if it doesn't say */
+  startedAt: string | null;
+  received: number;
+  sent: number;
+}
+
+/** Data the whole home used in one stretch of time, in bytes */
+export interface UsageBar {
+  from: string;
+  to: string;
+  received: number;
+  sent: number;
+  /** How much of it was measured. 0 means nothing is known, not that nothing was used */
+  minutes: number;
+}
+
+export interface UsageHistory {
+  router: string;
+  latestAt: string;
+  /** Where the figures start: the range's start, or the first reading that can be counted from */
+  since: string;
+  barHours: number;
+  /** Oldest first, covering the whole range */
+  bars: UsageBar[];
+  /** Used between readings too far apart to say when */
+  unplaced: { received: number; sent: number } | null;
+  /** The router restarted or its totals were cleared, so some use before that was never seen */
+  missing: boolean;
 }
 
 /** How one network has been working. Kept apart from findings and the score, which are about safety */

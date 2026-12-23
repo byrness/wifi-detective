@@ -43,3 +43,9 @@ export function shortVendor(v: string | null): string | null {
     .trim();
   return short || v;
 }
+
+/** Bytes, the way providers count them: 1 GB is 1,000 MB */
+export function size(bytes: number): string {
+  const [n, unit] = bytes >= 999.5e9 ? [bytes / 1e12, "TB"] : bytes >= 999.5e6 ? [bytes / 1e9, "GB"] : [bytes / 1e6, "MB"];
+  return unit === "MB" ? (n > 0 && n < 0.5 ? "Under 1 MB" : `${Math.round(n)} MB`) : `${n.toFixed(1)} ${unit}`;
+}

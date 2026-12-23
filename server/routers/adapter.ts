@@ -52,6 +52,16 @@ export interface RouterLine {
    * timed, so it must be quick, and must work without signing in.
    */
   read(router: RouterClient): Promise<LineReading | null>;
+  /** For a router that counts the data going over the line. Used for the data usage chart. The same rules apply. */
+  readTraffic?(router: RouterClient): Promise<Traffic | null>;
+}
+
+/** Totals since the router started, in bytes */
+export interface Traffic {
+  received: number;
+  sent: number;
+  /** How long the router has been on, which shows whether it restarted since the last reading. Null if it doesn't say */
+  uptimeSeconds: number | null;
 }
 
 export interface LineReading {

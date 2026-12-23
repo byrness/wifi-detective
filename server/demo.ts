@@ -156,6 +156,20 @@ function recordHealth(networkId: string) {
     const awayFromRouter = hour >= 14 && hour < 17 ? 18 : 0;
     store.saveSignal(networkId, new Date(t).toISOString(), Math.round(-53 - awayFromRouter + 4 * wave(t, 170) + 2 * wave(t, 47)));
   }
+  // The router's running totals. It restarted 12 days ago, and the laptop reading them sleeps at night
+  const restarted = now - 12 * DAY - 5 * 3_600_000;
+  let [received, sent] = [310e9, 41e9];
+  let after = false;
+  for (let ago = 31 * 24; ago >= 0; ago--) {
+    const t = now - ago * 60 * MINUTES;
+    const hour = new Date(t).getHours();
+    if (!after && t > restarted) [received, sent, after] = [0, 0, true];
+    const busy = hour >= 18 && hour < 23 ? 4.2 : hour >= 8 ? 1.1 : 0.12;
+    received += busy * 1e9 * (1 + 0.45 * wave(t, 1700) + 0.3 * wave(t, 410));
+    sent += (0.12 + busy * 0.09) * 1e9 * (1 + 0.5 * wave(t, 900));
+    if (hour < 2 || hour >= 7 || ago === 0)
+      store.saveUsage(networkId, { at: new Date(t).toISOString(), router: "EX-3000", startedAt: new Date(after ? restarted : now - 60 * DAY).toISOString(), received: Math.round(received), sent: Math.round(sent) });
+  }
   const tests = [
     [150, 118, 11.6, 23, 164, -55],
     [96, 121, 11.2, 22, 151, -53],

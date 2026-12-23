@@ -283,6 +283,18 @@ const MIGRATIONS: (string | Migration)[] = [
   /* 10: how the line to the internet provider was doing */ `
   ALTER TABLE connection_checks ADD COLUMN line_json TEXT;  -- NULL when no router could say
   `,
+
+  /* 11: how much data the home uses. The router's running totals, so what was used is the rise between two */ `
+  CREATE TABLE usage_readings (
+    network_id  TEXT NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+    at          TEXT NOT NULL,
+    router      TEXT NOT NULL,
+    started_at  TEXT,               -- when the router last started; NULL if it doesn't say
+    received    INTEGER NOT NULL,   -- bytes since then
+    sent        INTEGER NOT NULL,
+    PRIMARY KEY (network_id, at)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

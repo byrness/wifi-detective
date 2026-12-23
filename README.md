@@ -158,8 +158,18 @@ The **Health** page shows how well the connection works. It's separate from the 
 - **Other devices** shows how well your router hears each device on its Wi-Fi, and which are weak. Only some routers share this, and for some others it's estimated (see below).
 - **Internet speed** charts the speed tests you've run, over up to a year. **Run speed test** measures download and upload speed, and how long replies take when the connection is quiet and when it's busy. It uses `networkQuality`, the test built into macOS, which connects to Apple's servers. It takes about 30 seconds and can use several hundred megabytes, or 2 GB or more on a fast connection, so it only runs when you start it. Scans and speed tests never run at the same time, because each would spoil the other.
 - **Where's the slowdown?** compares how quickly your router replies with how quickly the internet does, to tell a Wi-Fi problem from one past your router, which is usually the provider. It runs with each speed test, to see what happens when the connection is busy, or on its own as a **Quick check** that takes about 10 seconds. It sends `ping` messages to your router and to a public server: Cloudflare's `1.1.1.1`, or Google's `8.8.8.8` if that doesn't reply. On its own, that can't tell a provider problem from a router struggling with its internet side, so its answers say "likely".
-
 - **Your provider's line** is part of the slowdown check when a router in your home says how it's doing, which the AT&T BGW320 does without a password. The app reads that before and after it times replies, so only errors that appear during the check count. If the internet is slow while they rise, or the line is down, the answer names your provider. It also works when your Mac is on another router that plugs into that one. A healthy line only clears the stretch between your home and the provider.
+
+- **Data usage** charts how much your whole home downloads and uploads, over the last 24 hours, 7 days or 30 days. It appears once a router in your home has shared its totals, which the AT&T BGW320 does without a password, including when your Mac is on another router that plugs into it. The totals are read every hour while the app is running. Under **Settings**, you can choose 15 or 30 minutes, 6 hours or a day instead, or turn it off.
+  - It's for the whole home. It can't say which device or site used the data.
+  - The BGW320 only counts IPv4, so your provider's figure may be higher.
+  - Usage is the difference between two readings. If they're too far apart to say when it was used, such as after your Mac was asleep, the amount is shown beside the chart instead of being guessed at. If the router restarts, some use before that is missing, and the page says so.
+  - Each network keeps its own history, even when they share one internet line.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/usage-dark.png">
+  <img src="docs/screenshots/usage-light.png" alt="Data usage over 7 days: total downloaded and uploaded, above a chart with a bar for every 6 hours, split into download and upload">
+</picture>
 
 The charts cover only as much time as there's data for, and widen up to the range you choose as more is collected. The charts and checks can also be shown as tables.
 
@@ -306,7 +316,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/scanner/health.ts` | Reads the Wi-Fi signal, runs the speed test and times replies. `shared/slowdown.ts` turns those into an answer |
 | `server/routers/` | Reads how devices are connected from routers that list it. Each supported router has its own adapter file, and nothing outside this folder knows one brand from another |
 | `server/router-logins.ts` | Router passwords people choose to save, encrypted by the Mac app |
-| `server/routers/line.ts` | Finds a router that reports on the provider's line, and compares two readings for the slowdown check |
+| `server/routers/line.ts` | Finds a router that reports on the provider's line, for the slowdown check and data usage. `shared/usage.ts` turns its totals into bars |
 | `server/scanner/wifi-name.ts` | Runs the Wi-Fi name helper, when that setting is on |
 | `server/scanner/ports.ts`, `tcp.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
 | `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |
@@ -319,14 +329,14 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 - **A blocked scan never looks like a clean one.** If macOS refuses local network access, the scan stops and saves nothing, instead of giving a good score to a network it couldn't check.
 - **The app window is just a web page.** It runs in Electron's sandbox with no access to Node or your files, can't use any permission except copying to the clipboard, and opens links in your normal browser.
 - **nmap is optional.** The built-in scanner works alone, and nmap adds detail to what it finds.
-- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. A speed test connects to Apple's servers, and it and the slowdown check send `ping` messages to Cloudflare or Google. Those only run when you start them. The dashboard loads nothing from other sites; the research links open one only when you click them.
+- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. A speed test connects to Apple's servers, and it and the slowdown check send `ping` messages to Cloudflare or Google. Those only run when you start them. To find a router that yours plugs into, the slowdown check and the data usage readings send one `traceroute` message addressed to Cloudflare that is dropped at the second router it reaches. If you only have one router, that's your provider's equipment. Data usage readings only do this when your own router can't say, and turning them off under Settings stops it. The dashboard loads nothing from other sites; the research links open one only when you click them.
 - **Findings have stable IDs**, such as `port:<mac>:23`, which is how the app can tell a new issue from an ongoing or resolved one.
 
 ## Notes
 
 - macOS only for now (uses `arp`, `route`, `scutil`, `system_profiler`, `osascript` and `networkQuality`). No root/sudo needed.
 - macOS hides the Wi-Fi network name (SSID) unless an app has Location access, so it shows as "Hidden" unless you turn on Wi-Fi names under Settings in the Mac app.
-- Scan data is stored locally in a SQLite database (Node's built-in `node:sqlite`, so nothing extra to install). For each network it keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. Signal readings are kept for 30 days, and speed tests and slowdown checks until you delete the network's scans. Wi-Fi names, when turned on, are saved too. It's a detailed map of your home network, so treat it as private.
+- Scan data is stored locally in a SQLite database (Node's built-in `node:sqlite`, so nothing extra to install). For each network it keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. Signal readings are kept for 30 days, data usage readings for 32, and speed tests and slowdown checks until you delete the network's scans. Wi-Fi names, when turned on, are saved too. It's a detailed map of your home network, so treat it as private.
   - **Mac app:** `~/Library/Application Support/Wi-Fi Detective/data`. Deleting the app leaves this folder behind.
   - **From source:** the `data/` folder, which is git-ignored.
   - The two don't share history. To start fresh, quit and delete the folder.

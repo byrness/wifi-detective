@@ -3,7 +3,7 @@ import { after, describe, test } from "node:test";
 import { closeDb, getDb, setDataDir } from "../server/db.ts";
 import { analyze } from "../server/scanner/analyze.ts";
 import { parsePings, parseSignal, parseSpeedTest } from "../server/scanner/health.ts";
-import { signalDue } from "../server/schedule.ts";
+import { signalDue, usageDue } from "../server/schedule.ts";
 import { store, type NetworkIdentity } from "../server/store.ts";
 import { findSlowdown, lineText } from "../shared/slowdown.ts";
 import type { Delay, LineCheck } from "../shared/types.ts";
@@ -92,10 +92,35 @@ test("signal history", async (t) => {
     const withLine = { ...check, line: { provider: "Example Fiber", router: "EX-3000", up: true, newErrors: 3 } };
     store.saveConnectionCheck(home, withLine);
     assert.deepEqual(store.health(home, 24)!.checks, [withLine]);
+    assert.equal(store.usage(home, 24), null);
+    assert.equal(store.hasUsage(home), false);
+    const ago = (min: number) => new Date(Date.now() - min * MINUTE).toISOString();
+    const total = (min: number, received: number) => ({ at: ago(min), router: "EX-3000", startedAt: ago(9999), received, sent: received / 10 });
+    store.saveUsage(home, total(33 * 1440, 1));
+    store.saveUsage(home, total(60, 1000));
+    store.saveUsage(home, total(0, 5000));
+    assert.equal(getDb().prepare("SELECT COUNT(*) AS n FROM usage_readings").get()!.n, 2, "old ones go");
+    assert.ok(store.hasUsage(home));
+    const used = store.usage(home, 24)!.bars;
+    assert.ok(Math.abs(used.reduce((n, b) => n + b.received, 0) - 4000) <= 1);
+    assert.equal(store.usage(other, 24), null);
     store.forgetNetwork(home);
     assert.equal(store.health(home, 24), null);
-    for (const table of ["signal_readings", "speed_tests", "connection_checks"]) assert.equal(getDb().prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0, table);
+    for (const table of ["signal_readings", "speed_tests", "connection_checks", "usage_readings"]) assert.equal(getDb().prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0, table);
   });
+});
+
+test("data totals are read as often as chosen", () => {
+  assert.equal(store.settings.usageMinutes, 60);
+  store.updateSettings({ usageMinutes: 360 });
+  assert.equal(store.settings.usageMinutes, 360);
+  const now = Date.now();
+  const due = (minutes: 0 | 15 | 60 | 1440, ago: number, failed = false, known = true) => usageDue({ minutes, checkedAt: now - ago * MINUTE, failed, known, now });
+  assert.ok(usageDue({ minutes: 1440, checkedAt: 0, failed: false, known: false, now }), "straight away after joining a network");
+  assert.ok(!usageDue({ minutes: 0, checkedAt: 0, failed: false, known: true, now }), "never when it's off");
+  assert.ok(due(60, 59.9) && !due(60, 58) && due(15, 58));
+  assert.ok(due(60, 5, true) && !due(60, 3, true), "soon after one that failed");
+  assert.ok(!due(15, 1400, true, false) && due(15, 1440, true, false), "but only daily if no router has ever said");
 });
 
 test("the signal is checked as often as chosen", () => {

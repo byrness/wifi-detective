@@ -99,6 +99,22 @@ for (const s of SAMPLES) {
       }
     });
 
+    test("reads its data totals, if it says it can, and never from half a page", async () => {
+      assert.equal(!!s.line?.traffic, !!s.adapter.line?.readTraffic, "an adapter that counts data needs a sample of it");
+      if (!s.line?.traffic) return;
+      const { page, text, traffic } = s.line;
+      const from = (shown: string | null, about = true) => {
+        pages = new Map([...(about ? Object.entries(s.pages) : []), ...(shown === null ? [] : [[page, shown] as [string, string]])]);
+        return s.adapter.line!.readTraffic!(routerClient("127.0.0.1", port, AbortSignal.timeout(5000)));
+      };
+      assert.deepEqual(await from(text), traffic);
+      for (const none of [null, "", signIn]) assert.equal(await from(none), null);
+      for (let part = 0.05; part < 1; part += 0.05) {
+        const cut = await from(text.slice(0, text.length * part), false);
+        if (cut) assert.deepEqual([cut.received, cut.sent], [traffic.received, traffic.sent], `cut at ${part}`);
+      }
+    });
+
     test("its sample has only made-up addresses", () => {
       const text = [...Object.values(s.pages), s.line?.text].join("\n");
       for (const m of text.match(/\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi) ?? []) assert.match(m, /^00[:-]00[:-]5e[:-]00[:-]53/i, `${m} could be real. Use mac() from sample.ts`);

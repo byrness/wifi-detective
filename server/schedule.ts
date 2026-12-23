@@ -1,4 +1,4 @@
-import type { AutoScanHours, Finding, SignalMinutes } from "../shared/types.ts";
+import type { AutoScanHours, Finding, SignalMinutes, UsageMinutes } from "../shared/types.ts";
 
 const HOUR = 3_600_000;
 /** After an automatic scan that failed, wait this long before trying again */
@@ -13,6 +13,16 @@ export function scanDue({ hours, scannedAt, attemptedAt, now }: { hours: AutoSca
 /** Whether it's time to check the Wi-Fi signal again. `checkedAt` is 0 before the first check. */
 export const signalDue = ({ minutes, checkedAt, now }: { minutes: SignalMinutes; checkedAt: number; now: number }): boolean =>
   minutes > 0 && now - checkedAt >= minutes * 60_000 - 30_000; // as above, so it doesn't slip a minute each time
+
+/**
+ * Whether it's time to read how much data the home has used. After a failure, a network whose router has given readings
+ * is tried again soon, so the chart has no hole. Most routers never will, so others are only tried again the next day.
+ */
+export function usageDue({ minutes, checkedAt, failed, known, now }: { minutes: UsageMinutes; /** 0 before the first */ checkedAt: number; failed: boolean; known: boolean; now: number }): boolean {
+  const every = minutes * 60_000;
+  const wait = !failed ? every : known ? Math.min(every, 5 * 60_000) : 24 * HOUR;
+  return minutes > 0 && now - checkedAt >= wait - 30_000;
+}
 
 export interface News {
   title: string;
