@@ -16,7 +16,7 @@ export interface Vault {
 
 interface Saved {
   secret: string;
-  /** The router's certificate when it was saved. The password is only ever sent to a router that has it */
+  /** The router's certificate the person agreed to trust. The password is only ever sent to a router that has it */
   fingerprint: string;
   /** Why the app has stopped using it, until the person signs in again */
   problem: string | null;
@@ -52,6 +52,11 @@ export const routerLogins = {
   status(networkId: string): { saved: boolean; problem: string | null } {
     const s = own(read(), networkId);
     return { saved: !!s, problem: s?.problem ?? null };
+  },
+  /** Whether this is the certificate trusted before, or null if none was */
+  knows(networkId: string, fingerprint: string): "same" | "changed" | null {
+    const s = own(read(), networkId);
+    return s && (s.fingerprint === fingerprint ? "same" : "changed");
   },
   async save(networkId: string, login: RouterLogin, fingerprint: string) {
     if (!vault) throw new Error("Passwords can only be saved in the Mac app");

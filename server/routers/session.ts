@@ -1,6 +1,6 @@
 import type { RouterAdapter, RouterLogin, RouterSignIn } from "./adapter.ts";
 import type { RouterClient } from "./client.ts";
-import { CertificateChangedError, readFingerprint, secureRequest, type SecureRouter } from "./secure.ts";
+import { CertificateChangedError, readCertificate, secureRequest, type SecureRouter } from "./secure.ts";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -47,12 +47,12 @@ export async function withSession<T>(adapter: SigningIn, router: SecureRouter, l
   }
 }
 
-/** Tries a login the person just typed, and gives the certificate to remember. Throws a SignInError if it's no good. */
-export async function checkLogin(adapter: SigningIn, ip: string, login: RouterLogin, { port = adapter.signIn.port, limitMs = 25_000 } = {}): Promise<{ fingerprint: string }> {
-  const deadline = AbortSignal.timeout(limitMs);
-  const fingerprint = await readFingerprint(ip, port, deadline).catch(() => {
+/** The router's certificate, for the person to decide on. Sends nothing. */
+export const routerCertificate = (adapter: SigningIn, ip: string, { port = adapter.signIn.port, limitMs = 10_000 } = {}) =>
+  readCertificate(ip, port, AbortSignal.timeout(limitMs)).catch(() => {
     throw new SignInError(adapter.signIn.noSecureAddress);
   });
-  await withSession(adapter, { ip, port, fingerprint }, login, deadline, async () => {});
-  return { fingerprint };
-}
+
+/** Tries a login the person just typed, on the router with the certificate they agreed to. Throws a SignInError if it's no good. */
+export const checkLogin = (adapter: SigningIn, ip: string, login: RouterLogin, fingerprint: string, { port = adapter.signIn.port, limitMs = 25_000 } = {}) =>
+  withSession(adapter, { ip, port, fingerprint }, login, AbortSignal.timeout(limitMs), async () => {});

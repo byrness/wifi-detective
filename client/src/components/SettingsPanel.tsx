@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { AppState, AutoScanHours, NetworkSummary, SignalMinutes, TrustScope } from "../../../shared/types.ts";
-import { removeRouterLogin, renameNetwork, requestWifiAccess, saveRouterLogin, setAutoScan, updateSettings } from "../api.ts";
+import type { AppState, AutoScanHours, NetworkSummary, RouterCertificate, SignalMinutes, TrustScope } from "../../../shared/types.ts";
+import { readRouterCertificate, removeRouterLogin, renameNetwork, requestWifiAccess, saveRouterLogin, setAutoScan, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
 import { DeleteScans } from "./DeleteScans.tsx";
 import { Button, ErrorText, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
@@ -264,10 +264,52 @@ function RouterSetting({ state }: { state: AppState }) {
   );
 }
 
+/** Asked before a password is sent, as a browser would */
+function TrustCertificate({ certificate: c, onTrust, onCancel }: { certificate: RouterCertificate; onTrust: () => void; onCancel: () => void }) {
+  const changed = c.known === "changed";
+  const rows = [
+    ["Name", c.name],
+    ["Issued by", c.issuer],
+    ["Expires", c.expires && new Date(c.expires).toLocaleDateString(undefined, { dateStyle: "long" })],
+    ["SHA-256 fingerprint", c.fingerprint],
+  ];
+  return (
+    <div role="alertdialog" aria-labelledby="certificate-title" aria-describedby="certificate-detail" className="space-y-4">
+      <p id="certificate-title" className="font-medium text-amber-700 dark:text-amber-400">
+        {changed ? "This isn’t the certificate you trusted before" : "This router’s certificate can’t be verified"}
+      </p>
+      <p id="certificate-detail">
+        {changed
+          ? "That’s normal after the router is reset or updated. If neither has happened, another device could be posing as it, so cancel and check the router first."
+          : "Most home routers make their own, so this is normal. It also means the app can’t prove this is really your router. Only continue on your own network."}{" "}
+        Your password hasn’t been sent.
+      </p>
+      <dl className="space-y-2">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className={cx("text-sm", muted)}>{label}</dt>
+            <dd className={cx("break-all", strong)}>{value ?? "Not given"}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-wrap gap-3">
+        <Button autoFocus onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="primary" onClick={onTrust}>
+          Trust this router and sign in
+        </Button>
+      </div>
+      <p className={cx("text-sm", muted)}>If you agree, the app only ever sends the password to a router with this certificate.</p>
+    </div>
+  );
+}
+
 /** For a router that only shares its device list after signing in */
 function RouterSignIn({ network: n, state }: { network: NetworkSummary; state: AppState }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [certificate, setCertificate] = useState<RouterCertificate | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const { saved, problem } = n.routerSignIn!;
@@ -275,10 +317,21 @@ function RouterSignIn({ network: n, state }: { network: NetworkSummary; state: A
   const act = (p: Promise<unknown>) => {
     setErr(null);
     setBusy(true);
-    p.catch((e: Error) => setErr(e.message)).finally(() => {
-      setBusy(false);
+    p.catch((e: Error) => {
+      setErr(e.message);
       setPassword("");
-    });
+    }).finally(() => setBusy(false));
+  };
+  const signIn = async (fingerprint: string) => {
+    setCertificate(null);
+    await saveRouterLogin(n.id, username, password, fingerprint);
+    setPassword("");
+  };
+  /** The password stays in this page until the person has agreed to the certificate */
+  const check = async () => {
+    const c = await readRouterCertificate(n.id);
+    if (c.verified || c.known === "same") await signIn(c.fingerprint);
+    else setCertificate(c);
   };
   const input = cx("mt-1 block w-full rounded-lg border bg-transparent px-3 py-1.5", rule, strong);
   return (
@@ -294,12 +347,21 @@ function RouterSignIn({ network: n, state }: { network: NetworkSummary; state: A
           <p className={muted}>Signing in is only available in the Mac app, which can keep the password safe.</p>
         ) : !connected ? (
           <p className={muted}>Connect to this network to sign in.</p>
+        ) : certificate ? (
+          <TrustCertificate
+            certificate={certificate}
+            onTrust={() => act(signIn(certificate.fingerprint))}
+            onCancel={() => {
+              setCertificate(null);
+              setPassword("");
+            }}
+          />
         ) : (
           <form
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              act(saveRouterLogin(n.id, username, password));
+              act(check());
             }}
           >
             <div className="grid gap-4 sm:grid-cols-2">

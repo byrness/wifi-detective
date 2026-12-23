@@ -131,7 +131,7 @@ Open an issue first, because a router's password can change its settings. `asus.
 - **Set `estimate` and a `note` too.** Signing in is optional and only possible in the Mac app, so most people see estimates.
 - **Sign in once per scan.** Throw a `SignInError` if it fails, and mark it `final` unless trying the same password again is harmless. The app then stops until the person signs in again.
 - **Only for the router's own password.** Leave out routers that want an online account, such as a TP-Link ID.
-- **Never log, save or show** a username, password or session. The app stores logins, checks the router's certificate before anything is sent, and signs out afterwards.
+- **Never log, save or show** a username, password or session. The app stores logins, asks people to trust the router's certificate and checks it before anything is sent, and signs out afterwards.
 - **Test it** against a stand-in router, as `tests/router-sign-in.test.ts` does, with made-up logins. Its sample in `tests/routers/` covers what happens before signing in.
 
 What `readDevices` returns for each device:

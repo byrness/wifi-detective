@@ -10,7 +10,7 @@ import { setDataDir } from "../server/db.ts";
 import { canSaveLogins, routerLogins, setVault } from "../server/router-logins.ts";
 import { asus } from "../server/routers/asus.ts";
 import { readRouter, signInAdapter } from "../server/routers/index.ts";
-import { checkLogin, SignInError, type SigningIn } from "../server/routers/session.ts";
+import { checkLogin, routerCertificate, SignInError, type SigningIn } from "../server/routers/session.ts";
 import { tempDir } from "./helpers.ts";
 import { asusSample } from "./routers/asus.ts";
 import { mac } from "./routers/sample.ts";
@@ -83,7 +83,12 @@ beforeEach(() => {
 
 const logins = { open: () => routerLogins.open(NET), stop: (p: string) => routerLogins.stop(NET, p) };
 const read = () => readRouter("127.0.0.1", { port, securePort, limitMs: 5000, logins });
-const signIn = async (l = login) => routerLogins.save(NET, l, (await checkLogin(asus as SigningIn, "127.0.0.1", l, { port: securePort })).fingerprint);
+const certificateNow = (p = securePort) => routerCertificate(asus as SigningIn, "127.0.0.1", { port: p });
+const signIn = async (l = login, fingerprint?: string) => {
+  fingerprint ??= (await certificateNow()).fingerprint;
+  await checkLogin(asus as SigningIn, "127.0.0.1", l, fingerprint, { port: securePort });
+  await routerLogins.save(NET, l, fingerprint);
+};
 const sent = () => asked.filter((a) => !a.startsWith("http "));
 
 test("signed in, it gives the router's own reading for each connected device, then signs out", async () => {
@@ -147,6 +152,23 @@ test("nothing is sent to a router with another certificate", async () => {
   assert.deepEqual([d?.estimate, d?.note?.tone], [true, "warning"]);
   assert.deepEqual(sent(), []);
   assert.match(routerLogins.status(NET).problem!, /certificate has changed/);
+  assert.equal(routerLogins.knows(NET, (await certificateNow()).fingerprint), "changed");
+  await signIn();
+  assert.equal((await read())?.links?.size, 5, "agreeing to the new one starts it working");
+});
+
+test("the certificate can be shown before anything is sent, and only the one agreed to is used", async () => {
+  const c = await certificateNow();
+  assert.deepEqual([c.name, c.issuer, c.verified], ["router.example", "router.example", false]);
+  assert.match(c.fingerprint, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  assert.ok(Date.parse(c.expires!) > Date.now());
+  assert.equal(routerLogins.knows(NET, c.fingerprint), null);
+  assert.deepEqual(asked, []);
+
+  await assert.rejects(signIn(login, c.fingerprint.replaceAll("0", "1").replaceAll("A", "B")), /wasn’t sent/);
+  assert.deepEqual(asked, []);
+  await signIn(login, c.fingerprint);
+  assert.equal(routerLogins.knows(NET, c.fingerprint), "same");
 });
 
 test("a list that's missing, cut off or changed is never used", async () => {
@@ -162,7 +184,7 @@ test("a list that's missing, cut off or changed is never used", async () => {
 });
 
 test("a router with no secure address is never sent a password", async () => {
-  await assert.rejects(checkLogin(asus as SigningIn, "127.0.0.1", login, { port }), /secure address/);
+  await assert.rejects(certificateNow(port), /secure address/);
   assert.deepEqual(asked, []);
 });
 

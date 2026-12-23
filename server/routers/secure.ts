@@ -1,5 +1,6 @@
 import http from "node:http";
 import tls from "node:tls";
+import type { RouterCertificate } from "../../shared/types.ts";
 
 const MAX_PAGE = 3_000_000;
 
@@ -7,7 +8,7 @@ const MAX_PAGE = 3_000_000;
 export interface SecureRouter {
   ip: string;
   port: number;
-  /** SHA-256 of the certificate it had when the person signed in */
+  /** SHA-256 of the certificate the person agreed to trust */
   fingerprint: string;
 }
 
@@ -32,11 +33,15 @@ function connect(ip: string, port: number, signal: AbortSignal): Promise<{ socke
   });
 }
 
-/** The fingerprint to recognize this router by from now on. */
-export async function readFingerprint(ip: string, port: number, signal: AbortSignal): Promise<string> {
+/** The certificate to show the person before anything is sent. */
+export async function readCertificate(ip: string, port: number, signal: AbortSignal): Promise<Omit<RouterCertificate, "known">> {
   const { socket, fingerprint } = await connect(ip, port, signal);
+  const { subject, issuer, valid_to } = socket.getPeerCertificate();
+  const verified = socket.authorized;
   socket.destroy();
-  return fingerprint;
+  const text = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 100) : null);
+  const expires = new Date(valid_to);
+  return { fingerprint, name: text(subject?.CN), issuer: text(issuer?.CN), expires: isNaN(+expires) ? null : expires.toISOString(), verified };
 }
 
 /** Asks for a page. The certificate is checked before anything is sent, so a password never reaches another device. */

@@ -29,10 +29,10 @@ import { KIND_LABEL } from "../shared/labels.ts";
 import { buildReport } from "./report.ts";
 import { canSaveLogins, routerLogins, setVault, type Vault } from "./router-logins.ts";
 import { signInAdapter } from "./routers/index.ts";
-import { checkLogin } from "./routers/session.ts";
+import { checkLogin, routerCertificate, type SigningIn } from "./routers/session.ts";
 import { describeNews, scanDue, signalDue, type News } from "./schedule.ts";
 import { store } from "./store.ts";
-import { AUTO_SCAN_HOURS, HEALTH_HOURS, SIGNAL_MINUTES, type AppState, type DeepScanStatus, type DeviceKind, type HealthHours, type ScanProgress } from "../shared/types.ts";
+import { AUTO_SCAN_HOURS, HEALTH_HOURS, SIGNAL_MINUTES, type AppState, type DeepScanStatus, type DeviceKind, type HealthHours, type RouterCertificate, type ScanProgress } from "../shared/types.ts";
 
 const HOST = "127.0.0.1"; // localhost only — never exposed to the LAN
 
@@ -60,7 +60,7 @@ app.use((req, res, next) => {
 // The demo shows made-up data, so it must never scan or read the real network into it
 let demo = false;
 app.use((req, res, next) => {
-  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|speed-test|connection-check|settings\/wifi-access|networks\/[^/]+\/router-login)$/;
+  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|speed-test|connection-check|settings\/wifi-access|networks\/[^/]+\/router-(login|certificate))$/;
   if (demo && req.method === "POST" && scans.test(req.path)) return res.status(403).json({ error: "This is a demo with made-up data, so it doesn't scan or test anything." });
   next();
 });
@@ -456,7 +456,7 @@ app.patch("/api/networks/:id", (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- Signing in to a router that needs it. The password is tried first, and only saved if it works
+// ---- Signing in to a router that needs it. The person sees its certificate first, then the password is tried, and only saved if it works
 let signingIn = false;
 /** Routers lock people out after a few wrong passwords, and nothing on this Mac should be able to guess them through here */
 const signInLimit = rateLimit({
@@ -464,33 +464,49 @@ const signInLimit = rateLimit({
   limit: 5,
   message: { error: "That’s several tries in a row, so wait 5 minutes before trying again. It stops the router locking you out." },
 });
-app.post("/api/networks/:id/router-login", signInLimit, async (req, res) => {
-  const { username, password } = req.body ?? {};
-  const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
-  if (!text(username, 64) || !text(password, 128)) return res.status(400).json({ error: "Enter the router’s username and password" });
+
+/** Does something with the router of the network this Mac is on, one at a time, and answers with the result. */
+async function withRouter(id: string, res: Response, act: (adapter: SigningIn, gateway: string) => Promise<object>) {
   if (!canSaveLogins()) return res.status(400).json({ error: "Router passwords can only be saved in the Mac app" });
-  const { id } = req.params;
   const adapter = signInAdapter(store.networks.find((n) => n.id === id)?.routerModel ?? null);
   if (!adapter) return res.status(404).json({ error: "This app can’t sign in to that network’s router" });
   if (scanning || signingIn) return res.status(409).json({ error: "Wait for the scan or sign-in to finish first" });
   signingIn = true;
   try {
-    // Only ever sent to the router of the network it's for
     if (store.connection !== "known" || store.currentNetworkId !== id) throw new Error("Connect to this network first");
     await requireSameNetwork(id);
     const { gateway } = await localNetwork();
     if (!gateway) throw new Error("Couldn’t find the router’s address");
-    const login = { username, password };
-    const { fingerprint } = await checkLogin(adapter, gateway, login);
-    await routerLogins.save(id, login, fingerprint);
-    if (closing) return;
-    publishState();
-    res.json({ ok: true });
+    const result = await act(adapter, gateway);
+    if (!closing) res.json(result);
   } catch (e) {
     if (!closing) res.status(502).json({ error: (e as Error).message });
   } finally {
     signingIn = false;
   }
+}
+
+app.post("/api/networks/:id/router-certificate", (req, res) =>
+  withRouter(req.params.id, res, async (adapter, gateway): Promise<RouterCertificate> => {
+    const certificate = await routerCertificate(adapter, gateway);
+    return { ...certificate, known: routerLogins.knows(req.params.id, certificate.fingerprint) };
+  }),
+);
+
+// The fingerprint is the certificate the person agreed to. The password isn't sent to a router with any other
+app.post("/api/networks/:id/router-login", signInLimit, (req, res) => {
+  const { username, password, fingerprint } = req.body ?? {};
+  const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
+  if (!text(username, 64) || !text(password, 128)) return res.status(400).json({ error: "Enter the router’s username and password" });
+  if (!text(fingerprint, 100)) return res.status(400).json({ error: "Check the router’s certificate first" });
+  const id = String(req.params.id);
+  return withRouter(id, res, async (adapter, gateway) => {
+    const login = { username, password };
+    await checkLogin(adapter, gateway, login, fingerprint);
+    await routerLogins.save(id, login, fingerprint);
+    if (!closing) publishState();
+    return { ok: true };
+  });
 });
 
 app.delete("/api/networks/:id/router-login", (req, res) => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, NetworkView, ScanProgress, Settings } from "../../shared/types.ts";
+import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, NetworkView, RouterCertificate, ScanProgress, Settings } from "../../shared/types.ts";
 
 export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
@@ -96,9 +96,11 @@ async function send(url: string, method: string, body?: unknown) {
 
 export const renameNetwork = (id: string, name: string | null) => send(`/api/networks/${encodeURIComponent(id)}`, "PATCH", { name });
 export const forgetNetwork = (id: string) => send(`/api/networks/${encodeURIComponent(id)}`, "DELETE");
-/** Tries it on the router first, and only saves it if it works */
-export const saveRouterLogin = (id: string, username: string, password: string) =>
-  send(`/api/networks/${encodeURIComponent(id)}/router-login`, "POST", { username, password });
+/** What the router shows to prove who it is. Doesn't send it anything */
+export const readRouterCertificate = (id: string): Promise<RouterCertificate> => send(`/api/networks/${encodeURIComponent(id)}/router-certificate`, "POST");
+/** Tries it on the router with that certificate, and only saves it if it works */
+export const saveRouterLogin = (id: string, username: string, password: string, fingerprint: string) =>
+  send(`/api/networks/${encodeURIComponent(id)}/router-login`, "POST", { username, password, fingerprint });
 export const removeRouterLogin = (id: string) => send(`/api/networks/${encodeURIComponent(id)}/router-login`, "DELETE");
 export const updateSettings = (patch: Partial<Settings>) => send("/api/settings", "PATCH", patch);
 /** Shows macOS's Location question, and resolves once it's answered */

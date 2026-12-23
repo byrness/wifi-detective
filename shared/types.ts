@@ -259,6 +259,19 @@ export interface WifiNameStatus {
   access: LocationAccess | null;
 }
 
+/** What a router showed to prove who it is, for the person to decide on before a password is sent */
+export interface RouterCertificate {
+  /** SHA-256, as browsers show it */
+  fingerprint: string;
+  name: string | null;
+  issuer: string | null;
+  expires: string | null;
+  /** An authority this Mac trusts vouches for it. Rare, because most routers make their own */
+  verified: boolean;
+  /** Against the one trusted before, if a login is saved */
+  known: "same" | "changed" | null;
+}
+
 /** Everything the dashboard shows for one network */
 export interface NetworkView {
   lastScan: ScanResult | null;

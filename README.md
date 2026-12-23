@@ -184,7 +184,7 @@ On other networks, nothing about signal is shown for other devices. If your rout
 **Signing in to an ASUS router** is optional, and only in the Mac app. After your first scan, go to **Settings**, then **Router details**. ASUS support has been tried on an RT-BE58 Go; other models may work.
 
 - The username and password are encrypted with a key kept in your Mac's Keychain, in a file of their own that database backups don't include. macOS may ask you to allow that, and may ask again after an update.
-- They're only sent to that router, over its HTTPS address. The app remembers the router's certificate, and if it ever changes, it stops and asks you to sign in again before sending anything.
+- They're only sent to that router, over its HTTPS address. Most routers make their own certificate, which nothing can vouch for, so the app shows it and asks whether you trust it before sending anything. After that it only accepts that certificate. If it ever changes, the app stops and asks you again.
 - Each scan signs in, reads the device list and signs out. If the router refuses the password, the app doesn't try it again until you sign in again, so it can't lock you out.
 - A router login can change the router's settings, so only save it if you're comfortable with this app holding it. **Remove saved password** deletes it.
 
