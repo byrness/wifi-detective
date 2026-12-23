@@ -128,6 +128,7 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 | **Software versions** | When nmap is installed, every scan identifies the software and version on each open port and checks it against a small built-in list of well-known vulnerabilities (offline; nothing is sent anywhere) |
 | **Change tracking** | Remembers every device it has seen; new ones stay flagged until you **trust** them or mark them as **reviewed**, even if they leave |
 | **Several networks** | Keeps each network's scans, history and findings apart, and lets you switch between them (see below) |
+| **Router page** | The **Network** page links to your router's own settings page, when the scan found one and your Mac is on that network. It opens in your browser, and the app never sees your router's password |
 
 ### Several networks
 
@@ -154,7 +155,7 @@ In the Mac app, **Keep running in the menu bar** lets it carry on after you clos
 The **Health** page shows how well the connection works. It's separate from the security score, which it never changes.
 
 - **Wi-Fi signal** is charted over the last 24 hours, 7 days or 30 days. It's checked every minute while the app (or the server, in browser mode) is running and your Mac is on the Wi-Fi of a network you've scanned, and past scans are included. Under **Settings**, you can check every 5 or 15 minutes instead, or turn it off. It's the signal at your Mac, so it can't show how well other devices are connected.
-- **Internet speed** charts the speed tests you've run, over up to a year. **Run speed test** measures download and upload speed, and how long replies take when the connection is quiet and when it's busy. It uses `networkQuality`, the test built into macOS, which connects to Apple's servers. It takes about 30 seconds and can use several hundred megabytes, or more on a fast connection, so it only runs when you start it. Scans and speed tests never run at the same time, because each would spoil the other.
+- **Internet speed** charts the speed tests you've run, over up to a year. **Run speed test** measures download and upload speed, and how long replies take when the connection is quiet and when it's busy. It uses `networkQuality`, the test built into macOS, which connects to Apple's servers. It takes about 30 seconds and can use several hundred megabytes, or 2 GB or more on a fast connection, so it only runs when you start it. Scans and speed tests never run at the same time, because each would spoil the other.
 - **Where's the slowdown?** compares how quickly your router replies with how quickly the internet does, to tell a Wi-Fi problem from one past your router, which is usually the provider. It runs with each speed test, to see what happens when the connection is busy, or on its own as a **Quick check** that takes about 10 seconds. It sends `ping` messages to your router and to a public server: Cloudflare's `1.1.1.1`, or Google's `8.8.8.8` if that doesn't reply. It can't tell a provider problem from a router struggling with its internet side, so its answers say "likely".
 
 The charts cover only as much time as there's data for, and widen up to the range you choose as more is collected. The charts and checks can also be shown as tables.

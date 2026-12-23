@@ -114,7 +114,7 @@ export function HealthPanel({
           <p className={cx("max-w-2xl leading-6", muted)}>
             {elsewhere
               ? `Connect to ${elsewhere} to test its speed.`
-              : "This uses the speed test built into macOS, which connects to Apple’s servers. It also times replies from your router and from a public server run by Cloudflare or Google, for the slowdown check below. It takes about 30 seconds and can use several hundred megabytes, or more on a fast connection, so it only runs when you start it."}
+              : "This uses the speed test built into macOS, which connects to Apple’s servers. It also times replies from your router and from a public server run by Cloudflare or Google, for the slowdown check below. It takes about 30 seconds and can use several hundred megabytes, or 2 GB or more on a fast connection, so it only runs when you start it."}
           </p>
         </div>
       </Section>

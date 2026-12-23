@@ -2,6 +2,7 @@ import path from "node:path";
 import { app, BrowserWindow, dialog, nativeTheme, Notification, session, shell } from "electron";
 import { startServer, type RunningServer } from "../server/app.ts";
 import type { News } from "../server/schedule.ts";
+import { routerPage } from "../shared/router.ts";
 import type { AppState } from "../shared/types.ts";
 import { setMenu } from "./menu.ts";
 import { updateTray } from "./tray.ts";
@@ -151,9 +152,10 @@ async function openWindow({ url, running }: RunningServer, page = "") {
   void app.dock?.show();
   w.once("ready-to-show", () => w.show());
 
-  // Links open in the default browser, never in this window
+  // Links open in the default browser, never in this window. The router's page is the only one that may not be HTTPS
   w.webContents.setWindowOpenHandler(({ url: target }) => {
-    if (target.startsWith("https://") || target === LOCAL_NETWORK_SETTINGS) void shell.openExternal(target);
+    const router = server && routerPage(server.state().lastScan);
+    if (target.startsWith("https://") || target === LOCAL_NETWORK_SETTINGS || target === router) void shell.openExternal(target);
     return { action: "deny" };
   });
   w.webContents.on("will-navigate", (e) => {

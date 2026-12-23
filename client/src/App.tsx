@@ -15,6 +15,7 @@ import { Sidebar, ViewTabs } from "./components/Sidebar.tsx";
 import { StatusBar, Summary } from "./components/Summary.tsx";
 import { cx, muted, rule } from "./components/ui.tsx";
 import { goTo, useView } from "./views.ts";
+import { routerPage } from "../../shared/router.ts";
 
 export function App() {
   const view = useView();
@@ -151,7 +152,7 @@ export function App() {
                   onSelect={setSelectedMac}
                 />
               )}
-              {scan && shown && view === "network" && <NetworkPanel net={scan.network} devices={scan.devices} onSelect={setSelectedMac} />}
+              {scan && shown && view === "network" && <NetworkPanel net={scan.network} devices={scan.devices} routerPage={elsewhere || offline ? null : routerPage(scan)} onSelect={setSelectedMac} />}
               {scan && shown && view === "health" && (
                 <HealthPanel key={scan.networkId} networkId={scan.networkId} state={state} busy={busy} offline={offline} elsewhere={joinName} />
               )}
