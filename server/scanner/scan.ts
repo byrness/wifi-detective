@@ -9,9 +9,9 @@ import { nmapVersionScan, applyNmap } from "./nmap.ts";
 import { analyze, arpAnomalies, classifyDevice, deviceRiskScore } from "./analyze.ts";
 import { findIpv6, ipv6Status, mergeIpv6Ports, scanIpv6Ports } from "./ipv6.ts";
 import { readPortForwards } from "./upnp.ts";
-import { readRouterDetails } from "./router-details.ts";
 import { isRandomizedMac, mapLimit } from "./util.ts";
 import { readWifiName } from "./wifi-name.ts";
+import { readRouter } from "../routers/index.ts";
 import { routerName, store, type KnownDevice, type NetworkIdentity } from "../store.ts";
 import type { Device, OpenPort, NewScan, ScanProgress } from "../../shared/types.ts";
 
@@ -30,7 +30,7 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<NewS
   await requireLocalNetwork(neighbors(await readArpTable(net.interface)), waiting);
 
   // Slow, so it runs alongside everything else. It never fails the scan
-  const routerDetails = store.settings.routerDetails && net.gateway ? readRouterDetails(net.gateway) : null;
+  const routerDetails = store.settings.routerDetails && net.gateway ? readRouter(net.gateway) : null;
 
   // Passive discovery first: Bonjour/UPnP replies are easy to miss while the sweep saturates the network
   report("discover", 4, "Listening for Bonjour and UPnP announcements…");

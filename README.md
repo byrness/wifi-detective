@@ -163,9 +163,15 @@ The charts cover only as much time as there's data for, and widen up to the rang
 
 ### Device signal from your router
 
-Only a router knows how well it hears each device. Some list it on a status page that needs no password, and each scan can read it. This works with one router so far: **AT&T's BGW320**. On other networks, nothing about signal is shown for other devices.
+Only a router knows how well it hears each device. Some list it on a status page that needs no password, and each scan can read it.
 
-- **Devices** shows each one's connection, such as "5 GHz · 2 of 5 bars" or "Ethernet", and has a **Weak signal** filter. Weak means 2 bars or fewer.
+| Supported router | What counts as weak |
+| --- | --- |
+| **AT&T BGW320** | 2 bars or fewer, out of 5 |
+
+On other networks, nothing about signal is shown for other devices. If your router has a page like this, you can [add support for it](CONTRIBUTING.md#add-support-for-a-router).
+
+- **Devices** shows each one's connection, such as "5 GHz · 2 of 5 bars" or "Ethernet", and has a **Weak signal** filter.
 - **Health** sums it up under **Other devices**, with what might help, and says when a device keeps being weak.
 - It's a snapshot from the last scan, and never affects the security score.
 - The app only reads the router's pages, and doesn't need or ask for its password. To stop it, turn off **Read device signal during scans** under **Settings**, which appears once a scan has found a router this works with.
@@ -257,7 +263,7 @@ flowchart TB
 6. **Analyze:** classify each device, apply the risk rules and calculate the score.
 7. **Save and compare:** work out which network this is from the router and address range, store the scan against it, then compare it with that network's previous scan to mark what's new and what's resolved.
 
-Alongside these, the scan asks the router whether it's a model that lists its devices' signal. If so, it reads the list in the background, which takes about 15 seconds.
+Alongside these, the scan asks each adapter in `server/routers/` whether it supports the router. If one does, it reads the router's list of devices in the background. That's limited to a minute, and a failure never stops the scan.
 
 Between scans, the server keeps track of which network the Mac is on, in `server/scanner/connection.ts`. It runs `scutil` to hear from macOS when the network changes, then reads the router's MAC address (from the ARP table) and the address range, which takes about a tenth of a second and needs no permission. A check once a minute catches anything macOS doesn't announce, and starts an automatic scan if one is due. The dashboard uses this to show the connected network, or "not scanned yet".
 
@@ -284,7 +290,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/scanner/access.ts` | Checks that macOS allows access to the local network |
 | `server/scanner/connection.ts` | Which network the Mac is on, and listening for network changes |
 | `server/scanner/health.ts` | Reads the Wi-Fi signal, runs the speed test and times replies. `shared/slowdown.ts` turns those into an answer |
-| `server/scanner/router-details.ts` | Reads how devices are connected from routers that list it. Start here to support another model |
+| `server/routers/` | Reads how devices are connected from routers that list it. Each supported router has its own adapter file, and nothing outside this folder knows one brand from another |
 | `server/scanner/wifi-name.ts` | Runs the Wi-Fi name helper, when that setting is on |
 | `server/scanner/ports.ts`, `tcp.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
 | `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |

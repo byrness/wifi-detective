@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 import type { Device, DeviceKind } from "../../../shared/types.ts";
-import { hasWeakSignal, linkStrength, linkText } from "../../../shared/signal.ts";
+import { hasWeakSignal, linkText } from "../../../shared/signal.ts";
 import { deviceName, shortVendor, timeAgo } from "../format.ts";
 import { KIND_LABEL, KindIcon } from "./icons.tsx";
 import { kindCounts } from "./Sidebar.tsx";
@@ -35,7 +35,7 @@ export function DevicesPanel({
   const q = query.trim().toLowerCase();
 
   const devices = [...online, ...offline];
-  const hasSignals = online.some((d) => linkStrength(d.link));
+  const hasSignals = online.some((d) => d.link?.strength);
   // The latest scan may have no signals to filter by
   const filter = chosen === "weak" && !hasSignals ? "all" : chosen;
   const matching = devices.filter((d) => {

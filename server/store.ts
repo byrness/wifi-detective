@@ -5,7 +5,6 @@ import { dataDir, getDb, tx } from "./db.ts";
 import { deviceRiskScore, newDeviceFinding, scoreFindings } from "./scanner/analyze.ts";
 import { isStaleDeviceScan, stillStands } from "./scanner/merge.ts";
 import { dhcpFindings, NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
-import { linkStrength } from "../shared/signal.ts";
 import type {
   DeviceLink,
   AutoScanHours,
@@ -1061,7 +1060,7 @@ function weakSignals(networkId: string): NetworkHealth["weakSignals"] {
     .all(networkId) as Row[];
   const out: NetworkHealth["weakSignals"] = {};
   for (const r of rows) {
-    const strength = linkStrength(json<DeviceLink>(r.link_json));
+    const strength = json<DeviceLink>(r.link_json)?.strength;
     if (!strength) continue;
     const n = (out[r.mac as string] ??= { weak: 0, readings: 0 });
     n.readings++;

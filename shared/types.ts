@@ -33,10 +33,12 @@ export interface NetworkInfo {
 /** How a device is connected, according to the router */
 export interface DeviceLink {
   type: "wifi" | "ethernet";
-  /** For example "5 GHz" */
+  /** For example "5 GHz". Null for a cable, or if it isn't known */
   band: string | null;
-  /** How well the router hears it, out of 5 */
-  bars: number | null;
+  /** How well the router hears it. Null for a cable, or if it isn't known */
+  strength: "strong" | "fair" | "weak" | null;
+  /** The router's own reading behind that, to show people, such as "2 of 5 bars" or "-71 dBm" */
+  reading: string | null;
 }
 
 /** One port the router passes from the internet to a device here */

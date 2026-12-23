@@ -1,5 +1,5 @@
 import type { NetworkHealth, ScanResult } from "../../../shared/types.ts";
-import { hasWeakSignal, linkStrength, linkText } from "../../../shared/signal.ts";
+import { hasWeakSignal, linkText } from "../../../shared/signal.ts";
 import { deviceName, timeAgo } from "../format.ts";
 import { Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
 
@@ -17,9 +17,9 @@ export function DeviceSignals({
 }) {
   const details = scan.network.routerDetails;
   if (!details) return null;
-  const wifi = scan.devices.filter((d) => linkStrength(d.link));
-  const weak = wifi.filter(hasWeakSignal).sort((a, b) => a.link!.bars! - b.link!.bars!);
-  const count = (s: string) => wifi.filter((d) => linkStrength(d.link) === s).length;
+  const wifi = scan.devices.filter((d) => d.link?.strength);
+  const weak = wifi.filter(hasWeakSignal);
+  const count = (s: "strong" | "fair" | "weak") => wifi.filter((d) => d.link!.strength === s).length;
   // Everything behind another router or access point shares its one link
   const relays = scan.devices.filter((d) => d.kind === "router" && !d.isGateway && d.link?.type === "wifi");
 
@@ -38,7 +38,7 @@ export function DeviceSignals({
                 : `${weak.length} of ${wifi.length} Wi-Fi ${wifi.length === 1 ? "device" : "devices"} ${weak.length === 1 ? "has" : "have"} a weak signal`}
             </p>
             <p className="mt-1">
-              {count("strong")} strong (4–5 bars), {count("fair")} fair (3 bars), {count("weak")} weak (0–2 bars)
+              {count("strong")} strong, {count("fair")} fair, {count("weak")} weak
             </p>
           </div>
           {weak.length > 0 && (

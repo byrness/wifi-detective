@@ -114,7 +114,7 @@ function record(specs: Spec[], scan: number, when: string, cidrBase: string, rou
         openPorts: s.portsAt?.(scan) ?? s.ports ?? [],
         upnp: s.upnp,
         mdnsServices: s.mdns ?? [],
-        link: !s.link ? undefined : s.link === "cable" ? { type: "ethernet" as const, band: null, bars: null } : { type: "wifi" as const, band: `${s.link[1]} GHz`, bars: s.link[0] },
+        link: !s.link ? undefined : s.link === "cable" ? { type: "ethernet" as const, band: null, strength: null, reading: null } : { type: "wifi" as const, band: `${s.link[1]} GHz`, strength: s.link[0] <= 2 ? ("weak" as const) : s.link[0] === 3 ? ("fair" as const) : ("strong" as const), reading: `${s.link[0]} of 5 bars` },
         ttl: s.self ? null : (s.ttl ?? null),
         osGuess: s.os ?? (s.ttl === 128 ? "Windows" : s.ttl === 255 ? "Embedded device (printer, camera or network gear)" : s.ttl ? "Linux / Unix-like — includes Android, macOS and most smart-home gadgets" : null),
         netbiosName: null,
