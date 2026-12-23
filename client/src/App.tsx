@@ -154,7 +154,21 @@ export function App() {
               )}
               {scan && shown && view === "network" && <NetworkPanel net={scan.network} devices={scan.devices} routerPage={elsewhere || offline ? null : routerPage(scan)} onSelect={setSelectedMac} />}
               {scan && shown && view === "health" && (
-                <HealthPanel key={scan.networkId} networkId={scan.networkId} state={state} busy={busy} offline={offline} elsewhere={joinName} />
+                <HealthPanel
+                  key={scan.networkId}
+                  networkId={scan.networkId}
+                  scan={scan}
+                  state={state}
+                  busy={busy}
+                  offline={offline}
+                  elsewhere={joinName}
+                  onSelect={setSelectedMac}
+                  onShowWeak={() => {
+                    showAllDevices();
+                    setFilter("weak");
+                    goTo("devices");
+                  }}
+                />
               )}
               {scan && shown && view === "dhcp" && (
                 <DhcpPanel

@@ -26,6 +26,17 @@ export interface NetworkInfo {
   ipv6?: { enabled: boolean; /** This Mac has an address that works on the internet, so devices here can too */ global: boolean };
   /** Ports the router forwards from the internet, as it lists them over UPnP. Null if it didn't give a list */
   portForwards?: PortForward[] | null;
+  /** Set when the router is a model that lists how its devices are connected. readAt is null if the list couldn't be read */
+  routerDetails?: { model: string; readAt: string | null };
+}
+
+/** How a device is connected, according to the router */
+export interface DeviceLink {
+  type: "wifi" | "ethernet";
+  /** For example "5 GHz" */
+  band: string | null;
+  /** How well the router hears it, out of 5 */
+  bars: number | null;
 }
 
 /** One port the router passes from the internet to a device here */
@@ -66,6 +77,8 @@ export interface Device {
   openPorts: OpenPort[];
   upnp?: { friendlyName?: string; manufacturer?: string; model?: string; server?: string; igd?: boolean };
   mdnsServices: string[];
+  /** Missing when the router doesn't say */
+  link?: DeviceLink;
   /** The type you chose, or the detected one */
   kind: DeviceKind;
   /** The detected type */
@@ -174,6 +187,8 @@ export interface NetworkSummary {
   routerMac: string | null;
   /** What the router calls itself */
   routerName: string | null;
+  /** Set once a scan finds a router whose device details can be read */
+  routerModel: string | null;
   cidr: string;
   firstSeen: string;
   lastSeen: string;
@@ -208,6 +223,8 @@ export interface Settings {
   /** Read the Wi-Fi network name, which needs Location access in the Mac app */
   wifiNames: boolean;
   signalMinutes: SignalMinutes;
+  /** Read how devices are connected from routers that list it, during scans */
+  routerDetails: boolean;
   /** Mac app only: show a notification when a scan finds something new */
   notifications: boolean;
   /** Mac app only: keep running in the menu bar when the window is closed */
@@ -288,6 +305,8 @@ export interface NetworkHealth {
   speedTests: SpeedTest[];
   /** Latest first */
   checks: ConnectionCheck[];
+  /** Devices whose signal was weak in any of the last few scans that read it, by MAC address */
+  weakSignals: Record<string, { weak: number; readings: number }>;
 }
 
 export interface AppState {

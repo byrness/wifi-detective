@@ -274,6 +274,11 @@ const MIGRATIONS: (string | Migration)[] = [
     PRIMARY KEY (network_id, at)
   );
   `,
+
+  /* 9: how each device is connected, from routers that say */ `
+  ALTER TABLE observations ADD COLUMN link_json TEXT;
+  ALTER TABLE networks ADD COLUMN router_model TEXT;  -- set when it's a router whose details can be read
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

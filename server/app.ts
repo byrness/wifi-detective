@@ -492,10 +492,11 @@ app.delete("/api/networks/:id", (req, res) => {
 });
 
 app.patch("/api/settings", (req, res) => {
-  const { trustScope, wifiNames, signalMinutes, notifications, menuBar } = req.body ?? {};
+  const { trustScope, wifiNames, signalMinutes, routerDetails, notifications, menuBar } = req.body ?? {};
   if (trustScope !== undefined && trustScope !== "shared" && trustScope !== "network")
     return res.status(400).json({ error: "trustScope must be shared or network" });
   if (wifiNames !== undefined && typeof wifiNames !== "boolean") return res.status(400).json({ error: "wifiNames must be boolean" });
+  if (routerDetails !== undefined && typeof routerDetails !== "boolean") return res.status(400).json({ error: "routerDetails must be boolean" });
   if (signalMinutes !== undefined && !SIGNAL_MINUTES.includes(signalMinutes))
     return res.status(400).json({ error: `signalMinutes must be one of ${SIGNAL_MINUTES.join(", ")}` });
   if (wifiNames && !wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
@@ -504,7 +505,7 @@ app.patch("/api/settings", (req, res) => {
     if (typeof value !== "boolean") return res.status(400).json({ error: `${key} must be boolean` });
     if (!desktop) return res.status(400).json({ error: "This is only available in the Mac app" });
   }
-  store.updateSettings({ trustScope, wifiNames, signalMinutes, notifications, menuBar });
+  store.updateSettings({ trustScope, wifiNames, signalMinutes, routerDetails, notifications, menuBar });
   publishState();
   res.json({ ok: true });
 });

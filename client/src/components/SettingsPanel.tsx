@@ -22,6 +22,7 @@ export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: 
       </Section>
       <AutoScanSetting state={state} />
       <SignalSetting minutes={state.settings.signalMinutes} desktop={!!state.desktop} />
+      <RouterSetting state={state} />
       <TrustSetting scope={state.settings.trustScope} />
       <WifiNameSetting state={state} />
     </div>
@@ -228,6 +229,34 @@ function SignalSetting({ minutes, desktop }: { minutes: SignalMinutes; desktop: 
             ))}
           </select>
         </label>
+        {err && <ErrorText>{err}</ErrorText>}
+      </div>
+    </Section>
+  );
+}
+
+/** Only shown once a scan has found a router this works with */
+function RouterSetting({ state }: { state: AppState }) {
+  const [err, setErr] = useState<string | null>(null);
+  const known = state.networks.filter((n) => n.routerModel);
+  if (!known.length) return null;
+  return (
+    <Section id="router-details" title="Router details">
+      <div className="max-w-2xl space-y-5 leading-7">
+        <p>
+          The router on {known.map((n) => `${n.name} (${n.routerModel})`).join(" and ")} lists how each device is connected, on a page that
+          needs no password. Scans can read it to show which devices have a weak signal. Nothing on the router is changed, and what’s read stays
+          on this Mac.
+        </p>
+        <Switch
+          label="Read device signal during scans"
+          hint="Shows each device’s signal on the Devices and Health pages, from the next scan."
+          on={state.settings.routerDetails}
+          onChange={(routerDetails) => {
+            setErr(null);
+            updateSettings({ routerDetails }).catch((e: Error) => setErr(e.message));
+          }}
+        />
         {err && <ErrorText>{err}</ErrorText>}
       </div>
     </Section>

@@ -9,6 +9,7 @@ import { nmapVersionScan, applyNmap } from "./nmap.ts";
 import { analyze, arpAnomalies, classifyDevice, deviceRiskScore } from "./analyze.ts";
 import { findIpv6, ipv6Status, mergeIpv6Ports, scanIpv6Ports } from "./ipv6.ts";
 import { readPortForwards } from "./upnp.ts";
+import { readRouterDetails } from "./router-details.ts";
 import { isRandomizedMac, mapLimit } from "./util.ts";
 import { readWifiName } from "./wifi-name.ts";
 import { routerName, store, type KnownDevice, type NetworkIdentity } from "../store.ts";
@@ -27,6 +28,9 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<NewS
   const waiting = () => report("access", 3, "Waiting for you to allow local network access…");
   const neighbors = (entries: ArpEntry[]) => entries.map((e) => e.ip).filter((ip) => ip !== net.ip && ip !== net.gateway);
   await requireLocalNetwork(neighbors(await readArpTable(net.interface)), waiting);
+
+  // Slow, so it runs alongside everything else. It never fails the scan
+  const routerDetails = store.settings.routerDetails && net.gateway ? readRouterDetails(net.gateway) : null;
 
   // Passive discovery first: Bonjour/UPnP replies are easy to miss while the sweep saturates the network
   report("discover", 4, "Listening for Bonjour and UPnP announcements…");
@@ -112,6 +116,13 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<NewS
     }
   }
 
+  let details: Awaited<typeof routerDetails> = null;
+  if (routerDetails) {
+    report("router", 95, "Checking how devices are connected…");
+    details = await routerDetails;
+    if (details) net.routerDetails = { model: details.model, readAt: details.links && details.readAt };
+  }
+
   report("analyze", 96, "Analyzing risks…");
   const now = new Date().toISOString();
   // The router and address range tell networks apart, so new devices and changes are judged against this network only
@@ -157,6 +168,7 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<NewS
           ? { friendlyName: k.upnpName }
           : undefined,
       mdnsServices: [...(m?.services ?? [])].sort(),
+      link: details?.links?.get(mac),
       ttl,
       osGuess: isSelf ? `${os.type() === "Darwin" ? "macOS" : os.type()} (this computer)` : ttl || ports.length ? guessOs(ttl, ports, vendor, nmapOs.get(ip) ?? null) : null,
       netbiosName: nb.get(ip) ?? null,

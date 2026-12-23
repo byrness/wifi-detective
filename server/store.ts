@@ -5,7 +5,9 @@ import { dataDir, getDb, tx } from "./db.ts";
 import { deviceRiskScore, newDeviceFinding, scoreFindings } from "./scanner/analyze.ts";
 import { isStaleDeviceScan, stillStands } from "./scanner/merge.ts";
 import { dhcpFindings, NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
+import { linkStrength } from "../shared/signal.ts";
 import type {
+  DeviceLink,
   AutoScanHours,
   ConnectionCheck,
   DeepScanResult,
@@ -240,8 +242,8 @@ function writeNetworkScan(result: NewScan, summary?: ScanHistoryEntry) {
     );
   const obs = db().prepare(
     `INSERT INTO observations (scan_id, mac, ip, hostname, vendor, kind, randomized_mac, is_gateway, is_self, is_new,
-       ttl, os_guess, netbios_name, snmp, upnp_json, mdns_json, ipv6_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ttl, os_guess, netbios_name, snmp, upnp_json, mdns_json, ipv6_json, link_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const d of result.devices) {
     obs.run(
@@ -262,6 +264,7 @@ function writeNetworkScan(result: NewScan, summary?: ScanHistoryEntry) {
       d.upnp ? JSON.stringify(d.upnp) : null,
       JSON.stringify(d.mdnsServices ?? []),
       d.ipv6?.length ? JSON.stringify(d.ipv6) : null,
+      d.link ? JSON.stringify(d.link) : null,
     );
     insertServices(result.id, d.mac, d.openPorts);
   }
@@ -363,6 +366,7 @@ function rowToDevice(o: Row, seenAt: string, k: KnownDevice | undefined, openPor
     openPorts,
     upnp: json(o.upnp_json),
     mdnsServices: json<string[]>(o.mdns_json) ?? [],
+    link: json(o.link_json),
     kind: k?.kind ?? autoKind,
     autoKind,
     ttl: (o.ttl as number | null) ?? null,
@@ -887,6 +891,7 @@ function readNetworks(): NetworkSummary[] {
     wifiNames: names.get(r.id as string) ?? [],
     routerMac: str(r.router_mac),
     routerName: str(r.router_name),
+    routerModel: str(r.router_model),
     cidr: r.cidr as string,
     firstSeen: r.first_seen as string,
     lastSeen: r.last_seen as string,
@@ -1044,6 +1049,29 @@ const SIGNALS = `
     SELECT finished_at, json_extract(network_json, '$.wifi.signalDbm') FROM scans WHERE kind = 'network' AND network_id = :id
   )`;
 
+/** How often each device's signal was weak in the last few scans that read it. One weak reading may only be a phone in a pocket. */
+function weakSignals(networkId: string): NetworkHealth["weakSignals"] {
+  const rows = db()
+    .prepare(
+      `SELECT mac, link_json FROM observations WHERE link_json IS NOT NULL AND scan_id IN
+         (SELECT s.id FROM scans s WHERE s.network_id = ? AND s.kind = 'network'
+            AND EXISTS (SELECT 1 FROM observations o WHERE o.scan_id = s.id AND o.link_json IS NOT NULL)
+          ORDER BY s.finished_at DESC LIMIT ${WEAK_SCANS})`,
+    )
+    .all(networkId) as Row[];
+  const out: NetworkHealth["weakSignals"] = {};
+  for (const r of rows) {
+    const strength = linkStrength(json<DeviceLink>(r.link_json));
+    if (!strength) continue;
+    const n = (out[r.mac as string] ??= { weak: 0, readings: 0 });
+    n.readings++;
+    if (strength === "weak") n.weak++;
+  }
+  return Object.fromEntries(Object.entries(out).filter(([, n]) => n.weak));
+}
+
+const WEAK_SCANS = 5;
+
 function readHealth(networkId: string, hours: HealthHours): NetworkHealth {
   const stepMinutes = SIGNAL_STEP_MINUTES[hours];
   const since = new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -1057,6 +1085,7 @@ function readHealth(networkId: string, hours: HealthHours): NetworkHealth {
   const tests = db().prepare("SELECT * FROM speed_tests WHERE network_id = ? ORDER BY at DESC LIMIT 500").all(networkId) as Row[];
   const checks = db().prepare("SELECT * FROM connection_checks WHERE network_id = ? ORDER BY at DESC LIMIT 100").all(networkId) as Row[];
   return {
+    weakSignals: weakSignals(networkId),
     checks: checks.map((r) => ({
       at: r.at as string,
       quiet: JSON.parse(r.quiet_json as string),
@@ -1085,7 +1114,7 @@ function readHealth(networkId: string, hours: HealthHours): NetworkHealth {
 
 // ------------------------------------------------------------------ settings
 
-const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, signalMinutes: 1, notifications: true, menuBar: false };
+const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, signalMinutes: 1, routerDetails: true, notifications: true, menuBar: false };
 
 function settings(): Settings {
   const out = { ...DEFAULTS };
@@ -1224,7 +1253,7 @@ export const store = {
   },
   updateSettings(patch: Partial<Settings>) {
     if (patch.trustScope) setTrustScope(patch.trustScope);
-    for (const key of ["wifiNames", "signalMinutes", "notifications", "menuBar"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
+    for (const key of ["wifiNames", "signalMinutes", "routerDetails", "notifications", "menuBar"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
   },
   setAutoScan(networkId: string, hours: AutoScanHours) {
     return db().prepare("UPDATE networks SET auto_scan_hours = ? WHERE id = ?").run(hours, networkId).changes > 0;
@@ -1258,6 +1287,7 @@ export const store = {
     tx(db(), () => {
       const networkId = networkFor(identity, result.finishedAt);
       result.networkId = networkId;
+      if (result.network.routerDetails) db().prepare("UPDATE networks SET router_model = ? WHERE id = ?").run(result.network.routerDetails.model, networkId);
       annotateFindings(result.findings, result.finishedAt, networkId);
       const hadScans = latestNetworkScanId(networkId) !== null;
       for (const k of Object.values(known)) upsertDevice(k);
