@@ -18,6 +18,15 @@ publish: null # releases are uploaded separately; also leaves out the auto-updat
 npmRebuild: false # no native modules
 electronLanguages: [en] # the app is only in English
 afterPack: ./electron/after-pack.mjs
+# Electron's own developer switches. Left on, any program on the Mac could run its code as this app, and ask the
+# Keychain for the key to the saved router passwords
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
 mac:
   target:
     - target: dmg

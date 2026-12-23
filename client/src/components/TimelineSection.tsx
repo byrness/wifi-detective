@@ -1,7 +1,6 @@
 import type { Device } from "../../../shared/types.ts";
 import { useTimeline } from "../api.ts";
-import { DrawerSection } from "./DeviceDrawer.tsx";
-import { cx, muted, rule } from "./ui.tsx";
+import { DrawerSection, cx, muted, rule } from "./ui.tsx";
 
 const SHOWN = 60;
 const date = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

@@ -61,7 +61,10 @@ before(async () => {
   [port, securePort] = await Promise.all([listen(plain), listen(secure)]);
 });
 after(() => {
-  for (const s of [plain, secure]) s.close(), s.closeAllConnections();
+  for (const s of [plain, secure]) {
+    s.close();
+    s.closeAllConnections();
+  }
 });
 
 let locked = false;

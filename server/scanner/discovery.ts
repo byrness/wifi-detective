@@ -2,7 +2,7 @@ import dgram from "node:dgram";
 import { Resolver } from "node:dns/promises";
 import { createRequire } from "node:module";
 import multicastDns from "multicast-dns";
-import { run, normalizeMac, mapLimit } from "./util.ts";
+import { run, normalizeMac, mapLimit, readText } from "./util.ts";
 
 const require = createRequire(import.meta.url);
 const ouiData: Record<string, string> = require("oui-data");
@@ -60,6 +60,21 @@ export async function readArpTable(iface: string): Promise<ArpEntry[]> {
     entries.push({ ip: m[1]!, mac });
   }
   return entries;
+}
+
+/**
+ * Where a device is now, since routers can give its old address to another device. `lastIp` is where the last scan
+ * found it. Throws if it can't be found, because results from whatever is there instead would be put down to it.
+ */
+export async function currentAddress(mac: string, lastIp: string, iface: string): Promise<string> {
+  const isAt = async (ip: string) => {
+    await run("ping", ["-c", "1", "-t", "1", ip]).catch(() => ""); // refreshes the ARP table, even if it ignores pings
+    return (await readArpTable(iface)).some((e) => e.ip === ip && e.mac === mac);
+  };
+  if (await isAt(lastIp)) return lastIp;
+  const moved = (await readArpTable(iface)).find((e) => e.mac === mac && e.ip !== lastIp);
+  if (moved && (await isAt(moved.ip))) return moved.ip;
+  throw new Error("Couldn’t find this device at its last address. It may be asleep, off or using a new address. Scan the network, then try again.");
 }
 
 /** Many home routers answer reverse lookups with the DHCP client name. */
@@ -205,7 +220,7 @@ export function ssdpDiscover(durationMs = 3000): Promise<Map<string, SsdpDevice>
       setTimeout(sendAll, 1000); // UDP is lossy; a second round catches sleepy responders
     });
 
-    setTimeout(async () => {
+    const describe = async () => {
       try {
         sock.close();
       } catch {
@@ -215,7 +230,7 @@ export function ssdpDiscover(durationMs = 3000): Promise<Map<string, SsdpDevice>
         if (!d.location) return;
         try {
           const res = await fetch(d.location, { signal: AbortSignal.timeout(2000) });
-          const xml = await res.text();
+          const xml = await readText(res);
           const tag = (t: string) => xml.match(new RegExp(`<${t}>([^<]*)</${t}>`))?.[1]?.trim();
           d.friendlyName = tag("friendlyName");
           d.manufacturer = tag("manufacturer");
@@ -226,7 +241,7 @@ export function ssdpDiscover(durationMs = 3000): Promise<Map<string, SsdpDevice>
           /* unreachable description */
         }
       });
-      resolve(found);
-    }, durationMs);
+    };
+    setTimeout(() => void describe().finally(() => resolve(found)), durationMs);
   });
 }

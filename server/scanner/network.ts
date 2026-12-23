@@ -1,5 +1,5 @@
 import os from "node:os";
-import { run, normalizeMac } from "./util.ts";
+import { run, normalizeMac, readText } from "./util.ts";
 import type { NetworkInfo, WifiInfo } from "../../shared/types.ts";
 
 export function ipToInt(ip: string): number {
@@ -74,7 +74,7 @@ async function wifiInfo(iface: string): Promise<WifiInfo | null> {
 async function publicIp(): Promise<string | null> {
   try {
     const res = await fetch("https://api.ipify.org", { signal: AbortSignal.timeout(3000) });
-    return res.ok ? (await res.text()).trim() : null;
+    return res.ok ? (await readText(res, 100)).trim() : null;
   } catch {
     return null;
   }

@@ -1,7 +1,5 @@
 import net from "node:net";
-import dgram from "node:dgram";
 import { Resolver } from "node:dns/promises";
-import dnsPacket from "dns-packet";
 import { askAgain, checkGently, probe, sweep } from "./tcp.ts";
 import { run, mapLimit } from "./util.ts";
 import { PORTS } from "./ports.ts";

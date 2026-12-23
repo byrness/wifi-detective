@@ -3,6 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, test } from "node:test";
 import { mergeIpv6Ports, parseNdp } from "../server/scanner/ipv6.ts";
+import { readText } from "../server/scanner/util.ts";
 import { controlUrls, parseReply, readList, readPortForwards } from "../server/scanner/upnp.ts";
 
 const ROUTER = "192.0.2.1";
@@ -58,6 +59,22 @@ describe("reading the router's forwards", () => {
 
   test("stops when a router repeats itself", async () => {
     assert.equal((await readList(() => Promise.resolve(entry(1))))?.length, 1);
+  });
+});
+
+describe("a router that sends nonsense", () => {
+  test("can't tie up the app", () => {
+    for (const junk of ["<service>", "<URLBase ", "<service><controlURL "]) {
+      const started = performance.now();
+      assert.deepEqual(controlUrls(junk.repeat(30_000), "http://192.0.2.1/", "192.0.2.1"), []);
+      assert.ok(performance.now() - started < 500, junk);
+    }
+  });
+
+  test("has its reply cut off if it's too long", async () => {
+    assert.equal(await readText(new Response("é".repeat(50)), 100), "é".repeat(50));
+    await assert.rejects(readText(new Response("x".repeat(101)), 100), /too long/);
+    assert.equal(await readText(new Response(null)), "");
   });
 });
 

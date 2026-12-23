@@ -18,7 +18,8 @@
     "demo": "vite build && NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/demo.ts",
     "screenshots": "electron scripts/screenshots.mjs",
     "test": "node --disable-warning=ExperimentalWarning --import tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "oxlint --type-aware --deny-warnings"
   },
   "engines": {
     "node": ">=22.13"
@@ -45,6 +46,8 @@
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "lucide-react": "^1.94.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",

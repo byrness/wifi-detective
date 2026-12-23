@@ -83,6 +83,18 @@ export function finishedAt(xml: string): string {
   return new Date(t || Date.now()).toISOString();
 }
 
+/** Whether a command's run began before a time, so it can't be the command made then. nmap only gives whole seconds. */
+export function startedBefore(xml: string, at: string): boolean {
+  const start = Number(attr(xml.match(/<nmaprun\b[^>]*>/)?.[0] ?? "", "start") ?? 0);
+  return start < Math.floor(Date.parse(at) / 1000);
+}
+
+/** False if the device that answered isn't the one meant, because its address has since gone to another. nmap can't always tell. */
+export function isFrom(xml: string, mac: string): boolean {
+  const seen = [...xml.matchAll(/<address\b[^>]*>/g)].find((a) => attr(a[0], "addrtype") === "mac");
+  return !seen || attr(seen[0], "addr")?.toLowerCase() === mac;
+}
+
 export function parsePrivilegedXml(xml: string, mac: string, ip: string, command: string): Omit<PrivilegedScanResult, "findings"> {
   const run = xml.match(/<nmaprun\b[^>]*>/)?.[0] ?? "";
   const finished = xml.match(/<finished\b[^>]*>/)?.[0] ?? "";

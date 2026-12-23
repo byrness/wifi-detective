@@ -138,7 +138,7 @@ function useHistory<T>(kind: "health" | "usage", networkId: string, hours: Healt
         })
         .catch(() => !stale && setFailed(true));
     void load();
-    const timer = setInterval(load, 60_000);
+    const timer = setInterval(() => void load(), 60_000);
     return () => {
       stale = true;
       clearInterval(timer);

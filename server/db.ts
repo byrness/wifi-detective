@@ -295,6 +295,11 @@ const MIGRATIONS: (string | Migration)[] = [
     PRIMARY KEY (network_id, at)
   ) WITHOUT ROWID;
   `,
+
+  /* 12: which network a pending command was made for. Nothing says where the ones waiting now were, so they're dropped */ `
+  DELETE FROM privileged_requests;
+  ALTER TABLE privileged_requests ADD COLUMN network_id TEXT REFERENCES networks(id) ON DELETE CASCADE;
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

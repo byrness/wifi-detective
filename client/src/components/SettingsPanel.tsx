@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AppState, AutoScanHours, NetworkSummary, RouterCertificate, SignalMinutes, TrustScope, UsageMinutes } from "../../../shared/types.ts";
 import { readRouterCertificate, removeRouterLogin, renameNetwork, requestWifiAccess, saveRouterLogin, setAutoScan, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
@@ -193,6 +193,52 @@ function AutoScanSetting({ state }: { state: AppState }) {
   );
 }
 
+/** A reading taken on a timer, and how often */
+function ReadingSetting<T extends number>({
+  id,
+  title,
+  label,
+  every,
+  minutes,
+  onChange,
+  children,
+}: {
+  id: string;
+  title: string;
+  label: string;
+  every: [T, string][];
+  minutes: T;
+  onChange: (minutes: T) => Promise<unknown>;
+  children: ReactNode;
+}) {
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Section id={id} title={title}>
+      <div className="max-w-2xl space-y-5 leading-7">
+        <p>{children}</p>
+        <label className={cx("flex items-center justify-between gap-4 border-y py-3", rule)}>
+          <span className={cx("font-medium", strong)}>{label}</span>
+          <select
+            value={minutes}
+            onChange={(e) => {
+              setErr(null);
+              onChange(Number(e.target.value) as T).catch((e: Error) => setErr(e.message));
+            }}
+            className={cx("shrink-0 rounded-lg border bg-white py-1.5 pr-8 pl-3 dark:bg-slate-900", rule, strong)}
+          >
+            {every.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
+        {err && <ErrorText>{err}</ErrorText>}
+      </div>
+    </Section>
+  );
+}
+
 const SIGNAL_EVERY: [SignalMinutes, string][] = [
   [0, "Off"],
   [1, "Every minute"],
@@ -201,38 +247,22 @@ const SIGNAL_EVERY: [SignalMinutes, string][] = [
 ];
 
 function SignalSetting({ minutes, desktop }: { minutes: SignalMinutes; desktop: boolean }) {
-  const [err, setErr] = useState<string | null>(null);
   return (
-    <Section id="signal-checks" title="Wi-Fi signal checks">
-      <div className="max-w-2xl space-y-5 leading-7">
-        <p>
-          Notes how strong your Mac’s Wi-Fi signal is, for the chart on the{" "}
-          <a href="#health" className={linkCls}>
-            Health
-          </a>{" "}
-          page. A check only reads a number macOS already has, so it sends nothing over the network and uses very little battery. Checks happen on networks you’ve
-          scanned, while your Mac is awake and {desktop ? "Wi-Fi Detective is open or in the menu bar" : "the server is running"}.
-        </p>
-        <label className={cx("flex items-center justify-between gap-4 border-y py-3", rule)}>
-          <span className={cx("font-medium", strong)}>Check the signal</span>
-          <select
-            value={minutes}
-            onChange={(e) => {
-              setErr(null);
-              updateSettings({ signalMinutes: Number(e.target.value) as SignalMinutes }).catch((e: Error) => setErr(e.message));
-            }}
-            className={cx("shrink-0 rounded-lg border bg-white py-1.5 pr-8 pl-3 dark:bg-slate-900", rule, strong)}
-          >
-            {SIGNAL_EVERY.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {err && <ErrorText>{err}</ErrorText>}
-      </div>
-    </Section>
+    <ReadingSetting
+      id="signal-checks"
+      title="Wi-Fi signal checks"
+      label="Check the signal"
+      every={SIGNAL_EVERY}
+      minutes={minutes}
+      onChange={(signalMinutes) => updateSettings({ signalMinutes })}
+    >
+      Notes how strong your Mac’s Wi-Fi signal is, for the chart on the{" "}
+      <a href="#health" className={linkCls}>
+        Health
+      </a>{" "}
+      page. A check only reads a number macOS already has, so it sends nothing over the network and uses very little battery. Checks happen on networks you’ve
+      scanned, while your Mac is awake and {desktop ? "Wi-Fi Detective is open or in the menu bar" : "the server is running"}.
+    </ReadingSetting>
   );
 }
 
@@ -246,39 +276,23 @@ const USAGE_EVERY: [UsageMinutes, string][] = [
 ];
 
 function UsageSetting({ minutes, desktop }: { minutes: UsageMinutes; desktop: boolean }) {
-  const [err, setErr] = useState<string | null>(null);
   return (
-    <Section id="data-usage-checks" title="Data usage">
-      <div className="max-w-2xl space-y-5 leading-7">
-        <p>
-          Notes how much data your whole home has downloaded and uploaded, for a chart on the{" "}
-          <a href="#health" className={linkCls}>
-            Health
-          </a>{" "}
-          page. It works when your router, or one it plugs into, counts this and shares it without a password, which the AT&amp;T BGW320 does. Only the totals are
-          read, not which device or site used them. Readings happen on networks you’ve scanned, while your Mac is awake and{" "}
-          {desktop ? "Wi-Fi Detective is open or in the menu bar" : "the server is running"}. More frequent ones show more exactly when data was used.
-        </p>
-        <label className={cx("flex items-center justify-between gap-4 border-y py-3", rule)}>
-          <span className={cx("font-medium", strong)}>Read data usage</span>
-          <select
-            value={minutes}
-            onChange={(e) => {
-              setErr(null);
-              updateSettings({ usageMinutes: Number(e.target.value) as UsageMinutes }).catch((e: Error) => setErr(e.message));
-            }}
-            className={cx("shrink-0 rounded-lg border bg-white py-1.5 pr-8 pl-3 dark:bg-slate-900", rule, strong)}
-          >
-            {USAGE_EVERY.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {err && <ErrorText>{err}</ErrorText>}
-      </div>
-    </Section>
+    <ReadingSetting
+      id="data-usage-checks"
+      title="Data usage"
+      label="Read data usage"
+      every={USAGE_EVERY}
+      minutes={minutes}
+      onChange={(usageMinutes) => updateSettings({ usageMinutes })}
+    >
+      Notes how much data your whole home has downloaded and uploaded, for a chart on the{" "}
+      <a href="#health" className={linkCls}>
+        Health
+      </a>{" "}
+      page. It works when your router, or one it plugs into, counts this and shares it without a password, which the AT&amp;T BGW320 does. Only the totals are
+      read, not which device or site used them. Readings happen on networks you’ve scanned, while your Mac is awake and{" "}
+      {desktop ? "Wi-Fi Detective is open or in the menu bar" : "the server is running"}. More frequent ones show more exactly when data was used.
+    </ReadingSetting>
   );
 }
 

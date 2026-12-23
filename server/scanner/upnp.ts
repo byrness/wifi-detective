@@ -1,3 +1,4 @@
+import { readText } from "./util.ts";
 import type { PortForward } from "../../shared/types.ts";
 
 /**
@@ -12,7 +13,7 @@ const END_OF_LIST = new Set(["713", "714"]);
 const decode = (s: string) =>
   s.replace(/&(lt|gt|quot|apos|amp);/g, (_, e: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[e]!);
 const tag = (xml: string, name: string): string | null => {
-  const m = xml.match(new RegExp(`<(?:[\\w-]+:)?${name}(?:\\s[^>]*)?>([^<]*)</`));
+  const m = xml.match(new RegExp(`<(?:[\\w-]+:)?${name}(?:\\s[^<>]*)?>([^<]*)</`));
   return m ? decode(m[1]!.trim()) : null;
 };
 
@@ -20,7 +21,11 @@ const tag = (xml: string, name: string): string | null => {
 export function controlUrls(xml: string, location: string, router: string): { url: string; service: string }[] {
   const base = tag(xml, "URLBase") || location;
   const out: { url: string; service: string }[] = [];
-  for (const [block] of xml.matchAll(/<service>[\s\S]*?<\/service>/g)) {
+  // Split up first: a pattern spanning both tags takes far too long on a page that never closes them
+  for (const part of xml.split("<service>").slice(1)) {
+    const end = part.indexOf("</service>");
+    if (end < 0) break;
+    const block = part.slice(0, end);
     const service = tag(block, "serviceType");
     const control = tag(block, "controlURL");
     if (!service || !control || !/^urn:[\w-]+:service:WAN(IP|PPP)Connection:\d+$/.test(service)) continue;
@@ -76,7 +81,7 @@ export async function readPortForwards(router: string, locations: string[]): Pro
   const tried = new Set<string>();
   for (const location of locations) {
     const xml = await fetch(location, { signal: AbortSignal.timeout(3000), redirect: "error" })
-      .then((r) => r.text())
+      .then((r) => readText(r))
       .catch(() => "");
     for (const { url, service } of controlUrls(xml, location, router)) {
       if (tried.has(url + service)) continue;
@@ -89,7 +94,7 @@ export async function readPortForwards(router: string, locations: string[]): Pro
           signal: AbortSignal.timeout(3000),
           redirect: "error",
         });
-        return res.text(); // errors arrive as status 500 with the reason in the body
+        return readText(res); // errors arrive as status 500 with the reason in the body
       });
       if (list?.length) return list;
       found ??= list;

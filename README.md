@@ -106,13 +106,14 @@ pnpm start            # builds the dashboard and serves it at http://127.0.0.1:4
 | --- | --- |
 | `pnpm dev` | Development with hot reload, with the dashboard on http://127.0.0.1:5173 |
 | `pnpm test` | Runs the automated tests |
+| `pnpm lint` | Looks for common mistakes in the code |
 | `pnpm demo` | Shows the dashboard with a made-up network, at http://127.0.0.1:4550, without scanning |
 | `pnpm app:start` | Opens the Mac app without packaging it |
 | `pnpm app:build` | Builds the installer in `release/` |
 
 If scans are blocked, turn on your terminal app or `node` under **System Settings > Privacy & Security > Local Network**.
 
-Both versions run a small server that binds to `127.0.0.1` only and rejects requests whose `Host` header isn't localhost, so other machines can't reach it. It also refuses changes asked for by any web page other than the dashboard, so a website you visit can't start a scan.
+Both versions run a small server that binds to `127.0.0.1` only and rejects requests whose `Host` header isn't localhost, so other machines can't reach it. It also refuses changes asked for by any web page other than the dashboard, so a website you visit can't start a scan, and other sites can't show the dashboard inside their own pages.
 
 ## What it checks
 
@@ -212,13 +213,15 @@ Some findings are fine as they are, such as a camera's video stream you use. **A
 
 ### Deep scan
 
-Open any device and press **Run deep scan** (usually two to three minutes) to dig further:
+Open any device and press **Run deep scan** (usually two to three minutes) to dig further. It first checks where the device is now, because a router can give its old address to something else. If it can't be found, the scan stops and says so.
+
+A deep scan:
 
 - Tries **all 65,535 TCP ports**, checking known and common ones more carefully, and grabs each service's greeting, which often reveals software and OS versions (for example `OpenSSH … Debian`).
 - Queries **UDP discovery services** directly: Bonjour, NetBIOS machine name, SNMP with the default `public` password, UPnP.
 - Measures **ping patterns**: TTL for an OS guess, plus response-time swings that suggest a power-saving IoT radio.
 - **Optional nmap integration:** if [nmap](https://nmap.org) is installed (`brew install nmap`), the open ports are also fingerprinted with nmap's version detection and its "default and safe" scripts, which give exact software versions and checks like anonymous FTP. If a device is too slow for those, nmap runs quicker checks instead, and the results say so. It runs without root (TCP connect scan), so OS fingerprinting and UDP scans aren't used. The app detects nmap automatically, and the device panel shows install instructions when it's missing.
-- **Privileged scan (optional, needs nmap):** some checks need root: scanning the top 100 UDP ports, OS fingerprinting, and finding every DHCP server on the network (a second one is a classic man-in-the-middle setup). The app never runs as root. Instead, **Prepare command** gives you a `sudo nmap …` command to run yourself in Terminal. When nmap finishes writing its result file, the app imports it automatically and shows the OS fingerprint, open UDP services and any findings (TFTP, IPMI, outdated software). Its DHCP result goes to the dashboard (below).
+- **Privileged scan (optional, needs nmap):** some checks need root: scanning the top 100 UDP ports, OS fingerprinting, and finding every DHCP server on the network (a second one is a classic man-in-the-middle setup). The app never runs as root. Instead, **Prepare command** gives you a `sudo nmap …` command to run yourself in Terminal. When nmap finishes writing its result file, the app imports it automatically and shows the OS fingerprint, open UDP services and any findings (TFTP, IPMI, outdated software). Its DHCP result goes to the dashboard (below). A command only counts on the network it was made for, so if your Mac joins another one, it's canceled.
 - **DHCP check (network-wide, needs nmap):** the "DHCP servers" section lists every DHCP server found and when it was checked. Any server other than your router becomes a high-severity finding on the dashboard and lowers the score. **Check now** gives a quick `sudo nmap --script broadcast-dhcp-discover` command (about 10 seconds); every privileged device scan also updates it. A check older than 7 days is marked "Not checked recently" and stops counting toward findings and the score.
 - Explains what it found in plain language, flags extra risks (open SNMP, network ADB, hidden Telnet), and links to a lookup of the manufacturer prefix.
 
@@ -238,7 +241,7 @@ flowchart TB
   subgraph app["Wi-Fi Detective server, on 127.0.0.1 only"]
     API["API and live updates<br/>server/app.ts"]
     SCAN["Scanner<br/>server/scanner/"]
-    STORE[("Store and SQLite<br/>server/store.ts")]
+    STORE[("Store and SQLite<br/>server/store/")]
   end
   TERM["Your Terminal<br/>optional sudo nmap"]
   LAN["Devices on your network"]
@@ -303,9 +306,13 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `.github/workflows/` | `checks.yml` tests every pull request and builds the Mac app, `codeql.yml` looks for security problems, and `release.yml` builds and checks the installer for a release |
 | `tests/` | Automated tests, using made-up devices and databases |
 | `shared/types.ts` | Types used by both the server and the dashboard |
-| `server/app.ts` | API routes, live updates and importing privileged scan results |
+| `server/app.ts` | Starts the server, and decides which requests it accepts |
+| `server/routes/` | The API, one file for each part of the dashboard |
+| `server/jobs/` | Work that runs in the background: scans, timed readings, and importing privileged scan results |
+| `server/live.ts` | What the server is doing now, and telling open dashboards about it |
+| `server/current-network.ts` | Follows which network the Mac is on, and checks it hasn't changed before a result is saved |
 | `server/index.ts` | Starts the server for browser mode |
-| `server/store.ts`, `server/db.ts` | Saving and reading scans, database setup, upgrades and backups |
+| `server/store.ts`, `server/store/`, `server/db.ts` | Saving and reading scans, database setup, upgrades and backups. The rest of the app only uses `store.ts` |
 | `server/schedule.ts` | When an automatic scan is due, and what a notification says |
 | `server/report.ts` | The saved report, with or without names and addresses |
 | `server/scanner/scan.ts` | Runs the steps above in order |
@@ -327,9 +334,10 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 
 - **The app never needs root.** Checks that do need it are handed to you as a command to run, and the app only reads the result file.
 - **A blocked scan never looks like a clean one.** If macOS refuses local network access, the scan stops and saves nothing, instead of giving a good score to a network it couldn't check.
+- **Results stay with their network.** If your Mac changes networks during a scan or test, the result isn't saved, because devices left behind would look gone and their problems fixed.
 - **The app window is just a web page.** It runs in Electron's sandbox with no access to Node or your files, can't use any permission except copying to the clipboard, and opens links in your normal browser.
 - **nmap is optional.** The built-in scanner works alone, and nmap adds detail to what it finds.
-- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. A speed test connects to Apple's servers, and it and the slowdown check send `ping` messages to Cloudflare or Google. Those only run when you start them. To find a router that yours plugs into, the slowdown check and the data usage readings send one `traceroute` message addressed to Cloudflare that is dropped at the second router it reaches. If you only have one router, that's your provider's equipment. Data usage readings only do this when your own router can't say, and turning them off under Settings stops it. The dashboard loads nothing from other sites; the research links open one only when you click them.
+- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. A speed test connects to Apple's servers, and it and the slowdown check send `ping` messages to Cloudflare or Google. Those only run when you start them. To find a router that yours plugs into, the slowdown check and the data usage readings send one `traceroute` message addressed to Cloudflare that is dropped at the second router it reaches. If you only have one router, that's your provider's equipment. It isn't sent through a VPN. Data usage readings only do this when your own router can't say, and turning them off under Settings stops it. The dashboard loads nothing from other sites; the research links open one only when you click them.
 - **Findings have stable IDs**, such as `port:<mac>:23`, which is how the app can tell a new issue from an ongoing or resolved one.
 
 ## Notes

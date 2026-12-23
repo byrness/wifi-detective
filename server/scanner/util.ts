@@ -21,6 +21,21 @@ export function run(cmd: string, args: string[], timeoutMs = 10_000): Promise<st
   });
 }
 
+/** Far more than any device's description or reply */
+const MAX_REPLY = 256 * 1024;
+
+/** A device's reply, or an error if it's too long, so a broken or hostile device can't fill the memory. */
+export async function readText(res: Response, max = MAX_REPLY): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (res.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > max) throw new Error("The reply was too long"); // leaving the loop also closes the connection
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 /** "2:0:a:0:0:1" -> "02:00:0a:00:00:01" */
 export function normalizeMac(mac: string): string {
   return mac

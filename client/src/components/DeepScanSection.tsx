@@ -2,9 +2,8 @@ import { useState } from "react";
 import type { DeepScanResult, DeepScanStatus, Device, Insight, ToolStatus } from "../../../shared/types.ts";
 import { startDeepScan } from "../api.ts";
 import { timeAgo } from "../format.ts";
-import { DrawerSection } from "./DeviceDrawer.tsx";
 import { NmapNotice, NmapResults } from "./Nmap.tsx";
-import { Button, ErrorText, Facts, IssueList, PortTable, Progress, cx, linkCls, muted, portRows, strong } from "./ui.tsx";
+import { Button, DrawerSection, ErrorText, Facts, IssueList, PortTable, Progress, cx, linkCls, muted, portRows, strong } from "./ui.tsx";
 
 const INSIGHT_TONE: Record<Insight["tone"], string> = {
   good: "bg-emerald-500",

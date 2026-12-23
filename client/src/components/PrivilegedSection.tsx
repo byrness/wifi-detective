@@ -3,8 +3,7 @@ import type { Device, PrivilegedRequest, PrivilegedScanResult } from "../../../s
 import { cancelPrivilegedScan, preparePrivilegedScan } from "../api.ts";
 import { timeAgo } from "../format.ts";
 import { SubHeading } from "./DeepScanSection.tsx";
-import { DrawerSection } from "./DeviceDrawer.tsx";
-import { Bar, Button, Command, ErrorText, IssueList, PortTable, ScriptOutput, cx, linkCls, muted, portRows, strong } from "./ui.tsx";
+import { Bar, Button, Command, DrawerSection, ErrorText, IssueList, PortTable, ScriptOutput, cx, linkCls, muted, portRows, strong } from "./ui.tsx";
 
 export function PrivilegedSection({
   device: d,

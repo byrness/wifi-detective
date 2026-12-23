@@ -9,19 +9,7 @@ import { FindingActions } from "./FindingActions.tsx";
 import { KIND_LABEL } from "./icons.tsx";
 import { PrivilegedSection } from "./PrivilegedSection.tsx";
 import { TimelineSection } from "./TimelineSection.tsx";
-import { Button, ErrorText, Facts, IconButton, IssueList, PortTable, cx, inputCls, linkCls, muted, portRows, rule, strong } from "./ui.tsx";
-
-export function DrawerSection({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className={cx("space-y-4 border-t px-5 py-7 sm:px-8", rule)}>
-      <div className="flex min-h-9 items-center justify-between gap-4">
-        <h3 className={cx("font-display text-lg tracking-tight", strong)}>{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
+import { Button, DrawerSection, ErrorText, Facts, IconButton, IssueList, PortTable, cx, inputCls, linkCls, muted, portRows, rule, strong } from "./ui.tsx";
 
 export function DeviceDrawer({
   device: d,
@@ -136,7 +124,7 @@ export function DeviceDrawer({
               className="flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                save({ nickname: name.trim() || null });
+                void save({ nickname: name.trim() || null });
                 setEditing(false);
               }}
             >
