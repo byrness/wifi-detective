@@ -1,0 +1,61 @@
+server/router-logins.ts
+  s_158cdc4a875c51::t_b4fe3ff4864345 5,26-29,57,61,64-65
+  s_158cdc4a875c51::t_bb1c35bdd04f12 1-4,6-25,30-56,58-60,62-63,66-78
+client/src/components/SettingsPanel.tsx
+  s_158cdc4a875c51::t_b4fe3ff4864345 3,248-249,261,267-331
+  s_158cdc4a875c51::t_39989fb1211648 332-334
+server/app.ts
+  s_158cdc4a875c51::t_b4fe3ff4864345 624
+  s_158cdc4a875c51::t_bb1c35bdd04f12 29-31,62,108,113,458-494,531,588-589
+shared/types.ts
+  s_158cdc4a875c51::t_bb1c35bdd04f12 210-211,355-356
+server/routers/client.ts
+  s_158cdc4a875c51::t_a9afeb2c38f704 8
+CONTRIBUTING.md
+  s_158cdc4a875c51::t_a9afeb2c38f704 84-85,117,124-135,148
+server/scanner/scan.ts
+  s_158cdc4a875c51::t_b4fe3ff4864345 14,20-24
+  s_158cdc4a875c51::t_bb1c35bdd04f12 15,41
+  s_158cdc4a875c51::t_c860ee096a0b7c 25
+tests/router-sign-in.test.ts
+  s_158cdc4a875c51::t_d911ac583804b3 37,42-43,73,170
+  s_158cdc4a875c51::t_cd2d744f75d614 1-36,38-41,44-72,74-169,171-195
+tests/server.test.ts
+  s_158cdc4a875c51::t_a9afeb2c38f704 26-32
+server/routers/asus.ts
+  s_158cdc4a875c51::t_bb1c35bdd04f12 1-98
+server/routers/index.ts
+  s_158cdc4a875c51::t_bb1c35bdd04f12 2-3,6,10-14,29-43,45,61-85
+client/src/api.ts
+  s_158cdc4a875c51::t_b4fe3ff4864345 99-102
+electron/main.ts
+  s_158cdc4a875c51::t_bb1c35bdd04f12 2,4,119-124,136
+server/routers/adapter.ts
+  s_158cdc4a875c51::t_bb1c35bdd04f12 24-29,32-33,37-40,43-69
+tests/routers/asus.ts
+  s_158cdc4a875c51::t_cd2d744f75d614 1-13
+server/routers/session.ts
+  s_158cdc4a875c51::t_bb1c35bdd04f12 1-58
+README.md
+  s_158cdc4a875c51::t_a9afeb2c38f704 131,166,171-172,175,182-189,278,306
+tests/routers.test.ts
+  s_158cdc4a875c51::t_cd2d744f75d614 12,18
+server/routers/secure.ts
+  s_158cdc4a875c51::t_bb1c35bdd04f12 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "212f254902c29cc5feab9ee88972a4984243dff4",
+  "prompts": {},
+  "sessions": {
+    "s_158cdc4a875c51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da20e37f-674c-418d-8d20-c2b437436468",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
