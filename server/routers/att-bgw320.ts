@@ -1,5 +1,5 @@
 import type { DeviceLink } from "../../shared/types.ts";
-import type { RouterAdapter } from "./adapter.ts";
+import type { LineReading, RouterAdapter } from "./adapter.ts";
 import { cell } from "./html.ts";
 
 /** AT&T's fiber gateway, made by Nokia and Humax. Its status pages need no password. */
@@ -17,7 +17,24 @@ export const attBgw320: RouterAdapter = {
     const page = await router.get("/cgi-bin/devices.ha", { timeoutMs: 45_000 });
     return page === null ? null : parseDevices(page);
   },
+
+  line: {
+    provider: "AT&T",
+    async read(router) {
+      const page = await router.get("/cgi-bin/broadbandstatistics.ha");
+      return page === null ? null : parseLine(page);
+    },
+  },
 };
+
+function parseLine(html: string): LineReading | null {
+  const state = cell(html, "Broadband Connection")?.toLowerCase();
+  if (state !== "up" && state !== "down") return null;
+  // The IPv6 table after it has a heading in common
+  const ipv4 = html.split(">IPv4 Statistics<")[1]?.split(">IPv6 Statistics<")[0] ?? "";
+  const counts = ["Receive Errors", "Transmit Errors"].map((heading) => cell(ipv4, heading));
+  return { up: state === "up", errors: counts.every((c) => c !== null && /^\d+$/.test(c)) ? counts.reduce((sum, c) => sum + Number(c), 0) : null };
+}
 
 function parseDevices(html: string): Map<string, DeviceLink> | null {
   const links = new Map<string, DeviceLink>();

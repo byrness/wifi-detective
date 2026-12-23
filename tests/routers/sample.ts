@@ -1,4 +1,4 @@
-import type { RouterAdapter } from "../../server/routers/adapter.ts";
+import type { LineReading, RouterAdapter } from "../../server/routers/adapter.ts";
 import type { DeviceLink } from "../../shared/types.ts";
 
 /** A made-up copy of a router's pages, and what its adapter should make of them. tests/routers.test.ts checks every one. */
@@ -11,6 +11,8 @@ export interface RouterSample {
   devicePages: string[];
   /** Null if the adapter asks for estimates instead */
   devices: Record<string, DeviceLink> | null;
+  /** For an adapter that reads the line to the provider: its page, and what it should make of it */
+  line?: { page: string; text: string; reading: LineReading };
 }
 
 /** A documentation MAC address, which can't belong to a real device */

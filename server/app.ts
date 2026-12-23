@@ -29,6 +29,7 @@ import { KIND_LABEL } from "../shared/labels.ts";
 import { buildReport } from "./report.ts";
 import { canSaveLogins, routerLogins, setVault, type Vault } from "./router-logins.ts";
 import { signInAdapter } from "./routers/index.ts";
+import { watchLine } from "./routers/line.ts";
 import { checkLogin, routerCertificate, type SigningIn } from "./routers/session.ts";
 import { describeNews, scanDue, signalDue, type News } from "./schedule.ts";
 import { store } from "./store.ts";
@@ -359,7 +360,7 @@ const BUSY_AFTER_MS = 3000;
 app.post("/api/speed-test", (_req, res) =>
   runHealthTest("speed", res, async (networkId) => {
     const net = await localNetwork();
-    const signalDbm = await readSignal(net.interface);
+    const [signalDbm, lineAfter] = await Promise.all([readSignal(net.interface), watchLine(net.gateway)]);
     const { delays: quiet, server } = await measureDelays(net.gateway);
     let over = false;
     const busyDelays = new Promise((r) => setTimeout(r, BUSY_AFTER_MS)).then(() => (over ? null : measureDelays(net.gateway, server)));
@@ -367,11 +368,12 @@ app.post("/api/speed-test", (_req, res) =>
     const outcome = await runSpeedTest().catch((e: Error) => e);
     over = true;
     const busy = await busyDelays;
+    const line = await lineAfter();
     const failed = outcome instanceof Error;
     await keepResult(networkId, () => {
       const at = new Date().toISOString();
       if (!failed) store.saveSpeedTest(networkId, { ...outcome, at, signalDbm });
-      store.saveConnectionCheck(networkId, { at, quiet, busy: failed || !busy ? null : busy.delays, signalDbm });
+      store.saveConnectionCheck(networkId, { at, quiet, busy: failed || !busy ? null : busy.delays, signalDbm, line });
     });
     if (failed) throw outcome;
   }),
@@ -380,9 +382,10 @@ app.post("/api/speed-test", (_req, res) =>
 app.post("/api/connection-check", (_req, res) =>
   runHealthTest("connection", res, async (networkId) => {
     const net = await localNetwork();
-    const signalDbm = await readSignal(net.interface);
+    const [signalDbm, lineAfter] = await Promise.all([readSignal(net.interface), watchLine(net.gateway)]);
     const { delays: quiet } = await measureDelays(net.gateway);
-    await keepResult(networkId, () => store.saveConnectionCheck(networkId, { at: new Date().toISOString(), quiet, busy: null, signalDbm }));
+    const line = await lineAfter();
+    await keepResult(networkId, () => store.saveConnectionCheck(networkId, { at: new Date().toISOString(), quiet, busy: null, signalDbm, line }));
   }),
 );
 

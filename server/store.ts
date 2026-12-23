@@ -1090,6 +1090,7 @@ function readHealth(networkId: string, hours: HealthHours): NetworkHealth {
       quiet: JSON.parse(r.quiet_json as string),
       busy: json(r.busy_json) ?? null,
       signalDbm: r.signal_dbm as number | null,
+      line: json(r.line_json) ?? null,
     })),
     signal: points.map((r) => ({
       at: new Date((r.slot as number) * stepMinutes * 60_000).toISOString(),
@@ -1230,8 +1231,8 @@ export const store = {
   },
   saveConnectionCheck(networkId: string, c: ConnectionCheck) {
     db()
-      .prepare("INSERT OR REPLACE INTO connection_checks (network_id, at, quiet_json, busy_json, signal_dbm) VALUES (?, ?, ?, ?, ?)")
-      .run(networkId, c.at, JSON.stringify(c.quiet), c.busy && JSON.stringify(c.busy), c.signalDbm);
+      .prepare("INSERT OR REPLACE INTO connection_checks (network_id, at, quiet_json, busy_json, signal_dbm, line_json) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(networkId, c.at, JSON.stringify(c.quiet), c.busy && JSON.stringify(c.busy), c.signalDbm, c.line && JSON.stringify(c.line));
   },
   renameNetwork(networkId: string, name: string | null) {
     return renameNetwork(networkId, name);

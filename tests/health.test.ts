@@ -5,8 +5,8 @@ import { analyze } from "../server/scanner/analyze.ts";
 import { parsePings, parseSignal, parseSpeedTest } from "../server/scanner/health.ts";
 import { signalDue } from "../server/schedule.ts";
 import { store, type NetworkIdentity } from "../server/store.ts";
-import { findSlowdown } from "../shared/slowdown.ts";
-import type { Delay } from "../shared/types.ts";
+import { findSlowdown, lineText } from "../shared/slowdown.ts";
+import type { Delay, LineCheck } from "../shared/types.ts";
 import { finding, network, ROUTER, tempDir, wifi } from "./helpers.ts";
 
 setDataDir(tempDir());
@@ -86,9 +86,12 @@ test("signal history", async (t) => {
     store.saveSpeedTest(home, { ...speed, at: at(9), downMbps: 90 });
     assert.deepEqual(store.health(home, 24)!.speedTests.map((s) => s.downMbps), [90, 100]);
     assert.equal(store.health(other, 24)!.speedTests.length, 0);
-    const check = { at: at(9), quiet: { router: { ms: 4, lostPct: 0 }, internet: { ms: 15, lostPct: 0 } }, busy: null, signalDbm: null };
+    const check = { at: at(9), quiet: { router: { ms: 4, lostPct: 0 }, internet: { ms: 15, lostPct: 0 } }, busy: null, signalDbm: null, line: null };
     store.saveConnectionCheck(home, check);
     assert.deepEqual(store.health(home, 24)!.checks, [check]);
+    const withLine = { ...check, line: { provider: "Example Fiber", router: "EX-3000", up: true, newErrors: 3 } };
+    store.saveConnectionCheck(home, withLine);
+    assert.deepEqual(store.health(home, 24)!.checks, [withLine]);
     store.forgetNetwork(home);
     assert.equal(store.health(home, 24), null);
     for (const table of ["signal_readings", "speed_tests", "connection_checks"]) assert.equal(getDb().prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0, table);
@@ -127,8 +130,8 @@ test("reply times use the middle reply, and count the lost ones", () => {
 
 describe("where the slowdown is", () => {
   const d = (ms: number | null, lostPct = ms === null ? 100 : 0): Delay => ({ ms, lostPct });
-  const title = (quiet: [Delay | null, Delay], busy?: [Delay | null, Delay], signalDbm: number | null = -55) =>
-    findSlowdown({ quiet: { router: quiet[0], internet: quiet[1] }, busy: busy ? { router: busy[0], internet: busy[1] } : null, signalDbm }).title;
+  const title = (quiet: [Delay | null, Delay], busy?: [Delay | null, Delay], signalDbm: number | null = -55, line: LineCheck | null = null) =>
+    findSlowdown({ quiet: { router: quiet[0], internet: quiet[1] }, busy: busy ? { router: busy[0], internet: busy[1] } : null, signalDbm, line }).title;
 
   test("quick replies from both are fine, and one lost reply isn't a problem", () => {
     assert.equal(title([d(4), d(15)]), "No slowdown found");
@@ -142,6 +145,27 @@ describe("where the slowdown is", () => {
   test("a quick router and slow or lossy internet points past the router", () => {
     assert.equal(title([d(4), d(180)]), "Likely past your router");
     assert.equal(title([d(4), d(15, 20)]), "Likely past your router");
+  });
+  test("errors on the provider's line explain a problem past the router, and nothing else", () => {
+    const line = (newErrors: number | null, up: boolean | null = true): LineCheck => ({ provider: "Example Fiber", router: "EX-3000", up, newErrors });
+    const slow = [d(4), d(180)] as [Delay, Delay];
+    const errors = line(500);
+    assert.equal(title(slow, undefined, -55, errors), "Likely your Example Fiber line");
+    assert.equal(title([d(4), d(15)], [d(10), d(200)], -55, errors), "Likely your Example Fiber line");
+    for (const l of [line(0), line(2), line(null), line(null, null)]) assert.equal(title(slow, undefined, -55, l), "Likely past your router");
+    assert.equal(title([d(60), d(75)], undefined, -55, errors), "Likely your Wi-Fi");
+    assert.equal(title([d(4), d(15)], undefined, -55, errors), "No slowdown found");
+  });
+  test("a line that's down is only the answer when nothing gets through", () => {
+    const down: LineCheck = { provider: "Example Fiber", router: "EX-3000", up: false, newErrors: null };
+    assert.equal(title([d(4), d(null)], undefined, -55, down), "Your Example Fiber line is down");
+    assert.equal(title([null, d(null)], undefined, -55, down), "Your Example Fiber line is down");
+    assert.equal(title([d(4), d(15)], undefined, -55, down), "No slowdown found");
+    assert.equal(title([d(4), d(null)], undefined, -55, { ...down, up: true, newErrors: 0 }), "The internet isn’t replying");
+  });
+  test("the line is described plainly", () => {
+    const text = (up: boolean | null, newErrors: number | null) => lineText({ provider: "Example Fiber", router: "EX-3000", up, newErrors });
+    assert.deepEqual([text(true, 0), text(true, 1), text(true, 1200), text(true, null), text(false, 5), text(null, null)], ["Up, no new errors", "Up, 1 new error", "Up, 1,200 new errors", "Up", "Down", "Couldn’t be read"]);
   });
   test("a speed test shows which part slows down when busy", () => {
     assert.equal(title([d(4), d(15)], [d(150), d(170)]), "Likely your Wi-Fi, when it’s busy");

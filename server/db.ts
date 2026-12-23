@@ -279,6 +279,10 @@ const MIGRATIONS: (string | Migration)[] = [
   ALTER TABLE observations ADD COLUMN link_json TEXT;
   ALTER TABLE networks ADD COLUMN router_model TEXT;  -- set when it's a router whose details can be read
   `,
+
+  /* 10: how the line to the internet provider was doing */ `
+  ALTER TABLE connection_checks ADD COLUMN line_json TEXT;  -- NULL when no router could say
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

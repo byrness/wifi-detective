@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { setDataDir } from "../server/db.ts";
 import type { RouterAdapter } from "../server/routers/adapter.ts";
+import { routerClient } from "../server/routers/client.ts";
 import { ADAPTERS, readRouter } from "../server/routers/index.ts";
 import { store } from "../server/store.ts";
 import { hasWeakSignal, linkText } from "../shared/signal.ts";
@@ -82,8 +83,24 @@ for (const s of SAMPLES) {
       }
     });
 
+    test("reads its line to the provider, if it says it can, and never from half a page", async () => {
+      assert.equal(!!s.line, !!s.adapter.line, "an adapter that reads the line needs a sample of its page");
+      if (!s.line) return;
+      const { page, text, reading } = s.line;
+      const from = (shown: string | null) => {
+        pages = new Map(shown === null ? [] : [[page, shown]]);
+        return s.adapter.line!.read(routerClient("127.0.0.1", port, AbortSignal.timeout(5000)));
+      };
+      assert.deepEqual(await from(text), reading);
+      for (const none of [null, "", signIn]) assert.equal(await from(none), null);
+      for (let part = 0.05; part < 1; part += 0.05) {
+        const cut = await from(text.slice(0, text.length * part));
+        if (cut) assert.ok(cut.up === reading.up && (cut.errors === null || cut.errors === reading.errors), `cut at ${part}`);
+      }
+    });
+
     test("its sample has only made-up addresses", () => {
-      const text = Object.values(s.pages).join("\n");
+      const text = [...Object.values(s.pages), s.line?.text].join("\n");
       for (const m of text.match(/\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi) ?? []) assert.match(m, /^00[:-]00[:-]5e[:-]00[:-]53/i, `${m} could be real. Use mac() from sample.ts`);
       for (const ip of text.match(/\b\d{1,3}(\.\d{1,3}){3}\b/g) ?? []) assert.match(ip, /^(192\.0\.2|198\.51\.100|203\.0\.113)\./, `${ip} could be real. Use 192.0.2.x`);
     });

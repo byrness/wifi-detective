@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { after, before, beforeEach, describe, test } from "node:test";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach, describe, mock, test } from "node:test";
 import { startServer, type RunningServer } from "../server/app.ts";
 import { store } from "../server/store.ts";
 import type { NetworkHealth } from "../shared/types.ts";
 import { network, ROUTER, tempDir } from "./helpers.ts";
+import { attBgw320Sample, linePage } from "./routers/att-bgw320.ts";
 
 // Stand-ins for the macOS commands, so this never touches a real network. Nothing else is on the PATH but /bin.
 const bin = tempDir();
@@ -15,6 +18,7 @@ const COMMANDS = {
   route: `echo "gateway: 192.0.2.1"; echo "interface: en0"`,
   arp: `echo "? (192.0.2.1) at $FAKE_ROUTER on en0 ifscope [ethernet]"`,
   scutil: "cat > /dev/null",
+  traceroute: `[ -z "$FAKE_SECOND" ] || echo " 2  $FAKE_SECOND  5.0 ms"`,
   osascript: "echo -55",
   networkQuality: `sleep 3.5; [ -n "$FAKE_OFFLINE" ] || echo '{"dl_throughput":250000000,"ul_throughput":20000000}'`,
   // The address is the last argument
@@ -26,6 +30,20 @@ for (const [name, script] of Object.entries(COMMANDS)) fs.writeFileSync(path.joi
 process.env.PATH = `${bin}:/bin`;
 os.networkInterfaces = () => ({ en0: [{ address: "192.0.2.10", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:5e:00:53:10", internal: false, cidr: "192.0.2.10/24" }] });
 
+// A stand-in for the second router's pages. This network's own router has none
+const SECOND = "192.168.1.1";
+let errors = 0;
+const asked = new Set<string>();
+const second = http.createServer((req, res) => {
+  const page = req.url === attBgw320Sample.line!.page ? linePage("Up", (errors += 40), 0) : attBgw320Sample.pages[req.url!];
+  res.writeHead(page === undefined ? 404 : 200).end(page);
+});
+const realGet = http.get;
+mock.method(http, "get", (options: http.RequestOptions, done: (res: http.IncomingMessage) => void) => {
+  asked.add(options.host!);
+  return realGet({ ...options, host: "127.0.0.1", port: (second.address() as AddressInfo).port, ...(options.host !== SECOND && { path: "/none" }) }, done);
+});
+
 let server: RunningServer;
 let home: string;
 const post = async (route: string) => {
@@ -36,13 +54,18 @@ const health = async () => (await (await fetch(`${server.url}/api/networks/${hom
 const pinged = () => fs.readFileSync(pings, "utf8").trim().split("\n");
 
 before(async () => {
+  await new Promise<void>((ready) => second.listen(0, "127.0.0.1", ready));
   process.env.FAKE_ROUTER = ROUTER;
   const dir = tempDir();
   server = await startServer({ port: 0, dataDir: dir, distDir: `${dir}/none` });
 });
-after(() => server.close());
+after(() => {
+  server.close();
+  second.close();
+  second.closeAllConnections();
+});
 beforeEach(() => {
-  Object.assign(process.env, { FAKE_ROUTER: ROUTER, FAKE_SILENT: "", FAKE_OFFLINE: "" });
+  Object.assign(process.env, { FAKE_ROUTER: ROUTER, FAKE_SILENT: "", FAKE_OFFLINE: "", FAKE_SECOND: "" });
   fs.writeFileSync(pings, "");
 });
 
@@ -65,7 +88,18 @@ describe("tests on the Health page", () => {
     assert.deepEqual(check!.quiet, { router: { ms: 5, lostPct: 0 }, internet: { ms: 5, lostPct: 0 } });
     assert.equal(check!.busy, null);
     assert.equal(check!.signalDbm, -55);
+    assert.equal(check!.line, null, "no router here can say");
     assert.equal(server.running(), null);
+  });
+
+  test("the line to the provider is read before and after, from a second router in the home", async () => {
+    process.env.FAKE_SECOND = SECOND;
+    assert.equal((await post("connection-check")).status, 200);
+    assert.deepEqual((await health()).checks[0]!.line, { provider: "AT&T", router: "BGW320-505", up: true, newErrors: 40 });
+    process.env.FAKE_SECOND = "10.0.0.1"; // could be the provider's own
+    assert.equal((await post("connection-check")).status, 200);
+    assert.equal((await health()).checks[0]!.line, null);
+    assert.deepEqual([...asked].sort(), ["192.0.2.1", SECOND]);
   });
 
   test("a speed test runs alone, and times the same server quiet and busy", async () => {

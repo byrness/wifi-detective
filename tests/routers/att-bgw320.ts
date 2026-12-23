@@ -13,6 +13,15 @@ export const entry = (address: string, status: string, connection: string, speed
 const wifi = (bars: number, band: string) =>
   `Wi-Fi <img src="/images/signal-strength-${bars}-bar.png" alt="Wi-Fi ${bars} bar${bars === 1 ? "" : "s"}" />&nbsp; <br />${band}<br />Type: Home<br />Name: Example`;
 
+const stat = (heading: string, value: string | number) => `<tr>\n<th scope="row" width="47%">${heading}</th>\n<td>${value}</td>\n</tr>\n`;
+/** The Broadband Status page */
+export const linePage = (state: string, received: string | number, sent: string | number) => `<html><body><table>
+<tr><th scope="row" width="47%">Broadband Connection Source</th><td class="col2">\nFIBER\n</td></tr>
+<tr><th scope="row" width="47%">Broadband Connection</th>\n<td class="col2">\n${state}\n</td>\n</tr>
+</table><h2>IPv4 Statistics</h2><table>
+${stat("Receive Drops", 900)}${stat("Transmit Drops", 800)}${stat("Receive Errors", received)}${stat("Transmit Errors", sent)}${stat("Collisions", 70)}</table>
+<h2>IPv6 Statistics</h2><table>${stat("Transmit Errors", 60)}</table></body></html>`;
+
 export const attBgw320Sample: RouterSample = {
   adapter: attBgw320,
   model: "BGW320-505",
@@ -35,4 +44,5 @@ export const attBgw320Sample: RouterSample = {
     [mac(5)]: { type: "ethernet", band: null, strength: null, reading: null },
     [mac(7)]: { type: "wifi", band: "5 GHz", strength: null, reading: null },
   },
+  line: { page: "/cgi-bin/broadbandstatistics.ha", text: linePage("Up", 12, 5), reading: { up: true, errors: 17 } },
 };

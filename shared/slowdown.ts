@@ -1,4 +1,4 @@
-import type { ConnectionCheck, Delay, Delays } from "./types.ts";
+import type { ConnectionCheck, Delay, Delays, LineCheck } from "./types.ts";
 
 /**
  * Where a slow connection is likely being held up. Replies from the router only cross the Wi-Fi (or cable); replies
@@ -14,6 +14,8 @@ const SLOW_ROUTER_MS = 25; // usually under 10
 const SLOW_BEYOND_MS = 100; // usually 10 to 50. Mobile and satellite connections can be this slow normally
 const BUSY_RISE_MS = 80; // enough to notice in calls and games
 const LOST_PCT = 10; // one lost reply in a batch is chance; more isn't
+
+const LINE_ERRORS = 10; // a healthy line has none for weeks, but one or two can be chance
 
 const lossy = (d: Delay) => d.lostPct >= LOST_PCT;
 
@@ -43,13 +45,36 @@ const BUSY_UNKNOWN: Answer = {
   text: "It’s fine when quiet, but replies from the internet slowed a lot or got lost during the speed test. Your router didn’t reply enough to tell which side of it the problem is on.",
 };
 
-export function findSlowdown({ quiet, busy, signalDbm }: Pick<ConnectionCheck, "quiet" | "busy" | "signalDbm">): Answer {
+/** What the router said about the line, to show beside the answer. A healthy line only clears the stretch to the provider, not all of it. */
+export function lineText({ up, newErrors }: LineCheck): string {
+  if (up === null) return "Couldn’t be read";
+  if (!up) return "Down";
+  if (newErrors === null) return "Up";
+  return newErrors ? `Up, ${newErrors.toLocaleString("en-US")} new error${newErrors === 1 ? "" : "s"}` : "Up, no new errors";
+}
+
+const faulty = (line: LineCheck | null) => !!line?.up && (line.newErrors ?? 0) >= LINE_ERRORS;
+const lineFault = (line: LineCheck, when: string): Answer => ({
+  tone: "bad",
+  title: `Likely your ${line.provider} line`,
+  text: `Replies from the internet ${when}, and your router counted ${line.newErrors!.toLocaleString("en-US")} new errors on the line to ${line.provider} at the same time. Check that its cable is firmly plugged in, restart the router and check again. If errors keep appearing, contact ${line.provider} and tell them about them.`,
+});
+
+export function findSlowdown({ quiet, busy, signalDbm, line }: Pick<ConnectionCheck, "quiet" | "busy" | "signalDbm" | "line">): Answer {
   const { router, internet } = quiet;
   const wifi = signalDbm !== null;
   const link = wifi ? "Wi-Fi" : "connection to the router";
   const fixLink = wifi
     ? "Move closer to the router and check again. If that helps, distance or interference is the cause, and an access point could fix it."
     : "Try another cable or another port on the router, then check again.";
+
+  // Only believed when nothing gets through, because it may have come back, or there may be another way out
+  if (internet.ms === null && !busy && line?.up === false)
+    return {
+      tone: "bad",
+      title: `Your ${line.provider} line is down`,
+      text: `Your router says it has no connection to ${line.provider}. Check that its cable is firmly plugged in and restart the router. If it’s still down after a few minutes, contact ${line.provider}.`,
+    };
 
   if (internet.ms === null) {
     // A speed test only finishes with a working connection, so this network must be blocking the messages
@@ -74,18 +99,21 @@ export function findSlowdown({ quiet, busy, signalDbm }: Pick<ConnectionCheck, "
   if (near.ms! > SLOW_ROUTER_MS || lossy(near))
     return { tone: "bad", title: `Likely your ${link}`, text: `Replies from your own router are ${lossy(near) ? "getting lost" : "slow"}, before anything reaches the internet. ${fixLink}` };
 
-  if (beyond(near, internet) > SLOW_BEYOND_MS || lossy(internet))
+  if (beyond(near, internet) > SLOW_BEYOND_MS || lossy(internet)) {
+    if (faulty(line)) return lineFault(line!, `are ${lossy(internet) ? "getting lost" : "slow"}`);
     return {
       tone: "bad",
       title: "Likely past your router",
       text: `Your ${link} is fine, but replies from the internet are ${lossy(internet) ? "getting lost" : "slow"}. That’s usually your internet provider, and sometimes the router itself. Restart the router and check again. If it’s still slow, contact your provider. Mobile and satellite connections can be this slow normally.`,
     };
+  }
 
   if (busy) {
     const change = whenBusy(quiet, busy);
     if (change === "unknown") return BUSY_UNKNOWN;
     if (change === "link")
       return { tone: "bad", title: `Likely your ${link}, when it’s busy`, text: `It’s fine when quiet, but replies slowed a lot or got lost before leaving your home during the speed test. ${wifi ? "Some slowing is normal when Wi-Fi is full. If calls or games stutter during big downloads, move closer to the router, use its 5 GHz or 6 GHz band, or connect by cable." : fixLink}` };
+    if (change === "beyond" && faulty(line)) return lineFault(line!, "slowed a lot or got lost during the speed test");
     if (change === "beyond")
       return {
         tone: "bad",

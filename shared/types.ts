@@ -326,6 +326,20 @@ export interface ConnectionCheck {
   busy: Delays | null;
   /** Null when not on Wi-Fi */
   signalDbm: number | null;
+  /** The line to the internet provider. Null if no router here can say, or it was checked by an older version */
+  line: LineCheck | null;
+}
+
+/** What a router says about its line to the internet provider */
+export interface LineCheck {
+  /** Such as "AT&T" */
+  provider: string;
+  /** The model of the router that said so. It may be a second one, past this network's own */
+  router: string;
+  /** Null if it couldn't be read */
+  up: boolean | null;
+  /** Errors that appeared during the check. Null if there was nothing to compare */
+  newErrors: number | null;
 }
 
 /** How one network has been working. Kept apart from findings and the score, which are about safety */

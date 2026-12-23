@@ -170,10 +170,11 @@ function recordHealth(networkId: string) {
   for (const [daysAgo, downMbps, upMbps, idleMs, busyMs, signalDbm] of tests)
     store.saveSpeedTest(networkId, { at: at(daysAgo), downMbps, upMbps, idleMs, busyMs, signalDbm, bytesUsed: Math.round(downMbps * 2e6) });
   const d = (ms: number, lostPct = 0) => ({ ms, lostPct });
-  store.saveConnectionCheck(networkId, { at: at(8), quiet: { router: d(4), internet: d(17) }, busy: { router: d(9), internet: d(48) }, signalDbm: -54 });
-  store.saveConnectionCheck(networkId, { at: at(4), quiet: { router: d(38, 13), internet: d(61, 13) }, busy: { router: d(160, 17), internet: d(214, 21) }, signalDbm: -72 });
-  store.saveConnectionCheck(networkId, { at: at(3.9), quiet: { router: d(5), internet: d(18) }, busy: null, signalDbm: -55 });
-  store.saveConnectionCheck(networkId, { at: at(0.1), quiet: { router: d(4), internet: d(16) }, busy: { router: d(11), internet: d(138) }, signalDbm: -52 });
+  const line = { provider: "Example Fiber", router: "EX-3000", up: true, newErrors: 0 };
+  store.saveConnectionCheck(networkId, { at: at(8), quiet: { router: d(4), internet: d(17) }, busy: { router: d(9), internet: d(48) }, signalDbm: -54, line });
+  store.saveConnectionCheck(networkId, { at: at(4), quiet: { router: d(38, 13), internet: d(61, 13) }, busy: { router: d(160, 17), internet: d(214, 21) }, signalDbm: -72, line });
+  store.saveConnectionCheck(networkId, { at: at(3.9), quiet: { router: d(5), internet: d(18) }, busy: null, signalDbm: -55, line });
+  store.saveConnectionCheck(networkId, { at: at(0.1), quiet: { router: d(4), internet: d(16) }, busy: { router: d(11), internet: d(138) }, signalDbm: -52, line });
 }
 
 function printerDeepScan(): DeepScanResult {
