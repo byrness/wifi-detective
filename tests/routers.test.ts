@@ -17,15 +17,15 @@ const SAMPLES: RouterSample[] = [attBgw320Sample];
 
 // A stand-in router, so nothing here touches a real network
 type Reply = (res: http.ServerResponse) => void;
-let pages: Record<string, string | Reply> = {};
+let pages = new Map<string, string | Reply>();
 let asked: string[] = [];
 let port: number;
 const server = http.createServer((req, res) => {
   asked.push(`${req.method} ${req.url}`);
-  const page = pages[req.url!];
-  if (page === undefined) res.writeHead(404).end("Not found");
-  else if (typeof page === "string") res.end(page);
-  else page(res);
+  const page = pages.get(req.url!);
+  if (typeof page === "function") page(res);
+  else if (page === undefined) res.writeHead(404).end("Not found");
+  else res.end(page);
 });
 before(() => new Promise<void>((ready) => server.listen(0, "127.0.0.1", () => ((port = (server.address() as AddressInfo).port), ready()))));
 after(() => {
@@ -33,8 +33,8 @@ after(() => {
   server.closeAllConnections();
 });
 beforeEach(() => void (asked = []));
-const read = (p: typeof pages, options: { limitMs?: number; adapters?: RouterAdapter[] } = {}) => {
-  pages = p;
+const read = (p: Record<string, string | Reply>, options: { limitMs?: number; adapters?: RouterAdapter[] } = {}) => {
+  pages = new Map(Object.entries(p));
   return readRouter("127.0.0.1", { port, limitMs: 5000, ...options });
 };
 const signIn = "<html><title>Sign in</title><form><input type=password></form></html>";
