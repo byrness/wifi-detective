@@ -1,0 +1,62 @@
+server/routers/att-bgw320.ts
+  s_158cdc4a875c51::t_494aac48d33491 2,20-27,30-37
+  s_158cdc4a875c51::t_2bead6a12735ea 38
+shared/slowdown.ts
+  s_158cdc4a875c51::t_494aac48d33491 1,18-19,48-63,71-78,102-103,109,116
+server/app.ts
+  s_158cdc4a875c51::t_494aac48d33491 32,363,371,376,385,387-388
+tests/line.test.ts
+  s_158cdc4a875c51::t_91d6d570e0a5e9 1-58
+tests/routers/att-bgw320.ts
+  s_158cdc4a875c51::t_91d6d570e0a5e9 16-24,47
+tests/health-routes.test.ts
+  s_158cdc4a875c51::t_91d6d570e0a5e9 3,6-7,12,21,33-46,57,62-66,68,91,95-102
+  s_158cdc4a875c51::t_3f03e9aff1356d 103-104
+tests/health.test.ts
+  s_158cdc4a875c51::t_91d6d570e0a5e9 8-9,89,92-94,133-134,149-169
+tests/routers.test.ts
+  s_158cdc4a875c51::t_91d6d570e0a5e9 7,86-101,103
+tests/fixtures/v9.sql
+  s_158cdc4a875c51::t_91d6d570e0a5e9 1-194
+server/routers/adapter.ts
+  s_158cdc4a875c51::t_494aac48d33491 24-26,47-64
+  s_158cdc4a875c51::t_f9f3425f6c49e4 65
+tests/routers/sample.ts
+  s_158cdc4a875c51::t_91d6d570e0a5e9 1,14-15
+server/store.ts
+  s_158cdc4a875c51::t_494aac48d33491 1093,1234-1235
+shared/types.ts
+  s_158cdc4a875c51::t_494aac48d33491 329-342
+server/routers/line.ts
+  s_158cdc4a875c51::t_494aac48d33491 1-38,41-70
+  s_158cdc4a875c51::t_91d6d570e0a5e9 39-40
+server/demo.ts
+  s_158cdc4a875c51::t_494aac48d33491 174-177
+  s_158cdc4a875c51::t_91d6d570e0a5e9 173
+tests/database.test.ts
+  s_158cdc4a875c51::t_91d6d570e0a5e9 8,54
+CONTRIBUTING.md
+  s_158cdc4a875c51::t_7bd68f6200bc43 146-154
+README.md
+  s_158cdc4a875c51::t_7bd68f6200bc43 160-162,309
+client/src/components/HealthPanel.tsx
+  s_158cdc4a875c51::t_494aac48d33491 3,147,178-187,195,203
+server/db.ts
+  s_158cdc4a875c51::t_494aac48d33491 282-285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7868a60eba6538a579c60b185eac70768410bdcc",
+  "prompts": {},
+  "sessions": {
+    "s_158cdc4a875c51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da20e37f-674c-418d-8d20-c2b437436468",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
