@@ -207,6 +207,8 @@ export interface NetworkSummary {
   routerName: string | null;
   /** Set once a scan finds a router whose device details can be read */
   routerModel: string | null;
+  /** Set when that model shares more after signing in */
+  routerSignIn?: { saved: boolean; problem: string | null };
   cidr: string;
   firstSeen: string;
   lastSeen: string;
@@ -350,6 +352,8 @@ export interface AppState {
   connection: ConnectionStatus;
   settings: Settings;
   wifiName: WifiNameStatus;
+  /** Whether a router's password can be kept, which needs the Mac app */
+  canSaveLogins: boolean;
   /** Set in the Mac app, which can show notifications and stay in the menu bar */
   desktop: { notificationProblem: string | null } | null;
 }

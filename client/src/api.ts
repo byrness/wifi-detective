@@ -96,6 +96,10 @@ async function send(url: string, method: string, body?: unknown) {
 
 export const renameNetwork = (id: string, name: string | null) => send(`/api/networks/${encodeURIComponent(id)}`, "PATCH", { name });
 export const forgetNetwork = (id: string) => send(`/api/networks/${encodeURIComponent(id)}`, "DELETE");
+/** Tries it on the router first, and only saves it if it works */
+export const saveRouterLogin = (id: string, username: string, password: string) =>
+  send(`/api/networks/${encodeURIComponent(id)}/router-login`, "POST", { username, password });
+export const removeRouterLogin = (id: string) => send(`/api/networks/${encodeURIComponent(id)}/router-login`, "DELETE");
 export const updateSettings = (patch: Partial<Settings>) => send("/api/settings", "PATCH", patch);
 /** Shows macOS's Location question, and resolves once it's answered */
 export const requestWifiAccess = (): Promise<{ access: LocationAccess | null }> => send("/api/settings/wifi-access", "POST");

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AppState, AutoScanHours, NetworkSummary, SignalMinutes, TrustScope } from "../../../shared/types.ts";
-import { renameNetwork, requestWifiAccess, setAutoScan, updateSettings } from "../api.ts";
+import { removeRouterLogin, renameNetwork, requestWifiAccess, saveRouterLogin, setAutoScan, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
 import { DeleteScans } from "./DeleteScans.tsx";
 import { Button, ErrorText, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
@@ -245,8 +245,8 @@ function RouterSetting({ state }: { state: AppState }) {
       <div className="max-w-2xl space-y-5 leading-7">
         <p>
           Scans can show which devices may have a poor connection on {known.map((n) => `${n.name} (${n.routerModel})`).join(" and ")}. If the router
-          lists each device’s signal on a page that needs no password, that’s used. Otherwise it’s estimated from how reliably each device replies to
-          this Mac. Nothing on the router is changed, and the results stay on this Mac.
+          shares each device’s signal, that’s used. Otherwise it’s estimated from how reliably each device replies to this Mac. Nothing on the
+          router is changed, and the results stay on this Mac.
         </p>
         <Switch
           label="Check device connections during scans"
@@ -258,8 +258,77 @@ function RouterSetting({ state }: { state: AppState }) {
           }}
         />
         {err && <ErrorText>{err}</ErrorText>}
+        {state.settings.routerDetails && known.map((n) => n.routerSignIn && <RouterSignIn key={n.id} network={n} state={state} />)}
       </div>
     </Section>
+  );
+}
+
+/** For a router that only shares its device list after signing in */
+function RouterSignIn({ network: n, state }: { network: NetworkSummary; state: AppState }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const { saved, problem } = n.routerSignIn!;
+  const connected = state.connection === "known" && n.id === state.currentNetworkId;
+  const act = (p: Promise<unknown>) => {
+    setErr(null);
+    setBusy(true);
+    p.catch((e: Error) => setErr(e.message)).finally(() => {
+      setBusy(false);
+      setPassword("");
+    });
+  };
+  const input = cx("mt-1 block w-full rounded-lg border bg-transparent px-3 py-1.5", rule, strong);
+  return (
+    <section aria-label={`Sign in to the router on ${n.name}`} className={cx("space-y-4 rounded-lg border p-4", rule)}>
+      <h3 className={cx("font-medium", strong)}>
+        Router sign-in: {n.name} ({n.routerModel})
+      </h3>
+      {saved && !problem && <p>Signed in. Scans read each device’s signal from the router, then sign out.</p>}
+      {saved && problem && <p className="text-amber-700 dark:text-amber-400">{problem} Until then, scans use estimates.</p>}
+      {!saved && <p>This router only shares each device’s signal after signing in. This is optional: without it, scans use estimates.</p>}
+      {(!saved || problem) &&
+        (!state.canSaveLogins ? (
+          <p className={muted}>Signing in is only available in the Mac app, which can keep the password safe.</p>
+        ) : !connected ? (
+          <p className={muted}>Connect to this network to sign in.</p>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              act(saveRouterLogin(n.id, username, password));
+            }}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label>
+                Router username
+                <input value={username} onChange={(e) => setUsername(e.target.value)} maxLength={64} autoComplete="off" autoCapitalize="none" spellCheck={false} className={input} />
+              </label>
+              <label>
+                Router password
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} autoComplete="off" className={input} />
+              </label>
+            </div>
+            <Button variant="primary" type="submit" disabled={busy || state.scanning || !username || !password}>
+              {busy ? "Signing in…" : state.scanning ? "Wait for the scan to finish" : "Sign in and save"}
+            </Button>
+            <p className={cx("text-sm", muted)}>
+              Use the username and password for the router’s own page, not your Wi-Fi password. They’re encrypted with a key in your Mac’s Keychain, and
+              only sent to this router, over its secure address. That login can change the router’s settings, but Wi-Fi Detective only reads the device
+              list.
+            </p>
+          </form>
+        ))}
+      {saved && (
+        <Button disabled={busy} onClick={() => act(removeRouterLogin(n.id))}>
+          Remove saved password
+        </Button>
+      )}
+      {err && <ErrorText>{err}</ErrorText>}
+    </section>
   );
 }
 

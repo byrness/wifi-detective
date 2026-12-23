@@ -81,8 +81,8 @@ Some routers list how well they hear each device. An **adapter** reads that list
 
 Its list can be read if it's on a page that:
 
-- opens **without signing in**. The app doesn't handle router passwords, and adding that needs an issue first
-- works over plain `http://`
+- opens over plain `http://` without signing in, or
+- opens after signing in with the router's own password, over HTTPS (see [Routers that need a password](#routers-that-need-a-password))
 
 If it isn't, the app can still estimate connections (see below).
 
@@ -114,14 +114,25 @@ To add one:
 4. **Add it to the table** of supported routers in the README, with what counts as weak.
 5. **Try it on the real router**, and compare the Devices page with the router's own list. Say in the pull request which model and firmware you used.
 
-**If the router doesn't share signal,** or only after signing in, the app can estimate it from how reliably each device replies to this Mac. Leave out `readDevices`, and set `estimate` and a note that tells people it's an estimate. `tplink-deco.ts` is an example. Its sample has `devices: null`.
+**If the router doesn't share signal,** the app can estimate it from how reliably each device replies to this Mac. Leave out `readDevices`, and set `estimate` and a note that tells people it's an estimate. `tplink-deco.ts` is an example. Its sample has `devices: null`.
 
 ```ts
 estimate: true,
 note: { tone: "info", text: "This router doesn't share how well it hears each device, so…" },
 ```
 
-Any adapter can have a `note`, with the tone `"info"` or `"warning"`. It's shown with the results on the Health page. Leave it out if the results need no explaining.
+Any adapter can have a `note`, with the tone `"info"` or `"warning"`. It's shown with the results on the Health page. Leave it out if the results need no explaining. If the adapter sets `estimate`, it's only shown with estimates.
+
+#### Routers that need a password
+
+Open an issue first, because a router's password can change its settings. `asus.ts` is an example.
+
+- **Set `signIn`** with the router's HTTPS port, how to sign in, and the page that signs out. `readDevices` then gets a `router` that's signed in.
+- **Set `estimate` and a `note` too.** Signing in is optional and only possible in the Mac app, so most people see estimates.
+- **Sign in once per scan.** Throw a `SignInError` if it fails, and mark it `final` unless trying the same password again is harmless. The app then stops until the person signs in again.
+- **Only for the router's own password.** Leave out routers that want an online account, such as a TP-Link ID.
+- **Never log, save or show** a username, password or session. The app stores logins, checks the router's certificate before anything is sent, and signs out afterwards.
+- **Test it** against a stand-in router, as `tests/router-sign-in.test.ts` does, with made-up logins. Its sample in `tests/routers/` covers what happens before signing in.
 
 What `readDevices` returns for each device:
 
@@ -134,7 +145,7 @@ What `readDevices` returns for each device:
 
 Rules for adapters:
 
-- **Only use the `router` you're given** to reach the network. It reads pages from the router being scanned, limits their size and time, and can't sign in or follow redirects.
+- **Only use the `router` you're given** to reach the network. It reads pages from the router being scanned, limits their size and time, and doesn't follow redirects.
 - **Only read.** Some routers change settings from an ordinary link, so never ask for a page that does something, such as restarting or clearing a list.
 - **Don't trust the page.** Device and Wi-Fi names can contain anything, so make sure one can't be mistaken for the details you're looking for.
 - **Return null when you're not sure.** An empty list means the router has no devices connected, so don't use it for a page you couldn't read.

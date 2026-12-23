@@ -5,7 +5,7 @@ const DEFAULT_TIMEOUT_MS = 6000;
 
 /**
  * An adapter's only way to reach the network. It can read pages from the router being scanned and nothing else: it
- * doesn't follow redirects to other places, send data or sign in.
+ * doesn't follow redirects to other places or send data. Signing in is separate, in session.ts.
  */
 export interface RouterClient {
   /**

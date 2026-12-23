@@ -1,6 +1,7 @@
 import path from "node:path";
-import { app, BrowserWindow, dialog, nativeTheme, Notification, session, shell } from "electron";
+import { app, BrowserWindow, dialog, nativeTheme, Notification, safeStorage, session, shell } from "electron";
 import { startServer, type RunningServer } from "../server/app.ts";
+import type { Vault } from "../server/router-logins.ts";
 import type { News } from "../server/schedule.ts";
 import { routerPage } from "../shared/router.ts";
 import type { AppState } from "../shared/types.ts";
@@ -115,6 +116,12 @@ function onNews({ title, body }: News) {
   n.show();
 }
 
+/** The key is kept in the Keychain, where macOS only lets this app use it without asking */
+const vault: Vault = {
+  encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString("base64"),
+  decrypt: async (secret) => (await safeStorage.decryptStringAsync(Buffer.from(secret, "base64"))).result,
+};
+
 const WIFI_HELPER = "Wi-Fi Detective Network Name.app";
 
 async function start() {
@@ -126,7 +133,7 @@ async function start() {
     wifiHelper: app.isPackaged
       ? path.join(process.resourcesPath, "..", "Helpers", WIFI_HELPER)
       : path.join(app.getAppPath(), "dist-electron", "helpers", WIFI_HELPER),
-    desktop: { onState, onNews },
+    desktop: { onState, onNews, vault },
   });
   onState(server.state());
   setMenu(() => server?.startScan());

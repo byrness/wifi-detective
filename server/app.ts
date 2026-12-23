@@ -26,6 +26,9 @@ import { readConnection, sameConnection, watchNetworkChanges, type Connection } 
 import { readWifiName, requestWifiAccess, setWifiHelper, wifiNameStatus } from "./scanner/wifi-name.ts";
 import { KIND_LABEL } from "../shared/labels.ts";
 import { buildReport } from "./report.ts";
+import { canSaveLogins, routerLogins, setVault, type Vault } from "./router-logins.ts";
+import { signInAdapter } from "./routers/index.ts";
+import { checkLogin } from "./routers/session.ts";
 import { describeNews, scanDue, signalDue, type News } from "./schedule.ts";
 import { store } from "./store.ts";
 import { AUTO_SCAN_HOURS, HEALTH_HOURS, SIGNAL_MINUTES, type AppState, type DeepScanStatus, type DeviceKind, type HealthHours, type ScanProgress } from "../shared/types.ts";
@@ -56,7 +59,7 @@ app.use((req, res, next) => {
 // The demo shows made-up data, so it must never scan or read the real network into it
 let demo = false;
 app.use((req, res, next) => {
-  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|speed-test|connection-check|settings\/wifi-access)$/;
+  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|speed-test|connection-check|settings\/wifi-access|networks\/[^/]+\/router-login)$/;
   if (demo && req.method === "POST" && scans.test(req.path)) return res.status(403).json({ error: "This is a demo with made-up data, so it doesn't scan or test anything." });
   next();
 });
@@ -102,11 +105,12 @@ function appState(): AppState {
     privilegedResults: store.privilegedResults,
     dhcp: store.dhcp,
     networkCheckRequest: store.networkCheckRequest,
-    networks: store.networks,
+    networks: store.networks.map((n) => (signInAdapter(n.routerModel) ? { ...n, routerSignIn: routerLogins.status(n.id) } : n)),
     currentNetworkId: store.currentNetworkId,
     connection: store.connection,
     settings: store.settings,
     wifiName: wifiNameStatus(),
+    canSaveLogins: canSaveLogins(),
     desktop: desktop && { notificationProblem },
   };
 }
@@ -451,6 +455,43 @@ app.patch("/api/networks/:id", (req, res) => {
   res.json({ ok: true });
 });
 
+// ---- Signing in to a router that needs it. The password is tried first, and only saved if it works
+let signingIn = false;
+app.post("/api/networks/:id/router-login", async (req, res) => {
+  const { username, password } = req.body ?? {};
+  const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
+  if (!text(username, 64) || !text(password, 128)) return res.status(400).json({ error: "Enter the router’s username and password" });
+  if (!canSaveLogins()) return res.status(400).json({ error: "Router passwords can only be saved in the Mac app" });
+  const { id } = req.params;
+  const adapter = signInAdapter(store.networks.find((n) => n.id === id)?.routerModel ?? null);
+  if (!adapter) return res.status(404).json({ error: "This app can’t sign in to that network’s router" });
+  if (scanning || signingIn) return res.status(409).json({ error: "Wait for the scan or sign-in to finish first" });
+  signingIn = true;
+  try {
+    // Only ever sent to the router of the network it's for
+    if (store.connection !== "known" || store.currentNetworkId !== id) throw new Error("Connect to this network first");
+    await requireSameNetwork(id);
+    const { gateway } = await localNetwork();
+    if (!gateway) throw new Error("Couldn’t find the router’s address");
+    const login = { username, password };
+    const { fingerprint } = await checkLogin(adapter, gateway, login);
+    await routerLogins.save(id, login, fingerprint);
+    if (closing) return;
+    publishState();
+    res.json({ ok: true });
+  } catch (e) {
+    if (!closing) res.status(502).json({ error: (e as Error).message });
+  } finally {
+    signingIn = false;
+  }
+});
+
+app.delete("/api/networks/:id/router-login", (req, res) => {
+  if (!routerLogins.remove(req.params.id)) return res.status(404).json({ error: "There’s no saved password" });
+  publishState();
+  res.json({ ok: true });
+});
+
 // ---- Accepting a finding: it stops counting until its severity or the facts behind it change
 app.post("/api/networks/:id/accepted", (req, res) => {
   const { key, note } = req.body ?? {};
@@ -487,6 +528,7 @@ app.get("/api/networks/:id/report", (req, res) => {
 app.delete("/api/networks/:id", (req, res) => {
   if (scanning || deep || healthTest) return res.status(409).json({ error: "Wait for the scan or test to finish first" });
   if (!store.forgetNetwork(req.params.id)) return res.status(404).json({ error: "Unknown network" });
+  routerLogins.remove(req.params.id);
   publishState();
   res.json({ ok: true });
 });
@@ -543,6 +585,8 @@ app.patch("/api/devices/:mac", (req, res) => {
 export interface DesktopHooks {
   onState: (state: AppState) => void;
   onNews: (news: News) => void;
+  /** Encrypts router passwords with a key from the Keychain */
+  vault: Vault;
 }
 
 export interface ServerOptions {
@@ -577,6 +621,7 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   desktop = hooks ?? null;
   setDataDir(dataDir);
   setWifiHelper(wifiHelper ?? null);
+  setVault(hooks?.vault ?? null);
   store.init(); // opens the database, runs migrations, imports the old JSON store once
 
   if (fs.existsSync(distDir)) {

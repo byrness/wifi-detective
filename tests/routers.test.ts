@@ -9,12 +9,13 @@ import { store } from "../server/store.ts";
 import { hasWeakSignal, linkText } from "../shared/signal.ts";
 import type { DeviceLink } from "../shared/types.ts";
 import { device, network, ROUTER, tempDir } from "./helpers.ts";
+import { asusSample } from "./routers/asus.ts";
 import { attBgw320Sample, entry } from "./routers/att-bgw320.ts";
 import { mac, type RouterSample } from "./routers/sample.ts";
 import { tplinkDecoSample } from "./routers/tplink-deco.ts";
 
 /** Add your router's sample here */
-const SAMPLES: RouterSample[] = [attBgw320Sample, tplinkDecoSample];
+const SAMPLES: RouterSample[] = [attBgw320Sample, tplinkDecoSample, asusSample];
 
 // A stand-in router, so nothing here touches a real network
 type Reply = (res: http.ServerResponse) => void;
