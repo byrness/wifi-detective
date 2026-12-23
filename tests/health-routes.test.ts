@@ -109,3 +109,11 @@ describe("tests on the Health page", () => {
     assert.deepEqual(await health(), earlier);
   });
 });
+
+test("sign-ins to a router are limited, so nothing can guess its password through the app", async () => {
+  for (let i = 0; i < 5; i++) assert.equal((await post(`networks/${home}/router-login`)).status, 400);
+  const { status, error } = await post(`networks/${home}/router-login`);
+  assert.equal(status, 429);
+  assert.match(error!, /wait 5 minutes/);
+  assert.equal((await fetch(`${server.url}/api/state`)).status, 200, "nothing else is limited");
+});

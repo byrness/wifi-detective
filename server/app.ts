@@ -1,4 +1,5 @@
 import express, { type Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -457,7 +458,13 @@ app.patch("/api/networks/:id", (req, res) => {
 
 // ---- Signing in to a router that needs it. The password is tried first, and only saved if it works
 let signingIn = false;
-app.post("/api/networks/:id/router-login", async (req, res) => {
+/** Routers lock people out after a few wrong passwords, and nothing on this Mac should be able to guess them through here */
+const signInLimit = rateLimit({
+  windowMs: 5 * 60_000,
+  limit: 5,
+  message: { error: "That’s several tries in a row, so wait 5 minutes before trying again. It stops the router locking you out." },
+});
+app.post("/api/networks/:id/router-login", signInLimit, async (req, res) => {
   const { username, password } = req.body ?? {};
   const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
   if (!text(username, 64) || !text(password, 128)) return res.status(400).json({ error: "Enter the router’s username and password" });
