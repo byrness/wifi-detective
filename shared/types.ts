@@ -27,18 +27,34 @@ export interface NetworkInfo {
   /** Ports the router forwards from the internet, as it lists them over UPnP. Null if it didn't give a list */
   portForwards?: PortForward[] | null;
   /** Set when the router is a model that lists how its devices are connected. readAt is null if the list couldn't be read */
-  routerDetails?: { model: string; readAt: string | null };
+  routerDetails?: {
+    model: string;
+    /** Null if it couldn't be read */
+    readAt: string | null;
+    /** Set when connections were judged by how devices reply, because this router doesn't share their signal */
+    estimated?: boolean;
+    note?: RouterNote;
+  };
 }
 
-/** How a device is connected, according to the router */
+/** Something to know about what a router's details mean, shown beside them */
+export interface RouterNote {
+  tone: "info" | "warning";
+  text: string;
+}
+
+/** How a device is connected, according to the router, or estimated when the router doesn't say */
 export interface DeviceLink {
-  type: "wifi" | "ethernet";
+  /** Null if it isn't known */
+  type: "wifi" | "ethernet" | null;
   /** For example "5 GHz". Null for a cable, or if it isn't known */
   band: string | null;
   /** How well the router hears it. Null for a cable, or if it isn't known */
   strength: "strong" | "fair" | "weak" | null;
   /** The router's own reading behind that, to show people, such as "2 of 5 bars" or "-71 dBm" */
   reading: string | null;
+  /** Set when it's judged by how the device replies, not by its signal */
+  estimated?: boolean;
 }
 
 /** One port the router passes from the internet to a device here */

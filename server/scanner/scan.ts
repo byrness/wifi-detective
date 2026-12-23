@@ -12,6 +12,7 @@ import { readPortForwards } from "./upnp.ts";
 import { isRandomizedMac, mapLimit } from "./util.ts";
 import { readWifiName } from "./wifi-name.ts";
 import { readRouter } from "../routers/index.ts";
+import { estimateLinks } from "./replies.ts";
 import { routerName, store, type KnownDevice, type NetworkIdentity } from "../store.ts";
 import type { Device, OpenPort, NewScan, ScanProgress } from "../../shared/types.ts";
 
@@ -120,7 +121,14 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<NewS
   if (routerDetails) {
     report("router", 95, "Checking how devices are connected…");
     details = await routerDetails;
-    if (details) net.routerDetails = { model: details.model, readAt: details.links && details.readAt };
+    // After the port checks, which would slow the replies down
+    if (details?.estimate) {
+      report("router", 95, "Timing replies from each device…");
+      const byIp = await estimateLinks(targetIps, net.gateway!);
+      details.links = byIp && new Map([...byMac].flatMap(([mac, ip]) => (byIp.has(ip) ? [[mac, byIp.get(ip)!] as const] : [])));
+      details.readAt = new Date().toISOString();
+    }
+    if (details) net.routerDetails = { model: details.model, readAt: details.links && details.readAt, estimated: details.estimate, note: details.note };
   }
 
   report("analyze", 96, "Analyzing risks…");

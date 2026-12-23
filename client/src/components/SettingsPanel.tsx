@@ -244,13 +244,13 @@ function RouterSetting({ state }: { state: AppState }) {
     <Section id="router-details" title="Router details">
       <div className="max-w-2xl space-y-5 leading-7">
         <p>
-          The router on {known.map((n) => `${n.name} (${n.routerModel})`).join(" and ")} lists how each device is connected, on a page that
-          needs no password. Scans can read it to show which devices have a weak signal. Nothing on the router is changed, and what’s read stays
-          on this Mac.
+          Scans can show which devices may have a poor connection on {known.map((n) => `${n.name} (${n.routerModel})`).join(" and ")}. If the router
+          lists each device’s signal on a page that needs no password, that’s used. Otherwise it’s estimated from how reliably each device replies to
+          this Mac. Nothing on the router is changed, and the results stay on this Mac.
         </p>
         <Switch
-          label="Read device signal during scans"
-          hint="Shows each device’s signal on the Devices and Health pages, from the next scan."
+          label="Check device connections during scans"
+          hint="Shows each device’s signal, or an estimate, on the Devices and Health pages, from the next scan."
           on={state.settings.routerDetails}
           onChange={(routerDetails) => {
             setErr(null);

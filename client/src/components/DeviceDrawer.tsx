@@ -110,7 +110,7 @@ export function DeviceDrawer({
     facts.push([
       "Connection",
       <>
-        {linkText(d.link)} {d.link.strength && <span className={muted}>(how well your router heard it {timeAgo(d.lastSeen)})</span>}
+        {linkText(d.link)} {d.link.strength && <span className={muted}>({d.link.estimated ? "estimated from its replies to this Mac" : "how well your router heard it"} {timeAgo(d.lastSeen)})</span>}
       </>,
     ]);
   facts.push(["First seen", `${new Date(d.firstSeen).toLocaleString()} (${timeAgo(d.firstSeen)})`]);

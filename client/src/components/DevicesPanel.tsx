@@ -62,7 +62,7 @@ export function DevicesPanel({
           label="Filter devices"
           value={filter}
           onChange={onFilter}
-          tabs={[tab("all", "Online"), tab("untrusted", "Not trusted"), tab("new", "New"), tab("risky", "With issues"), ...(hasSignals ? [tab("weak", "Weak signal")] : []), ...(offline.length ? [tab("offline", "Offline")] : [])]}
+          tabs={[tab("all", "Online"), tab("untrusted", "Not trusted"), tab("new", "New"), tab("risky", "With issues"), ...(hasSignals ? [tab("weak", online.some((d) => d.link?.estimated) ? "Poor connection" : "Weak signal")] : []), ...(offline.length ? [tab("offline", "Offline")] : [])]}
         />
       }
     >

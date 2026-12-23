@@ -1,4 +1,4 @@
-import type { DeviceLink } from "../../shared/types.ts";
+import type { DeviceLink, RouterNote } from "../../shared/types.ts";
 import type { RouterClient } from "./client.ts";
 
 /**
@@ -20,4 +20,13 @@ export interface RouterAdapter {
    * list couldn't be read or understood, which is different from an empty one.
    */
   readDevices?(router: RouterClient): Promise<Map<string, DeviceLink> | null>;
+
+  /**
+   * For a router that doesn't share signal: have the app estimate each connection from how the device replies to this
+   * Mac. The app does the measuring, so leave readDevices out. Add a note saying why it's only an estimate.
+   */
+  estimate?: boolean;
+
+  /** Anything people should know when they look at the results. Leave it out if they speak for themselves. */
+  note?: RouterNote;
 }

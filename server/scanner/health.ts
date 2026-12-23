@@ -56,8 +56,8 @@ const PINGS = 24;
 /** Cloudflare's public server, then Google's in case the first is blocked. Addresses, so a DNS problem doesn't get in the way. */
 const OUTSIDE = ["1.1.1.1", "8.8.8.8"];
 
-async function measureDelay(ip: string): Promise<Delay> {
-  return parsePings(await run("ping", ["-c", String(PINGS), "-i", "0.3", "-W", "1000", ip], 20_000).catch(() => ""), PINGS);
+export async function measureDelay(ip: string, count = PINGS): Promise<Delay> {
+  return parsePings(await run("ping", ["-c", String(count), "-i", "0.3", "-W", "1000", ip], 20_000).catch(() => ""), count);
 }
 
 /** The middle reply time, so one stray slow reply doesn't change the answer. */

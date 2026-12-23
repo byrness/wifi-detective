@@ -41,6 +41,8 @@ interface Spec {
   ipv6?: string[];
   /** Bars out of 5 and GHz, or "cable" */
   link?: [bars: number, ghz: 2.4 | 5] | "cable";
+  /** An estimate, for a router that doesn't share signal */
+  replies?: [strength: "strong" | "fair" | "weak", reading: string];
   /** Scans (by number) it was seen in; all of them if missing */
   seen?: (scan: number) => boolean;
   /** Ports by scan number, for issues that come and go */
@@ -68,7 +70,7 @@ const UPSTAIRS_ROUTER = "00:00:5e:00:53:21";
 const UPSTAIRS: Spec[] = [
   { mac: UPSTAIRS_ROUTER, last: 1, host: "mesh", vendor: "Example Mesh", trusted: true, ttl: 64, upnp: { friendlyName: "Mesh point" }, ports: [p(80, "HTTP"), p(443, "HTTPS")] },
   { mac: "00:00:5e:00:53:0a", last: 10, host: "Demo-MacBook", vendor: "Apple, Inc.", trusted: true, self: true, os: "macOS (this computer)" },
-  { mac: "00:00:5e:00:53:22", last: 20, host: "study-printer", vendor: "Example Printers", trusted: true, ttl: 255, ports: [p(631, "IPP")] },
+  { mac: "00:00:5e:00:53:22", last: 20, host: "study-printer", vendor: "Example Printers", trusted: true, replies: ["weak", "25% of replies lost"], ttl: 255, ports: [p(631, "IPP")] },
 ];
 
 function network(cidrBase: string, gateway: string, ssid: string, home: boolean): NetworkInfo {
@@ -95,7 +97,10 @@ function network(cidrBase: string, gateway: string, ssid: string, home: boolean)
 /** Saves one scan the way runScan does: devices are judged against what's already known on that network. */
 function record(specs: Spec[], scan: number, when: string, cidrBase: string, routerMac: string, routerName: string, ssid: string) {
   const net = network(cidrBase, `${cidrBase}.1`, ssid, routerMac === HOME_ROUTER);
-  if (routerMac === HOME_ROUTER) net.routerDetails = { model: "EX-3000", readAt: when };
+  net.routerDetails =
+    routerMac === HOME_ROUTER
+      ? { model: "EX-3000", readAt: when }
+      : { model: "Example Mesh", readAt: when, estimated: true, note: { tone: "info", text: "This router doesn’t share how well it hears each device, so this is a best effort based on how reliably devices reply to this Mac. Battery devices can look worse than they are, because they nap to save power." } };
   const identity: NetworkIdentity = { routerMac, cidr: net.cidr, wifiName: null, routerName };
   const known = store.knownOn(identity);
   const devices: Device[] = specs
@@ -114,7 +119,7 @@ function record(specs: Spec[], scan: number, when: string, cidrBase: string, rou
         openPorts: s.portsAt?.(scan) ?? s.ports ?? [],
         upnp: s.upnp,
         mdnsServices: s.mdns ?? [],
-        link: !s.link ? undefined : s.link === "cable" ? { type: "ethernet" as const, band: null, strength: null, reading: null } : { type: "wifi" as const, band: `${s.link[1]} GHz`, strength: s.link[0] <= 2 ? ("weak" as const) : s.link[0] === 3 ? ("fair" as const) : ("strong" as const), reading: `${s.link[0]} of 5 bars` },
+        link: s.replies ? { type: null, band: null, strength: s.replies[0], reading: s.replies[1], estimated: true } : !s.link ? undefined : s.link === "cable" ? { type: "ethernet" as const, band: null, strength: null, reading: null } : { type: "wifi" as const, band: `${s.link[1]} GHz`, strength: s.link[0] <= 2 ? ("weak" as const) : s.link[0] === 3 ? ("fair" as const) : ("strong" as const), reading: `${s.link[0]} of 5 bars` },
         ttl: s.self ? null : (s.ttl ?? null),
         osGuess: s.os ?? (s.ttl === 128 ? "Windows" : s.ttl === 255 ? "Embedded device (printer, camera or network gear)" : s.ttl ? "Linux / Unix-like — includes Android, macOS and most smart-home gadgets" : null),
         netbiosName: null,

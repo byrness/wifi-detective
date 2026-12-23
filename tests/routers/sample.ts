@@ -7,9 +7,10 @@ export interface RouterSample {
   model: string;
   /** Every page the adapter reads, by path. Keep the real layout, but make up every name and address */
   pages: Record<string, string>;
-  /** Which of those hold the list of devices */
+  /** Which of those hold the list of devices. Empty if the adapter has none */
   devicePages: string[];
-  devices: Record<string, DeviceLink>;
+  /** Null if the adapter asks for estimates instead */
+  devices: Record<string, DeviceLink> | null;
 }
 
 /** A documentation MAC address, which can't belong to a real device */

@@ -11,9 +11,10 @@ import type { DeviceLink } from "../shared/types.ts";
 import { device, network, ROUTER, tempDir } from "./helpers.ts";
 import { attBgw320Sample, entry } from "./routers/att-bgw320.ts";
 import { mac, type RouterSample } from "./routers/sample.ts";
+import { tplinkDecoSample } from "./routers/tplink-deco.ts";
 
 /** Add your router's sample here */
-const SAMPLES: RouterSample[] = [attBgw320Sample];
+const SAMPLES: RouterSample[] = [attBgw320Sample, tplinkDecoSample];
 
 // A stand-in router, so nothing here touches a real network
 type Reply = (res: http.ServerResponse) => void;
@@ -50,7 +51,9 @@ for (const s of SAMPLES) {
     test("gives its model and how each connected device is linked", async () => {
       const d = await read(s.pages, only);
       assert.equal(d?.model, s.model);
-      assert.deepEqual(Object.fromEntries(d!.links!), s.devices);
+      assert.deepEqual(d!.links && Object.fromEntries(d!.links), s.devices);
+      assert.equal(d!.estimate, s.devices === null);
+      if (d!.estimate) assert.ok(d!.note?.text, "estimates come with a note");
       assert.deepEqual([...new Set(asked)].sort(), Object.keys(s.pages).map((p) => `GET ${p}`).sort(), "the sample has every page it reads, and no more");
     });
 
@@ -60,7 +63,7 @@ for (const s of SAMPLES) {
       for (const other of SAMPLES) if (other !== s) assert.equal(await read(other.pages, only), null, other.adapter.name);
     });
 
-    test("says it couldn't read a list that's missing or has changed", async () => {
+    if (s.devices) test("says it couldn't read a list that's missing or has changed", async () => {
       const missing = Object.fromEntries(Object.entries(s.pages).filter(([p]) => !s.devicePages.includes(p)));
       const changed = { ...s.pages, ...Object.fromEntries(s.devicePages.map((p) => [p, signIn])) };
       for (const p of [missing, changed]) {
@@ -70,11 +73,11 @@ for (const s of SAMPLES) {
       }
     });
 
-    test("never gets a device wrong when the list stops partway", async () => {
+    if (s.devices) test("never gets a device wrong when the list stops partway", async () => {
       for (const part of [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.95]) {
         const cut = Object.fromEntries(s.devicePages.map((p) => [p, s.pages[p]!.slice(0, s.pages[p]!.length * part)]));
         const d = await read({ ...s.pages, ...cut }, only);
-        for (const [address, link] of d?.links ?? []) assert.deepEqual(link, s.devices[address], address);
+        for (const [address, link] of d?.links ?? []) assert.deepEqual(link, s.devices![address], address);
       }
     });
 
@@ -102,6 +105,12 @@ describe("whatever an adapter does", () => {
     assert.equal((await read({}, { adapters: [broken, example({})] }))?.links?.size, 1);
     const d = await read({}, { adapters: [example({ readDevices: async () => { throw new Error("Oops"); } })] });
     assert.deepEqual([d?.model, d?.links], ["EX-1", null]);
+  });
+
+  test("its note is passed on, and there's none unless it gives one", async () => {
+    const note = { tone: "warning", text: "Restart it first." } as const;
+    assert.deepEqual((await read({}, { adapters: [example({ note })] }))?.note, note);
+    assert.equal((await read({}, { adapters: [example({})] }))?.note, undefined);
   });
 
   test("one that never finishes is stopped", async () => {

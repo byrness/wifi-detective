@@ -1,18 +1,22 @@
-import type { DeviceLink } from "../../shared/types.ts";
+import type { DeviceLink, RouterNote } from "../../shared/types.ts";
 import type { RouterAdapter } from "./adapter.ts";
 import { attBgw320 } from "./att-bgw320.ts";
 import { routerClient } from "./client.ts";
+import { tplinkDeco } from "./tplink-deco.ts";
 
 /** Every supported router. The first adapter to recognize the router is the one used. */
-export const ADAPTERS: RouterAdapter[] = [attBgw320];
+export const ADAPTERS: RouterAdapter[] = [attBgw320, tplinkDeco];
 
 /** However many adapters there are, reading a router never holds a scan up for longer than this. */
 const LIMIT_MS = 60_000;
 
 export interface RouterDetails {
   model: string;
-  /** Null if the list couldn't be read */
+  /** Null if the list couldn't be read, or the router has none to read */
   links: Map<string, DeviceLink> | null;
+  /** Whether the scan should estimate connections itself */
+  estimate: boolean;
+  note?: RouterNote;
   readAt: string;
 }
 
@@ -30,11 +34,11 @@ export async function readRouter(ip: string, { port = 80, limitMs = LIMIT_MS, ad
 
   for (const adapter of adapters) {
     const { readDevices } = adapter;
-    if (!readDevices) continue;
+    if (!readDevices && !adapter.estimate) continue;
     const model = await attempt(() => adapter.detect(client));
     if (!model) continue;
-    const links = await attempt(() => readDevices.call(adapter, client));
-    return { model: model.slice(0, 60), links: links && tidy(links), readAt: new Date().toISOString() };
+    const links = readDevices ? await attempt(() => readDevices.call(adapter, client)) : null;
+    return { model: model.slice(0, 60), links: links && tidy(links), estimate: !readDevices, note: adapter.note, readAt: new Date().toISOString() };
   }
   return null;
 }

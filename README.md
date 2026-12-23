@@ -155,7 +155,7 @@ In the Mac app, **Keep running in the menu bar** lets it carry on after you clos
 The **Health** page shows how well the connection works. It's separate from the security score, which it never changes.
 
 - **Wi-Fi signal** is charted over the last 24 hours, 7 days or 30 days. It's checked every minute while the app (or the server, in browser mode) is running and your Mac is on the Wi-Fi of a network you've scanned, and past scans are included. Under **Settings**, you can check every 5 or 15 minutes instead, or turn it off. It's the signal at your Mac.
-- **Other devices** shows how well your router hears each device on its Wi-Fi, and which are weak. Only some routers share this (see below).
+- **Other devices** shows how well your router hears each device on its Wi-Fi, and which are weak. Only some routers share this, and for some others it's estimated (see below).
 - **Internet speed** charts the speed tests you've run, over up to a year. **Run speed test** measures download and upload speed, and how long replies take when the connection is quiet and when it's busy. It uses `networkQuality`, the test built into macOS, which connects to Apple's servers. It takes about 30 seconds and can use several hundred megabytes, or 2 GB or more on a fast connection, so it only runs when you start it. Scans and speed tests never run at the same time, because each would spoil the other.
 - **Where's the slowdown?** compares how quickly your router replies with how quickly the internet does, to tell a Wi-Fi problem from one past your router, which is usually the provider. It runs with each speed test, to see what happens when the connection is busy, or on its own as a **Quick check** that takes about 10 seconds. It sends `ping` messages to your router and to a public server: Cloudflare's `1.1.1.1`, or Google's `8.8.8.8` if that doesn't reply. It can't tell a provider problem from a router struggling with its internet side, so its answers say "likely".
 
@@ -165,16 +165,19 @@ The charts cover only as much time as there's data for, and widen up to the rang
 
 Only a router knows how well it hears each device. Some list it on a status page that needs no password, and each scan can read it.
 
-| Supported router | What counts as weak |
-| --- | --- |
-| **AT&T BGW320** | 2 bars or fewer, out of 5 |
+| Supported router | Where it comes from | What counts as weak or poor |
+| --- | --- | --- |
+| **AT&T BGW320** | The router's own list | 2 bars or fewer, out of 5 |
+| **TP-Link Deco** | Estimated | 20% or more of replies lost |
 
-On other networks, nothing about signal is shown for other devices. If your router has a page like this, you can [add support for it](CONTRIBUTING.md#add-support-for-a-router).
+A Deco doesn't share signal, so the scan makes a best effort instead: it sends each device 20 `ping` messages and looks at how many replies are lost and how long they take. That says how reliable the connection is, not how strong the signal is. Phones and other battery devices nap, so slow replies alone never count as poor, and a device that hardly replies is left out. If this Mac's own link to the router is unsteady, nothing is judged. The Health page says when results are estimated.
 
-- **Devices** shows each one's connection, such as "5 GHz · 2 of 5 bars" or "Ethernet", and has a **Weak signal** filter.
+On other networks, nothing about signal is shown for other devices. If your router has a page like this, or you'd like estimates for it, you can [add support for it](CONTRIBUTING.md#add-support-for-a-router).
+
+- **Devices** shows each one's connection, such as "5 GHz · 2 of 5 bars" "Ethernet" or "25% of replies lost", and has a **Weak signal** or **Poor connection** filter.
 - **Health** sums it up under **Other devices**, with what might help, and says when a device keeps being weak.
 - It's a snapshot from the last scan, and never affects the security score.
-- The app only reads the router's pages, and doesn't need or ask for its password. To stop it, turn off **Read device signal during scans** under **Settings**, which appears once a scan has found a router this works with.
+- The app only reads the router's pages, and doesn't need or ask for its password. To stop it, turn off **Check device connections during scans** under **Settings**, which appears once a scan has found a router this works with.
 
 Devices behind a second router aren't listed separately, because the main router only sees that one.
 

@@ -79,10 +79,12 @@ The [architecture section](README.md#architecture) of the README explains how a 
 
 Some routers list how well they hear each device. An **adapter** reads that list from one kind of router and returns it in a form the rest of the app understands. It's the only code that knows anything about that router, so adding one doesn't involve the scanner, the database or the dashboard.
 
-A router can be supported if it shows the list on a page that:
+Its list can be read if it's on a page that:
 
 - opens **without signing in**. The app doesn't handle router passwords, and adding that needs an issue first
 - works over plain `http://`
+
+If it isn't, the app can still estimate connections (see below).
 
 To add one:
 
@@ -112,7 +114,16 @@ To add one:
 4. **Add it to the table** of supported routers in the README, with what counts as weak.
 5. **Try it on the real router**, and compare the Devices page with the router's own list. Say in the pull request which model and firmware you used.
 
-What an adapter returns for each device:
+**If the router doesn't share signal,** or only after signing in, the app can estimate it from how reliably each device replies to this Mac. Leave out `readDevices`, and set `estimate` and a note that tells people it's an estimate. `tplink-deco.ts` is an example. Its sample has `devices: null`.
+
+```ts
+estimate: true,
+note: { tone: "info", text: "This router doesn't share how well it hears each device, so…" },
+```
+
+Any adapter can have a `note`, with the tone `"info"` or `"warning"`. It's shown with the results on the Health page. Leave it out if the results need no explaining.
+
+What `readDevices` returns for each device:
 
 | Field | Meaning |
 | --- | --- |
