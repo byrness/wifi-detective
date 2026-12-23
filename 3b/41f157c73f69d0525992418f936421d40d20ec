@@ -1,0 +1,25 @@
+server/app.ts
+  s_158cdc4a875c51::t_c557430ddba14d 2,461-467
+tests/health-routes.test.ts
+  s_158cdc4a875c51::t_47ec863fdb17d1 112-119
+package.json
+  s_158cdc4a875c51::t_c557430ddba14d 29
+pnpm-lock.yaml
+  s_158cdc4a875c51::t_84903896cb5db2 200-202,1332-1337,1507-1510,3314-3321,3564-3565
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3b41f157c73f69d0525992418f936421d40d20ec",
+  "prompts": {},
+  "sessions": {
+    "s_158cdc4a875c51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da20e37f-674c-418d-8d20-c2b437436468",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
