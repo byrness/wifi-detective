@@ -128,6 +128,7 @@ export type DeviceKind =
   | "camera"
   | "printer"
   | "iot"
+  | "fitness"
   | "console"
   | "nas"
   | "unknown";

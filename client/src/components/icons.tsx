@@ -1,4 +1,4 @@
-import { Router, Laptop, Smartphone, Tv, Speaker, Cctv, Printer, Lightbulb, Gamepad2, HardDrive, HelpCircle } from "lucide-react";
+import { Router, Laptop, Smartphone, Tv, Speaker, Cctv, Printer, Lightbulb, Gamepad2, Dumbbell, HardDrive, HelpCircle } from "lucide-react";
 import type { DeviceKind } from "../../../shared/types.ts";
 
 const MAP: Record<DeviceKind, typeof Router> = {
@@ -10,6 +10,7 @@ const MAP: Record<DeviceKind, typeof Router> = {
   camera: Cctv,
   printer: Printer,
   iot: Lightbulb,
+  fitness: Dumbbell,
   console: Gamepad2,
   nas: HardDrive,
   unknown: HelpCircle,
