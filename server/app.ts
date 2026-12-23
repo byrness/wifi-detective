@@ -29,11 +29,11 @@ import { KIND_LABEL } from "../shared/labels.ts";
 import { buildReport } from "./report.ts";
 import { canSaveLogins, routerLogins, setVault, type Vault } from "./router-logins.ts";
 import { signInAdapter } from "./routers/index.ts";
-import { watchLine } from "./routers/line.ts";
+import { readUsage, watchLine } from "./routers/line.ts";
 import { checkLogin, routerCertificate, type SigningIn } from "./routers/session.ts";
-import { describeNews, scanDue, signalDue, type News } from "./schedule.ts";
+import { describeNews, scanDue, signalDue, usageDue, type News } from "./schedule.ts";
 import { store } from "./store.ts";
-import { AUTO_SCAN_HOURS, HEALTH_HOURS, SIGNAL_MINUTES, type AppState, type DeepScanStatus, type DeviceKind, type HealthHours, type RouterCertificate, type ScanProgress } from "../shared/types.ts";
+import { AUTO_SCAN_HOURS, HEALTH_HOURS, SIGNAL_MINUTES, USAGE_MINUTES, type AppState, type DeepScanStatus, type DeviceKind, type HealthHours, type RouterCertificate, type ScanProgress } from "../shared/types.ts";
 
 const HOST = "127.0.0.1"; // localhost only — never exposed to the LAN
 
@@ -312,6 +312,34 @@ async function recordSignal() {
   if (dbm !== null && !closing && store.currentNetworkId === networkId) store.saveSignal(networkId, new Date().toISOString(), dbm);
 }
 
+/** Called once a minute. Notes the router's data totals for the Health page, as often as Settings says, if a router here counts them. */
+let usageCheck = { networkId: "", checkedAt: 0, failed: false };
+let readingUsage = false;
+async function recordUsage() {
+  const networkId = store.connection === "known" ? store.currentNetworkId : null;
+  if (!networkId || readingUsage) return;
+  // Straight away after joining a network
+  const last = usageCheck.networkId === networkId ? usageCheck : { checkedAt: 0, failed: false };
+  if (!usageDue({ minutes: store.settings.usageMinutes, ...last, known: store.hasUsage(networkId), now: Date.now() })) return;
+  readingUsage = true;
+  try {
+    const net = await localNetwork().catch(() => null);
+    const reading = net && (await readUsage(net.gateway));
+    if (closing) return;
+    usageCheck = { networkId, checkedAt: Date.now(), failed: !reading };
+    if (reading && store.currentNetworkId === networkId) store.saveUsage(networkId, reading);
+  } finally {
+    readingUsage = false;
+  }
+}
+
+app.get("/api/networks/:id/usage", (req, res) => {
+  const hours = Number(req.query.hours ?? 24) as HealthHours;
+  if (!HEALTH_HOURS.includes(hours)) return res.status(400).json({ error: `hours must be one of ${HEALTH_HOURS.join(", ")}` });
+  if (!store.networks.some((n) => n.id === req.params.id)) return res.status(404).json({ error: "Unknown network" });
+  res.json(store.usage(req.params.id, hours));
+});
+
 app.get("/api/networks/:id/health", (req, res) => {
   const hours = Number(req.query.hours ?? 24) as HealthHours;
   if (!HEALTH_HOURS.includes(hours)) return res.status(400).json({ error: `hours must be one of ${HEALTH_HOURS.join(", ")}` });
@@ -560,20 +588,22 @@ app.delete("/api/networks/:id", (req, res) => {
 });
 
 app.patch("/api/settings", (req, res) => {
-  const { trustScope, wifiNames, signalMinutes, routerDetails, notifications, menuBar } = req.body ?? {};
+  const { trustScope, wifiNames, signalMinutes, usageMinutes, routerDetails, notifications, menuBar } = req.body ?? {};
   if (trustScope !== undefined && trustScope !== "shared" && trustScope !== "network")
     return res.status(400).json({ error: "trustScope must be shared or network" });
   if (wifiNames !== undefined && typeof wifiNames !== "boolean") return res.status(400).json({ error: "wifiNames must be boolean" });
   if (routerDetails !== undefined && typeof routerDetails !== "boolean") return res.status(400).json({ error: "routerDetails must be boolean" });
   if (signalMinutes !== undefined && !SIGNAL_MINUTES.includes(signalMinutes))
     return res.status(400).json({ error: `signalMinutes must be one of ${SIGNAL_MINUTES.join(", ")}` });
+  if (usageMinutes !== undefined && !USAGE_MINUTES.includes(usageMinutes))
+    return res.status(400).json({ error: `usageMinutes must be one of ${USAGE_MINUTES.join(", ")}` });
   if (wifiNames && !wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
   for (const [key, value] of Object.entries({ notifications, menuBar })) {
     if (value === undefined) continue;
     if (typeof value !== "boolean") return res.status(400).json({ error: `${key} must be boolean` });
     if (!desktop) return res.status(400).json({ error: "This is only available in the Mac app" });
   }
-  store.updateSettings({ trustScope, wifiNames, signalMinutes, routerDetails, notifications, menuBar });
+  store.updateSettings({ trustScope, wifiNames, signalMinutes, usageMinutes, routerDetails, notifications, menuBar });
   publishState();
   res.json({ ok: true });
 });
@@ -674,7 +704,8 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   if (!demo) await watchConnection();
   const watcher = demo ? { stop() {} } : watchNetworkChanges(() => void watchConnection());
   const noteSignal = () => recordSignal().catch((e: Error) => console.error("Couldn't record the Wi-Fi signal:", e));
-  const backup = setInterval(() => !demo && void watchConnection().then(() => Promise.all([scanIfDue(), noteSignal()])), 60_000);
+  const noteUsage = () => recordUsage().catch((e: Error) => console.error("Couldn't record data usage:", e));
+  const backup = setInterval(() => !demo && void watchConnection().then(() => Promise.all([scanIfDue(), noteSignal(), noteUsage()])), 60_000);
   if (!demo) void noteSignal();
 
   // Learn whether Location access is still allowed (an update can reset it), without asking for anything

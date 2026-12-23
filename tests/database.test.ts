@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 
-const LATEST = 10;
+const LATEST = 11;
 const TABLES = ["devices", "scans", "observations", "services", "script_results", "findings"];
 
 /** The module keeps one database open, so every test loads its own copy. */
@@ -51,7 +51,7 @@ async function open(dir: string) {
 }
 
 describe("upgrading", () => {
-  for (const from of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+  for (const from of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     test(`version ${from} keeps every row and backs up the original`, async () => {
       const dir = oldData(from);
       const file = path.join(dir, "wifi-detective.db");

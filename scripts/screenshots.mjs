@@ -17,6 +17,7 @@ const SHOTS = [
   { name: "deep-scan", hash: "devices", height: 1000, click: "office-printer", scroll: "Deep scan" },
   { name: "health", hash: "health", height: 1580 },
   { name: "slowdown", hash: "health", height: 610, scroll: "slowdown" },
+  { name: "usage", hash: "health", height: 660, range: "7 days", scroll: "Data usage" },
   { name: "networks", hash: "settings", height: 820 },
 ];
 
@@ -43,6 +44,13 @@ app.whenReady().then(async () => {
       if (shot.click) {
         await win.webContents.executeJavaScript(
           `[...document.querySelectorAll("button")].find((b) => b.textContent.includes(${JSON.stringify(shot.click)}))?.click()`,
+        );
+        await wait(500);
+      }
+      if (shot.range) {
+        await win.webContents.executeJavaScript(
+          `[...document.querySelectorAll("h2")].find((h) => h.textContent.includes(${JSON.stringify(shot.scroll)}))?.closest("section")
+            ?.querySelectorAll("button").forEach((b) => b.textContent === ${JSON.stringify(shot.range)} && b.click())`,
         );
         await wait(500);
       }

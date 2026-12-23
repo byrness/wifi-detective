@@ -1,6 +1,36 @@
 import { useEffect, useRef, useState } from "react";
+import type { HealthHours } from "../../../shared/types.ts";
 import { fitRange, timeTicks } from "../timeAxis.ts";
 import { cx, linkCls, muted, rule, strong } from "./ui.tsx";
+
+export const HISTORY_RANGES: [HealthHours, string][] = [
+  [24, "24 hours"],
+  [168, "7 days"],
+  [720, "30 days"],
+];
+
+export function Ranges<T extends number>({ ranges, value, onChange, label }: { ranges: [T, string][]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex gap-5">
+      {ranges.map(([h, text]) => (
+        <button
+          key={h}
+          type="button"
+          aria-pressed={value === h}
+          onClick={() => onChange(h)}
+          className={cx(
+            "border-b-2 py-1 font-medium",
+            value === h
+              ? "border-sky-500 text-sky-700 dark:text-sky-400"
+              : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
+          )}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const HEIGHT = 200;
 const HOUR = 3_600_000;
@@ -9,6 +39,19 @@ const COLORS = [
   { line: "stroke-sky-500", dot: "fill-sky-500", key: "bg-sky-500" },
   { line: "stroke-violet-500", dot: "fill-violet-500", key: "bg-violet-500" },
 ];
+
+/** Round values from 0 to at least `max`, two to five steps apart */
+export function roundLines(max: number): number[] {
+  const unit = 10 ** Math.floor(Math.log10(max));
+  const step = [0.2, 0.5, 1, 2].map((m) => m * unit).find((s) => max / s <= 5)!;
+  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => Number((i * step).toPrecision(3)));
+}
+
+/** A bar from the bottom of `y` up, `h` tall, with its top corners rounded if it's the top one */
+function barPath(x: number, y: number, w: number, h: number, rounded: boolean) {
+  const r = rounded ? Math.min(4, w / 2, h) : 0;
+  return `M${x},${y}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`;
+}
 
 /** One moment on the chart, with a value for each series */
 export interface Mark {
@@ -65,6 +108,7 @@ export function TimeChart({
   minSpan,
   maxGap = Infinity,
   dots,
+  bars,
   summary,
   readout,
   table,
@@ -86,6 +130,8 @@ export function TimeChart({
   maxGap?: number;
   /** Show every point, for measurements taken one at a time */
   dots?: boolean;
+  /** Draw stacked bars instead of lines, each lasting this many milliseconds, with its mark in the middle */
+  bars?: number;
   /** What a screen reader says about it */
   summary: string;
   readout: (index: number) => React.ReactNode;
@@ -101,10 +147,27 @@ export function TimeChart({
     return () => observer.disconnect();
   }, []);
 
-  const range = fitRange({ first: marks[0]!.at, last: marks.at(-1)!.at, now: Date.now(), limit: hours * HOUR, minSpan, toLast: !!dots });
+  // Bars end when the last one does, which is a little after now
+  const range = bars
+    ? fitRange({ first: marks[0]!.at - bars / 2, last: 0, now: marks.at(-1)!.at + bars / 2, limit: Infinity, minSpan, toLast: false })
+    : fitRange({ first: marks[0]!.at, last: marks.at(-1)!.at, now: Date.now(), limit: hours * HOUR, minSpan, toLast: !!dots });
   const { start, end } = range;
   const x = (t: number) => Math.min(1, Math.max(0, (t - start) / (end - start))) * width;
   const y = (v: number) => ((top - Math.min(top, Math.max(bottom, v))) / (top - bottom)) * HEIGHT;
+
+  const slot = bars ? (bars / (end - start)) * width : 0;
+  const barWidth = Math.max(1, Math.min(48, slot - 2));
+  /** Each series sits on the one before, with a gap between so they don't run together */
+  const stack = (m: Mark) => {
+    let from = HEIGHT;
+    const last = m.values.reduce((top, v, s) => (v > 0 ? s : top), -1);
+    return m.values.map((v, s) => {
+      const h = v > 0 ? Math.max(1, HEIGHT - y(v)) : 0;
+      const d = h ? barPath(x(m.at) - barWidth / 2, from, barWidth, h, s === last) : null;
+      if (h) from -= h + 1.5;
+      return d;
+    });
+  };
 
   // Break the line where nothing was measured, rather than drawing something nobody saw
   const runs: Mark[][] = [];
@@ -132,7 +195,7 @@ export function TimeChart({
         <figcaption className="mb-3 flex gap-5">
           {series.map((name, i) => (
             <span key={name} className="flex items-center gap-2">
-              <span aria-hidden className={cx("h-0.5 w-4 rounded-full", COLORS[i]!.key)} />
+              <span aria-hidden className={cx(bars ? "size-2.5 rounded-xs" : "h-0.5 w-4 rounded-full", COLORS[i]!.key)} />
               {name}
             </span>
           ))}
@@ -165,7 +228,9 @@ export function TimeChart({
               {lines.map((v) => (
                 <line key={v} x2={width} y1={y(v)} y2={y(v)} className="stroke-slate-200 dark:stroke-slate-800" />
               ))}
-              {series.map((name, s) => (
+              {bars && shown && <rect x={x(shown.at) - slot / 2} width={slot} height={HEIGHT} className="fill-slate-100 dark:fill-slate-800/60" />}
+              {bars && marks.map((m) => stack(m).map((d, s) => d && <path key={`${m.at}-${s}`} d={d} className={COLORS[s]!.dot} />))}
+              {!bars && series.map((name, s) => (
                 <g key={name}>
                   {runs
                     .filter((r) => r.length > 1)
@@ -187,7 +252,7 @@ export function TimeChart({
                     ))}
                 </g>
               ))}
-              {shown && (
+              {shown && !bars && (
                 <>
                   <line x1={x(shown.at)} x2={x(shown.at)} y2={HEIGHT} className="stroke-slate-400 dark:stroke-slate-500" />
                   {series.map((name, s) => (

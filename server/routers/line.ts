@@ -1,4 +1,4 @@
-import type { LineCheck } from "../../shared/types.ts";
+import type { LineCheck, UsageReading } from "../../shared/types.ts";
 import { run } from "../scanner/util.ts";
 import type { LineReading, RouterAdapter } from "./adapter.ts";
 import { routerClient } from "./client.ts";
@@ -48,6 +48,35 @@ export async function watchLine(gateway: string | null, options: Options = {}): 
     const after = await inTime(line.read(routerClient(ip, port, signal)), signal);
     return { provider: line.provider, router: model, up: after?.up ?? null, newErrors: newErrors(before, after) };
   };
+}
+
+/**
+ * Reads how much data the home has used from a router that counts it: this network's own, or one it plugs into. The
+ * second is only looked for when the first can't say, because this runs on a timer. Never throws.
+ */
+export async function readUsage(gateway: string | null, options: Options = {}): Promise<UsageReading | null> {
+  const { port = 80, limitMs = LIMIT_MS, adapters = ADAPTERS, next = secondRouter } = options;
+  if (!gateway) return null;
+  const look = async (ip: string): Promise<UsageReading | null> => {
+    const signal = AbortSignal.timeout(limitMs);
+    const router = routerClient(ip, port, signal);
+    const read = async () => {
+      for (const { detect, line } of adapters.filter((a) => a.line?.readTraffic)) {
+        const model = await detect(router).catch(() => null);
+        const traffic = model && (await line!.readTraffic!(router));
+        if (!traffic) continue;
+        const { received, sent, uptimeSeconds } = traffic;
+        const now = Date.now();
+        return { at: new Date(now).toISOString(), router: model.slice(0, 60), startedAt: uptimeSeconds === null ? null : new Date(now - uptimeSeconds * 1000).toISOString(), received, sent };
+      }
+      return null;
+    };
+    return inTime(read(), signal);
+  };
+  const own = await look(gateway);
+  if (own) return own;
+  const past = await next().catch(() => null);
+  return past && past !== gateway ? look(past) : null;
 }
 
 /** The totals go back to when the router last started, so only the rise counts. They drop if it restarts or they're cleared. */

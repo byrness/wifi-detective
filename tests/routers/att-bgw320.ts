@@ -15,18 +15,18 @@ const wifi = (bars: number, band: string) =>
 
 const stat = (heading: string, value: string | number) => `<tr>\n<th scope="row" width="47%">${heading}</th>\n<td>${value}</td>\n</tr>\n`;
 /** The Broadband Status page */
-export const linePage = (state: string, received: string | number, sent: string | number) => `<html><body><table>
+export const linePage = (state: string, received: string | number, sent: string | number, bytes: [string | number, string | number] = [5_000_000_000, 700_000_000]) => `<html><body><table>
 <tr><th scope="row" width="47%">Broadband Connection Source</th><td class="col2">\nFIBER\n</td></tr>
 <tr><th scope="row" width="47%">Broadband Connection</th>\n<td class="col2">\n${state}\n</td>\n</tr>
 </table><h2>IPv4 Statistics</h2><table>
-${stat("Receive Drops", 900)}${stat("Transmit Drops", 800)}${stat("Receive Errors", received)}${stat("Transmit Errors", sent)}${stat("Collisions", 70)}</table>
+${stat("Receive Bytes", bytes[0])}${stat("Transmit Bytes", bytes[1])}${stat("Receive Drops", 900)}${stat("Transmit Drops", 800)}${stat("Receive Errors", received)}${stat("Transmit Errors", sent)}${stat("Collisions", 70)}</table>
 <h2>IPv6 Statistics</h2><table>${stat("Transmit Errors", 60)}</table></body></html>`;
 
 export const attBgw320Sample: RouterSample = {
   adapter: attBgw320,
   model: "BGW320-505",
   pages: {
-    "/cgi-bin/sysinfo.ha": `<table><tr>\n  <th scope="row">Manufacturer</th>\n  <td class="col2">Example</td></tr>\n<tr><th scope="row">Model Number</th>\n  <td class="col2">BGW320-505</td></tr></table>`,
+    "/cgi-bin/sysinfo.ha": `<table><tr>\n  <th scope="row">Manufacturer</th>\n  <td class="col2">Example</td></tr>\n<tr><th scope="row">Model Number</th>\n  <td class="col2">BGW320-505</td></tr>\n<tr><th scope="row">Time Since Last Reboot</th>\n  <td class="col2">03:08:08:51</td></tr></table>`,
     "/cgi-bin/devices.ha": `<html><body><table>\n${[
       entry(mac(2), "on", wifi(2, "5 GHz Radio-2")),
       entry(mac(3).toUpperCase(), "on", wifi(3, "2.4 GHz")),
@@ -44,5 +44,5 @@ export const attBgw320Sample: RouterSample = {
     [mac(5)]: { type: "ethernet", band: null, strength: null, reading: null },
     [mac(7)]: { type: "wifi", band: "5 GHz", strength: null, reading: null },
   },
-  line: { page: "/cgi-bin/broadbandstatistics.ha", text: linePage("Up", 12, 5), reading: { up: true, errors: 17 } },
+  line: { page: "/cgi-bin/broadbandstatistics.ha", text: linePage("Up", 12, 5), reading: { up: true, errors: 17 }, traffic: { received: 5_000_000_000, sent: 700_000_000, uptimeSeconds: 288_531 } },
 };

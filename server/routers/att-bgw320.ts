@@ -1,5 +1,5 @@
 import type { DeviceLink } from "../../shared/types.ts";
-import type { LineReading, RouterAdapter } from "./adapter.ts";
+import type { LineReading, RouterAdapter, Traffic } from "./adapter.ts";
 import { cell } from "./html.ts";
 
 /** AT&T's fiber gateway, made by Nokia and Humax. Its status pages need no password. */
@@ -24,16 +24,36 @@ export const attBgw320: RouterAdapter = {
       const page = await router.get("/cgi-bin/broadbandstatistics.ha");
       return page === null ? null : parseLine(page);
     },
+    async readTraffic(router) {
+      const [page, about] = await Promise.all([router.get("/cgi-bin/broadbandstatistics.ha"), router.get("/cgi-bin/sysinfo.ha")]);
+      return page === null ? null : parseTraffic(page, about ?? "");
+    },
   },
 };
+
+/** The IPv6 table after it has some of the same headings */
+const ipv4Table = (html: string) => html.split(">IPv4 Statistics<")[1]?.split(">IPv6 Statistics<")[0] ?? "";
+const count = (html: string, heading: string) => {
+  const text = cell(html, heading);
+  return text && /^\d+$/.test(text) ? Number(text) : null;
+};
+
+/** The page counts bytes for IPv4 only */
+function parseTraffic(html: string, about: string): Traffic | null {
+  const ipv4 = ipv4Table(html);
+  const [received, sent] = [count(ipv4, "Receive Bytes"), count(ipv4, "Transmit Bytes")];
+  if (received === null || sent === null) return null;
+  // Days, hours, minutes and seconds, as "03:00:21:30"
+  const up = /^(\d+):(\d\d):(\d\d):(\d\d)$/.exec(cell(about, "Time Since Last Reboot") ?? "");
+  return { received, sent, uptimeSeconds: up && ((Number(up[1]) * 24 + Number(up[2])) * 60 + Number(up[3])) * 60 + Number(up[4]) };
+}
 
 function parseLine(html: string): LineReading | null {
   const state = cell(html, "Broadband Connection")?.toLowerCase();
   if (state !== "up" && state !== "down") return null;
-  // The IPv6 table after it has a heading in common
-  const ipv4 = html.split(">IPv4 Statistics<")[1]?.split(">IPv6 Statistics<")[0] ?? "";
-  const counts = ["Receive Errors", "Transmit Errors"].map((heading) => cell(ipv4, heading));
-  return { up: state === "up", errors: counts.every((c) => c !== null && /^\d+$/.test(c)) ? counts.reduce((sum, c) => sum + Number(c), 0) : null };
+  const ipv4 = ipv4Table(html);
+  const [received, sent] = [count(ipv4, "Receive Errors"), count(ipv4, "Transmit Errors")];
+  return { up: state === "up", errors: received === null || sent === null ? null : received + sent };
 }
 
 function parseDevices(html: string): Map<string, DeviceLink> | null {

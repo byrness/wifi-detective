@@ -28,7 +28,7 @@ export function fitRange({ first, last, now, limit, minSpan, toLast }: { first: 
 type Unit = "minute" | "day" | "month";
 const STEPS: [Unit, number, number][] = [
   ...[1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720].map((n): [Unit, number, number] => ["minute", n, n * MINUTE]),
-  ...[1, 2, 5, 10].map((n): [Unit, number, number] => ["day", n, n * DAY]),
+  ...[1, 2, 5, 10, 15].map((n): [Unit, number, number] => ["day", n, n * DAY]),
   ...[1, 2, 3, 6].map((n): [Unit, number, number] => ["month", n, n * 30.4 * DAY]),
 ];
 

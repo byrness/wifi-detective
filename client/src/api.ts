@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, NetworkView, RouterCertificate, ScanProgress, Settings } from "../../shared/types.ts";
+import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, UsageHistory, NetworkView, RouterCertificate, ScanProgress, Settings } from "../../shared/types.ts";
 
 export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
@@ -118,17 +118,22 @@ export const runSpeedTest = () => send("/api/speed-test", "POST");
 export const runConnectionCheck = () => send("/api/connection-check", "POST");
 
 /** How a network has been working. Fetched again when anything changes, and each minute for new signal readings. */
-export function useHealth(networkId: string, hours: HealthHours, state: AppState) {
-  const [health, setHealth] = useState<{ networkId: string; hours: HealthHours; data: NetworkHealth } | null>(null);
+export const useHealth = (networkId: string, hours: HealthHours, state: AppState) => useHistory<NetworkHealth>("health", networkId, hours, state);
+
+/** How much data the home has used. `data` is null when no router on the network has said. */
+export const useUsage = (networkId: string, hours: HealthHours, state: AppState) => useHistory<UsageHistory | null>("usage", networkId, hours, state);
+
+function useHistory<T>(kind: "health" | "usage", networkId: string, hours: HealthHours, state: AppState) {
+  const [loaded, setLoaded] = useState<{ networkId: string; hours: HealthHours; data: T } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let stale = false;
     const load = () =>
-      fetch(`/api/networks/${encodeURIComponent(networkId)}/health?hours=${hours}`)
-        .then((r) => (r.ok ? (r.json() as Promise<NetworkHealth>) : Promise.reject(new Error())))
+      fetch(`/api/networks/${encodeURIComponent(networkId)}/${kind}?hours=${hours}`)
+        .then((r) => (r.ok ? (r.json() as Promise<T>) : Promise.reject(new Error())))
         .then((data) => {
           if (stale) return;
-          setHealth({ networkId, hours, data });
+          setLoaded({ networkId, hours, data });
           setFailed(false);
         })
         .catch(() => !stale && setFailed(true));
@@ -138,9 +143,9 @@ export function useHealth(networkId: string, hours: HealthHours, state: AppState
       stale = true;
       clearInterval(timer);
     };
-  }, [networkId, hours, state]);
+  }, [kind, networkId, hours, state]);
   // The last chart stays up while another length of time loads, but never another network's
-  return { health: health?.networkId === networkId ? health : null, failed };
+  return { loaded: loaded?.networkId === networkId ? loaded : null, failed };
 }
 
 export interface DevicePatch {

@@ -152,6 +152,8 @@ If a status page says whether the internet line is up, and ideally counts its er
 - `errors` is the total since the router started. The app compares two readings. **Leave out dropped packets**, because routers drop some on purpose when the line is full.
 - Add the page to your sample as `line`, with made-up numbers.
 
+If it also counts the data going over the line, add `readTraffic` for the **Data usage** chart. Return bytes since the router started, and how long it has been on, so the app can tell when it restarts. Check that the numbers are for the internet line, not the home network, and that downloads and uploads are the right way round. Add the totals to your sample as `traffic`.
+
 Rules for adapters:
 
 - **Only use the `router` you're given** to reach the network. It reads pages from the router being scanned, limits their size and time, and doesn't follow redirects.
