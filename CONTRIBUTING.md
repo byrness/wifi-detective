@@ -143,6 +143,15 @@ What `readDevices` returns for each device:
 | `strength` | `"strong"`, `"fair"` or `"weak"`, or null if it doesn't say. Follow the router's own levels if it has them. For a figure in dBm, use weak below -75 and strong from -65 up |
 | `reading` | What the router shows, such as `"2 of 5 bars"` or `"-71 dBm"`. People see this |
 
+#### Routers that report on the provider's line
+
+If a status page says whether the internet line is up, and ideally counts its errors, set `line`. **Where's the slowdown?** then uses it, including when the Mac is on another router that plugs into this one.
+
+- It must work **without signing in**, and be quick: about a second.
+- `up` comes from the router's own wording. Return null if the page isn't what you expected.
+- `errors` is the total since the router started. The app compares two readings. **Leave out dropped packets**, because routers drop some on purpose when the line is full.
+- Add the page to your sample as `line`, with made-up numbers.
+
 Rules for adapters:
 
 - **Only use the `router` you're given** to reach the network. It reads pages from the router being scanned, limits their size and time, and doesn't follow redirects.

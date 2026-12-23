@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AppState, ConnectionCheck, Delay, HealthHours, ScanResult, SignalPoint, SpeedTest } from "../../../shared/types.ts";
-import { findSlowdown } from "../../../shared/slowdown.ts";
+import { findSlowdown, lineText } from "../../../shared/slowdown.ts";
 import { runConnectionCheck, runSpeedTest, useHealth } from "../api.ts";
 import { SIGNAL_LEVELS, signalQuality, timeAgo } from "../format.ts";
 import { DeviceSignals } from "./DeviceSignals.tsx";
@@ -144,7 +144,7 @@ export function HealthPanel({
           <p className={cx("max-w-2xl leading-6", muted)}>
             {elsewhere
               ? `Connect to ${elsewhere} to check it.`
-              : "This compares how quickly your router replies with how quickly the internet does. It takes about 10 seconds, uses almost no data, and contacts a public server run by Cloudflare, or Google if that doesn’t reply. It only runs when you start it, or as part of a speed test, which also shows what happens when the connection is busy."}
+              : "This compares how quickly your router replies with how quickly the internet does. It takes about 10 to 15 seconds, uses almost no data, and contacts a public server run by Cloudflare, or Google if that doesn’t reply. If your router shares how its line to your provider is doing, that’s read too. It only runs when you start it, or as part of a speed test, which also shows what happens when the connection is busy."}
           </p>
         </div>
       </Section>
@@ -175,6 +175,16 @@ function Slowdown({ check: c }: { check: ConnectionCheck }) {
           </div>
         ))}
       </dl>
+      {c.line && (
+        <p className="mt-6 max-w-2xl leading-6">
+          <span className={cx("font-medium", strong)}>{c.line.provider} line:</span> {lineText(c.line).toLowerCase()}.{" "}
+          <span className={muted}>
+            {c.line.up === null
+              ? `Your ${c.line.router} router usually says how it’s doing, but its page couldn’t be read.`
+              : `This comes from your ${c.line.router} router. It covers the line between your home and ${c.line.provider}, not the rest of the internet.`}
+          </span>
+        </p>
+      )}
       <p className={cx("mt-4", muted)}>Checked {timeAgo(c.at)}. Times are how long a reply takes. The internet’s includes the trip through your router.</p>
     </div>
   );
@@ -182,7 +192,7 @@ function Slowdown({ check: c }: { check: ConnectionCheck }) {
 
 const CheckTable = ({ checks }: { checks: ConnectionCheck[] }) => (
   <TableView
-    head={["Checked", "Answer", "Router", "Internet", "Router when busy", "Internet when busy"]}
+    head={["Checked", "Answer", "Router", "Internet", "Router when busy", "Internet when busy", ...(checks.some((c) => c.line) ? ["Provider’s line"] : [])]}
     rows={checks.map((c) => [
       moment(c.at),
       findSlowdown(c).title,
@@ -190,6 +200,7 @@ const CheckTable = ({ checks }: { checks: ConnectionCheck[] }) => (
       reply(c.quiet.internet),
       c.busy ? reply(c.busy.router) : "Not tested",
       c.busy ? reply(c.busy.internet) : "Not tested",
+      ...(checks.some((x) => x.line) ? [c.line ? lineText(c.line) : "Not checked"] : []),
     ])}
   />
 );

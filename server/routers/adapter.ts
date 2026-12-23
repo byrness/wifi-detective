@@ -21,6 +21,9 @@ export interface RouterAdapter {
    */
   readDevices?(router: RouterClient): Promise<Map<string, DeviceLink> | null>;
 
+  /** For a router that says how its line to the internet provider is doing. Used by the slowdown check, not by scans. */
+  line?: RouterLine;
+
   /**
    * For a router that only answers after signing in. People choose whether to save a password, and only the Mac app can.
    * With one, readDevices gets a client that's signed in. Without one it isn't called, so set estimate too.
@@ -39,6 +42,25 @@ export interface RouterAdapter {
    * is set, it's only shown with estimates.
    */
   note?: RouterNote;
+}
+
+export interface RouterLine {
+  /** Who runs the line, as people know them, such as "AT&T" */
+  provider: string;
+  /**
+   * How the line is now, or null if the page couldn't be read or understood. It's read before and after replies are
+   * timed, so it must be quick, and must work without signing in.
+   */
+  read(router: RouterClient): Promise<LineReading | null>;
+}
+
+export interface LineReading {
+  up: boolean;
+  /**
+   * Errors counted since the router started, or null if it doesn't say. Leave out dropped packets: routers drop some on
+   * purpose when the line is full, so they don't mean it's faulty.
+   */
+  errors: number | null;
 }
 
 export interface RouterLogin {
