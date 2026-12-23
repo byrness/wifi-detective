@@ -24,6 +24,16 @@ resources="$app/Contents/Resources"
 codesign --verify --deep --strict "$app" || fail "the signature is invalid"
 echo "ok: installer and signature"
 
+# Other programs mustn't be able to run code as this app, or swap its files. Each setting is a 0 or 1 after a marker
+node -e '
+  const file = require("fs").readFileSync(process.argv[1]);
+  const marker = "dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX";
+  const at = file.indexOf(marker) + marker.length + 2;
+  const want = { 0: "0", 2: "0", 3: "0", 4: "1", 5: "1", 7: "0" }; // run as Node, NODE_OPTIONS, --inspect, check the files, only the packed files, file pages
+  process.exit(at > marker.length + 1 && Object.entries(want).every(([i, v]) => String.fromCharCode(file[at + Number(i)]) === v) ? 0 : 1);
+' "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework" || fail "a developer switch is still on"
+echo "ok: developer switches are off"
+
 # The Wi-Fi name helper is its own app, so it alone asks for Location access; the main app must never ask for it
 helper="$app/Contents/Helpers/Wi-Fi Detective Network Name.app"
 [ -x "$helper/Contents/MacOS/Wi-Fi Detective Network Name" ] || fail "the Wi-Fi name helper is missing"

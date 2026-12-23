@@ -243,8 +243,8 @@ try {
   const days = [9, 8, 7, 6, 5, 3, 2, 0.08];
   for (const [i, d] of [10, 9].entries()) record(UPSTAIRS, i, at(d), "198.51.100", UPSTAIRS_ROUTER, "Mesh point", "Example Upstairs");
   for (const [i, d] of days.entries()) record(HOME, i, at(d), "192.0.2", HOME_ROUTER, "Home router", "Example Home");
-  store.saveDeepResult(printerDeepScan());
   const home = store.lastScan!.networkId;
+  store.saveDeepResult(printerDeepScan(), home);
   recordHealth(home);
   store.acceptFinding(home, "port:00:00:5e:00:53:0f:554", "Needed to view it from the TV. It has a strong password.");
   store.updateDevice("00:00:5e:00:53:10", { note: "In the hall cupboard. Backs up every night." }, home);

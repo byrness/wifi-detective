@@ -1,4 +1,5 @@
 import type { LineCheck, UsageReading } from "../../shared/types.ts";
+import { localNetwork } from "../scanner/network.ts";
 import { run } from "../scanner/util.ts";
 import type { LineReading, RouterAdapter } from "./adapter.ts";
 import { routerClient } from "./client.ts";
@@ -88,9 +89,21 @@ function newErrors(before: LineReading | null, after: LineReading | null): numbe
 const inTime = <T>(work: Promise<T | null>, signal: AbortSignal): Promise<T | null> =>
   Promise.race([work.catch(() => null), new Promise<null>((resolve) => (signal.aborted ? resolve(null) : signal.addEventListener("abort", () => resolve(null), { once: true })))]);
 
-/** The router this network's own router plugs into, if there is one. The message that finds it goes no further than that. */
+/** Only used to look one step past this network's router */
+const OUTSIDE = "1.1.1.1";
+
+/**
+ * The router this network's own router plugs into, if there is one. The message that finds it goes no further than that.
+ * A VPN can carry some or all of this Mac's traffic to another home or an office, whose routers aren't ours to ask, so
+ * both that message and the address it finds have to go straight out over Wi-Fi or a cable.
+ */
 export async function secondRouter(): Promise<string | null> {
-  return parseSecondRouter(await run("traceroute", ["-n", "-f", "2", "-m", "2", "-q", "1", "-w", "1", "1.1.1.1"], 3000).catch(() => ""));
+  const { interface: iface, gateway } = await localNetwork();
+  if (!gateway || !/^en\d+$/.test(iface)) return null;
+  const direct = async (ip: string) => /interface:\s+(\S+)/.exec(await run("route", ["-n", "get", ip]).catch(() => ""))?.[1] === iface;
+  if (!(await direct(OUTSIDE))) return null;
+  const found = parseSecondRouter(await run("traceroute", ["-n", "-f", "2", "-m", "2", "-q", "1", "-w", "1", OUTSIDE], 3000).catch(() => ""));
+  return found && (await direct(found)) ? found : null;
 }
 
 /** Only 192.168 addresses. Providers use the other private ranges for their own equipment, which isn't ours to ask. */

@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc", "import"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "typescript/no-floating-promises": ["error", { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "describe", "it"] }] }],
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }],
+    "typescript/no-base-to-string": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/unbound-method": "off",
+    "import/no-cycle": "error"
+  },
+  "overrides": [{ "files": ["client/**"], "plugins": ["typescript", "oxc", "import", "react"], "rules": { "react/rules-of-hooks": "error", "react/exhaustive-deps": "error", "react/jsx-key": "off", "react/purity": "off", "react/set-state-in-effect": "off" } }],
+  "ignorePatterns": ["dist", "dist-electron", "release"]
+}

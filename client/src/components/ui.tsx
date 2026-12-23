@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import type { Finding, OpenPort, Severity } from "../../../shared/types.ts";
 import { SEVERITY_LABEL, portSoftware, timeAgo } from "../format.ts";
@@ -59,9 +59,9 @@ export function Section({
   children,
 }: {
   id: string;
-  title: React.ReactNode;
-  aside?: React.ReactNode;
-  children: React.ReactNode;
+  title: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
 }) {
   return (
     <section aria-labelledby={`${id}-title`}>
@@ -94,7 +94,7 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
 }
 
 /** One finding, written out in full (used in the device panel). */
-export function IssueList({ findings, actions }: { findings: Finding[]; actions?: (f: Finding) => React.ReactNode }) {
+export function IssueList({ findings, actions }: { findings: Finding[]; actions?: (f: Finding) => ReactNode }) {
   if (!findings.length) return null;
   return (
     <ul className="space-y-6">
@@ -165,7 +165,7 @@ export function Command({ command, wrap }: { command: string; wrap?: boolean }) 
   );
 }
 
-export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
+export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="divide-y divide-slate-200 dark:divide-slate-800">
       {rows.map(([k, v], i) => (
@@ -178,7 +178,7 @@ export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-export function PortTable({ rows }: { rows: { port: number; service: string; detail?: React.ReactNode }[] }) {
+export function PortTable({ rows }: { rows: { port: number; service: string; detail?: ReactNode }[] }) {
   return (
     <table className="w-full text-left">
       <thead className={cx("border-b text-xs", rule, muted)}>
@@ -222,7 +222,7 @@ export function ScriptOutput({ scripts }: { scripts: { id: string; output: strin
   ));
 }
 
-export function ErrorText({ children }: { children: React.ReactNode }) {
+export function ErrorText({ children }: { children: ReactNode }) {
   return (
     <p role="alert" className="text-red-700 dark:text-red-400">
       {children}
@@ -261,5 +261,18 @@ export function FilterTabs<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+/** One part of a device's details */
+export function DrawerSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={cx("space-y-4 border-t px-5 py-7 sm:px-8", rule)}>
+      <div className="flex min-h-9 items-center justify-between gap-4">
+        <h3 className={cx("font-display text-lg tracking-tight", strong)}>{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
   );
 }

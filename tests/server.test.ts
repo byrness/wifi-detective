@@ -48,6 +48,21 @@ describe("who can use the server", () => {
     assert.equal(await ask("POST", change), 400);
   });
 
+  test("another website can't put the dashboard inside its own page", async () => {
+    const { headers } = await fetch(`${server.url}/api/state`);
+    assert.match(headers.get("content-security-policy")!, /frame-ancestors 'none'/);
+    assert.equal(headers.get("x-frame-options"), "DENY");
+  });
+
+  test("a malformed or unknown request gets a short answer", async () => {
+    const bad = await fetch(`${server.url}/api/settings`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{bad" });
+    assert.equal(bad.status, 400);
+    assert.deepEqual(await bad.json(), { error: "That request couldn’t be understood" });
+    const missing = await fetch(`${server.url}/api/none`);
+    assert.equal(missing.status, 404);
+    assert.match(((await missing.json()) as { error: string }).error, /nothing at that address/);
+  });
+
   test("a request for another host is refused", async () => {
     assert.equal(await ask("GET", "/api/state", { host: "example.com" }), 403);
     assert.equal(await ask("GET", "/api/state"), 200);

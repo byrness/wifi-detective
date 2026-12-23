@@ -1,34 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
-import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, mock, test } from "node:test";
 import { startServer, type RunningServer } from "../server/app.ts";
+import { getDb } from "../server/db.ts";
+import { recordUsage } from "../server/jobs/readings.ts";
 import { store } from "../server/store.ts";
 import type { NetworkHealth } from "../shared/types.ts";
+import { pings, resetMac } from "./fake-mac.ts";
 import { network, ROUTER, tempDir } from "./helpers.ts";
 import { attBgw320Sample, linePage } from "./routers/att-bgw320.ts";
-
-// Stand-ins for the macOS commands, so this never touches a real network. Nothing else is on the PATH but /bin.
-const bin = tempDir();
-const pings = path.join(bin, "pings.txt");
-const COMMANDS = {
-  route: `echo "gateway: 192.0.2.1"; echo "interface: en0"`,
-  arp: `echo "? (192.0.2.1) at $FAKE_ROUTER on en0 ifscope [ethernet]"`,
-  scutil: "cat > /dev/null",
-  traceroute: `[ -z "$FAKE_SECOND" ] || echo " 2  $FAKE_SECOND  5.0 ms"`,
-  osascript: "echo -55",
-  networkQuality: `sleep 3.5; [ -n "$FAKE_OFFLINE" ] || echo '{"dl_throughput":250000000,"ul_throughput":20000000}'`,
-  // The address is the last argument
-  ping: `for ip; do :; done; echo "$ip" >> "${pings}"
-case " $FAKE_SILENT " in *" $ip "*) exit 2;; esac
-i=0; while [ $i -lt 24 ]; do echo "64 bytes from $ip: icmp_seq=$i ttl=64 time=5.0 ms"; i=$((i+1)); done`,
-};
-for (const [name, script] of Object.entries(COMMANDS)) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-process.env.PATH = `${bin}:/bin`;
-os.networkInterfaces = () => ({ en0: [{ address: "192.0.2.10", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:5e:00:53:10", internal: false, cidr: "192.0.2.10/24" }] });
 
 // A stand-in for the second router's pages. This network's own router has none
 const SECOND = "192.168.1.1";
@@ -65,8 +47,7 @@ after(() => {
   second.closeAllConnections();
 });
 beforeEach(() => {
-  Object.assign(process.env, { FAKE_ROUTER: ROUTER, FAKE_SILENT: "", FAKE_OFFLINE: "", FAKE_SECOND: "" });
-  fs.writeFileSync(pings, "");
+  resetMac();
 });
 
 describe("tests on the Health page", () => {
@@ -100,6 +81,17 @@ describe("tests on the Health page", () => {
     assert.equal((await post("connection-check")).status, 200);
     assert.equal((await health()).checks[0]!.line, null);
     assert.deepEqual([...asked].sort(), ["192.0.2.1", SECOND]);
+  });
+
+  test("a second router that's only reached through a VPN is never asked", async () => {
+    process.env.FAKE_SECOND = SECOND;
+    for (const vpn of ["1.1.1.1", SECOND]) {
+      asked.clear();
+      process.env.FAKE_VPN = vpn;
+      assert.equal((await post("connection-check")).status, 200);
+      assert.equal((await health()).checks[0]!.line, null);
+      assert.deepEqual([...asked], ["192.0.2.1"], vpn);
+    }
   });
 
   test("a speed test runs alone, and times the same server quiet and busy", async () => {
@@ -141,6 +133,57 @@ describe("tests on the Health page", () => {
     assert.match(error!, /network changed/);
     assert.equal((await post("connection-check")).status, 502, "nor started before it has caught up");
     assert.deepEqual(await health(), earlier);
+  });
+});
+
+describe("the data usage timer", () => {
+  const readings = () => (getDb().prepare("SELECT COUNT(*) AS n FROM usage_readings").get() as { n: number }).n;
+  const wait = (minutes: number) => mock.timers.tick(minutes * 60_000);
+  beforeEach(() => {
+    process.env.FAKE_SECOND = SECOND;
+    asked.clear();
+  });
+  after(() => mock.timers.reset());
+
+  test("reads the totals as often as Settings says, and not at all when it's off", async () => {
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    await recordUsage();
+    assert.equal(readings(), 1, "straight away");
+    wait(30);
+    await recordUsage();
+    assert.equal(readings(), 1, "every hour unless it's changed");
+    wait(30);
+    await recordUsage();
+    assert.equal(readings(), 2);
+    store.updateSettings({ usageMinutes: 0 });
+    wait(24 * 60);
+    asked.clear();
+    await recordUsage();
+    assert.equal(readings(), 2);
+    assert.equal(asked.size, 0);
+    store.updateSettings({ usageMinutes: 60 });
+  });
+
+  test("drops a reading taken while the Mac changed networks, then tries again once it's back", async () => {
+    const reading = recordUsage();
+    while (!asked.size) await new Promise((r) => setImmediate(r));
+    process.env.FAKE_ROUTER = "00:00:5e:00:53:99";
+    await reading;
+    assert.equal(readings(), 2);
+    process.env.FAKE_ROUTER = ROUTER;
+    await recordUsage();
+    assert.equal(readings(), 3);
+  });
+
+  test("tries again soon after a failure, if this network's router has given totals before", async () => {
+    wait(60);
+    process.env.FAKE_SECOND = "";
+    await recordUsage();
+    assert.equal(readings(), 3);
+    process.env.FAKE_SECOND = SECOND;
+    wait(5);
+    await recordUsage();
+    assert.equal(readings(), 4);
   });
 });
 
