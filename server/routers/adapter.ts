@@ -1,0 +1,69 @@
+import type { DeviceLink, RouterNote } from "../../shared/types.ts";
+import type { RouterClient } from "./client.ts";
+
+/**
+ * Support for one kind of router. Everything specific to it (its pages, wording and quirks) stays in its adapter, and
+ * the rest of the app only sees the types in shared/types.ts. CONTRIBUTING.md explains how to add one.
+ */
+export interface RouterAdapter {
+  /** The routers it covers, for people to read, such as "AT&T BGW320" */
+  name: string;
+
+  /**
+   * The router's model if this adapter supports it, or null. This runs on every network that's scanned, so ask for as
+   * little as possible, and be strict: a router that only looks similar should get null.
+   */
+  detect(router: RouterClient): Promise<string | null>;
+
+  /**
+   * How each connected device is linked, by MAC address. Leave out devices that aren't connected now. Null means the
+   * list couldn't be read or understood, which is different from an empty one.
+   */
+  readDevices?(router: RouterClient): Promise<Map<string, DeviceLink> | null>;
+
+  /**
+   * For a router that only answers after signing in. People choose whether to save a password, and only the Mac app can.
+   * With one, readDevices gets a client that's signed in. Without one it isn't called, so set estimate too.
+   */
+  signIn?: RouterSignIn;
+
+  /**
+   * For a router that doesn't share signal: have the app estimate each connection from how the device replies to this
+   * Mac. The app does the measuring, so leave readDevices out unless there's signIn. Add a note saying why it's only an
+   * estimate.
+   */
+  estimate?: boolean;
+
+  /**
+   * Anything people should know when they look at the results. Leave it out if they speak for themselves. When estimate
+   * is set, it's only shown with estimates.
+   */
+  note?: RouterNote;
+}
+
+export interface RouterLogin {
+  username: string;
+  password: string;
+}
+
+export interface RouterSignIn {
+  /** Which of the models detect returns can sign in */
+  models: RegExp;
+  /** The router's HTTPS port. Passwords are never sent any other way */
+  port: number;
+  /**
+   * Signs in once, and returns the headers that later requests need. Throw a SignInError if it doesn't work, marked
+   * final if trying again could lock the person out or can't help.
+   */
+  open(router: SignInClient, login: RouterLogin): Promise<Record<string, string>>;
+  /** The page that ends the session. The app always asks for it, even after a failure */
+  signOutPath: string;
+  /** What to do when nothing answers at the secure address, for people to read */
+  noSecureAddress: string;
+}
+
+/** Only for signing in. It reaches the router being scanned, over HTTPS, once its certificate has been checked. */
+export interface SignInClient {
+  /** The reply, or null if it wasn't a whole page */
+  post(path: string, form: Record<string, string>, headers?: Record<string, string>): Promise<string | null>;
+}

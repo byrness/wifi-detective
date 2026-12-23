@@ -26,6 +26,35 @@ export interface NetworkInfo {
   ipv6?: { enabled: boolean; /** This Mac has an address that works on the internet, so devices here can too */ global: boolean };
   /** Ports the router forwards from the internet, as it lists them over UPnP. Null if it didn't give a list */
   portForwards?: PortForward[] | null;
+  /** Set when the router is a model that lists how its devices are connected. readAt is null if the list couldn't be read */
+  routerDetails?: {
+    model: string;
+    /** Null if it couldn't be read */
+    readAt: string | null;
+    /** Set when connections were judged by how devices reply, because this router doesn't share their signal */
+    estimated?: boolean;
+    note?: RouterNote;
+  };
+}
+
+/** Something to know about what a router's details mean, shown beside them */
+export interface RouterNote {
+  tone: "info" | "warning";
+  text: string;
+}
+
+/** How a device is connected, according to the router, or estimated when the router doesn't say */
+export interface DeviceLink {
+  /** Null if it isn't known */
+  type: "wifi" | "ethernet" | null;
+  /** For example "5 GHz". Null for a cable, or if it isn't known */
+  band: string | null;
+  /** How well the router hears it. Null for a cable, or if it isn't known */
+  strength: "strong" | "fair" | "weak" | null;
+  /** The router's own reading behind that, to show people, such as "2 of 5 bars" or "-71 dBm" */
+  reading: string | null;
+  /** Set when it's judged by how the device replies, not by its signal */
+  estimated?: boolean;
 }
 
 /** One port the router passes from the internet to a device here */
@@ -66,6 +95,8 @@ export interface Device {
   openPorts: OpenPort[];
   upnp?: { friendlyName?: string; manufacturer?: string; model?: string; server?: string; igd?: boolean };
   mdnsServices: string[];
+  /** Missing when the router doesn't say */
+  link?: DeviceLink;
   /** The type you chose, or the detected one */
   kind: DeviceKind;
   /** The detected type */
@@ -97,6 +128,7 @@ export type DeviceKind =
   | "camera"
   | "printer"
   | "iot"
+  | "fitness"
   | "console"
   | "nas"
   | "unknown";
@@ -174,6 +206,10 @@ export interface NetworkSummary {
   routerMac: string | null;
   /** What the router calls itself */
   routerName: string | null;
+  /** Set once a scan finds a router whose device details can be read */
+  routerModel: string | null;
+  /** Set when that model shares more after signing in */
+  routerSignIn?: { saved: boolean; problem: string | null };
   cidr: string;
   firstSeen: string;
   lastSeen: string;
@@ -208,6 +244,8 @@ export interface Settings {
   /** Read the Wi-Fi network name, which needs Location access in the Mac app */
   wifiNames: boolean;
   signalMinutes: SignalMinutes;
+  /** Read how devices are connected from routers that list it, during scans */
+  routerDetails: boolean;
   /** Mac app only: show a notification when a scan finds something new */
   notifications: boolean;
   /** Mac app only: keep running in the menu bar when the window is closed */
@@ -220,6 +258,19 @@ export interface WifiNameStatus {
   /** Only the Mac app includes the helper that can read the name */
   available: boolean;
   access: LocationAccess | null;
+}
+
+/** What a router showed to prove who it is, for the person to decide on before a password is sent */
+export interface RouterCertificate {
+  /** SHA-256, as browsers show it */
+  fingerprint: string;
+  name: string | null;
+  issuer: string | null;
+  expires: string | null;
+  /** An authority this Mac trusts vouches for it. Rare, because most routers make their own */
+  verified: boolean;
+  /** Against the one trusted before, if a login is saved */
+  known: "same" | "changed" | null;
 }
 
 /** Everything the dashboard shows for one network */
@@ -288,6 +339,8 @@ export interface NetworkHealth {
   speedTests: SpeedTest[];
   /** Latest first */
   checks: ConnectionCheck[];
+  /** Devices whose signal was weak in any of the last few scans that read it, by MAC address */
+  weakSignals: Record<string, { weak: number; readings: number }>;
 }
 
 export interface AppState {
@@ -313,6 +366,8 @@ export interface AppState {
   connection: ConnectionStatus;
   settings: Settings;
   wifiName: WifiNameStatus;
+  /** Whether a router's password can be kept, which needs the Mac app */
+  canSaveLogins: boolean;
   /** Set in the Mac app, which can show notifications and stay in the menu bar */
   desktop: { notificationProblem: string | null } | null;
 }

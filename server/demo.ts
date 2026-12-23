@@ -39,6 +39,10 @@ interface Spec {
   os?: string;
   self?: boolean;
   ipv6?: string[];
+  /** Bars out of 5 and GHz, or "cable" */
+  link?: [bars: number, ghz: 2.4 | 5] | "cable";
+  /** An estimate, for a router that doesn't share signal */
+  replies?: [strength: "strong" | "fair" | "weak", reading: string];
   /** Scans (by number) it was seen in; all of them if missing */
   seen?: (scan: number) => boolean;
   /** Ports by scan number, for issues that come and go */
@@ -48,16 +52,16 @@ interface Spec {
 const HOME_ROUTER = "00:00:5e:00:53:01";
 const HOME: Spec[] = [
   { mac: HOME_ROUTER, last: 1, host: "router", vendor: "Example Networks", trusted: true, ttl: 64, upnp: { friendlyName: "Home router", manufacturer: "Example Networks", model: "EX-3000", igd: true }, ipv6: ["fe80::1"], ports: [p(53, "DNS"), p(80, "HTTP"), p(443, "HTTPS")] },
-  { mac: "00:00:5e:00:53:0a", last: 10, host: "Demo-MacBook", vendor: "Apple, Inc.", trusted: true, self: true, os: "macOS (this computer)" },
-  { mac: "a2:00:5e:00:53:0b", last: 11, nickname: "Sam's phone", trusted: true, ttl: 64, mdns: ["_companion-link._tcp"] },
-  { mac: "00:00:5e:00:53:0c", last: 20, host: "living-room-tv", vendor: "Example Displays", nickname: "Living room TV", trusted: true, ttl: 64, mdns: ["_airplay._tcp", "_googlecast._tcp"], ports: [p(8001, "TV remote API"), p(8008, "Cast")] },
-  { mac: "00:00:5e:00:53:0d", last: 21, host: "kitchen-speaker", vendor: "Example Audio", nickname: "Kitchen speaker", trusted: true, ttl: 64, mdns: ["_raop._tcp", "_spotify-connect._tcp"], ports: [p(1400, "Speaker control")] },
-  { mac: "00:00:5e:00:53:0e", last: 30, host: "office-printer", vendor: "Example Printers", trusted: false, ttl: 255, mdns: ["_ipp._tcp", "_printer._tcp"], ports: [p(23, "Telnet", { banner: "Printer login:" }), p(80, "HTTP"), p(631, "IPP"), p(9100, "Raw printing")] },
-  { mac: "00:00:5e:00:53:0f", last: 31, host: "front-door-cam", vendor: "Example Cameras", nickname: "Front door camera", trusted: true, ttl: 64, ipv6: ["fe80::f", "2001:db8::f"], ports: [p(80, "HTTP", { ipv6: "also" }), p(554, "RTSP")] },
-  { mac: "00:00:5e:00:53:10", last: 40, host: "nas", vendor: "Example Storage", nickname: "Photo storage", trusted: true, ttl: 64, mdns: ["_smb._tcp"], portsAt: (s) => [p(443, "HTTPS"), p(445, "SMB"), ...(s >= 4 ? [p(21, "FTP", { product: "vsftpd", version: "3.0.5", source: "nmap" as const })] : [])] },
-  { mac: "00:00:5e:00:53:11", last: 50, host: "family-pc", vendor: "Example Computers", trusted: true, ttl: 128, os: "Windows", portsAt: (s) => [p(445, "SMB"), ...(s < 7 ? [p(3389, "Remote Desktop")] : []), ...(s < 2 ? [p(5900, "VNC")] : [])] },
-  { mac: "00:00:5e:00:53:12", last: 60, host: "smart-plug-2f", vendor: "Example IoT", nickname: "Lamp plug", trusted: true, ttl: 255, mdns: ["_hap._tcp"] },
-  { mac: "00:00:5e:00:53:13", last: 61, host: "game-console", vendor: "Example Games", trusted: true, ttl: 64 },
+  { mac: "00:00:5e:00:53:0a", last: 10, host: "Demo-MacBook", vendor: "Apple, Inc.", trusted: true, self: true, os: "macOS (this computer)", link: [5, 5] },
+  { mac: "a2:00:5e:00:53:0b", last: 11, nickname: "Sam's phone", trusted: true, link: [4, 5], ttl: 64, mdns: ["_companion-link._tcp"] },
+  { mac: "00:00:5e:00:53:0c", last: 20, host: "living-room-tv", vendor: "Example Displays", nickname: "Living room TV", trusted: true, link: [3, 5], ttl: 64, mdns: ["_airplay._tcp", "_googlecast._tcp"], ports: [p(8001, "TV remote API"), p(8008, "Cast")] },
+  { mac: "00:00:5e:00:53:0d", last: 21, host: "kitchen-speaker", vendor: "Example Audio", nickname: "Kitchen speaker", trusted: true, link: [4, 2.4], ttl: 64, mdns: ["_raop._tcp", "_spotify-connect._tcp"], ports: [p(1400, "Speaker control")] },
+  { mac: "00:00:5e:00:53:0e", last: 30, host: "office-printer", vendor: "Example Printers", trusted: false, link: [3, 2.4], ttl: 255, mdns: ["_ipp._tcp", "_printer._tcp"], ports: [p(23, "Telnet", { banner: "Printer login:" }), p(80, "HTTP"), p(631, "IPP"), p(9100, "Raw printing")] },
+  { mac: "00:00:5e:00:53:0f", last: 31, host: "front-door-cam", vendor: "Example Cameras", nickname: "Front door camera", trusted: true, link: [1, 5], ttl: 64, ipv6: ["fe80::f", "2001:db8::f"], ports: [p(80, "HTTP", { ipv6: "also" }), p(554, "RTSP")] },
+  { mac: "00:00:5e:00:53:10", last: 40, host: "nas", vendor: "Example Storage", nickname: "Photo storage", trusted: true, link: "cable", ttl: 64, mdns: ["_smb._tcp"], portsAt: (s) => [p(443, "HTTPS"), p(445, "SMB"), ...(s >= 4 ? [p(21, "FTP", { product: "vsftpd", version: "3.0.5", source: "nmap" as const })] : [])] },
+  { mac: "00:00:5e:00:53:11", last: 50, host: "family-pc", vendor: "Example Computers", trusted: true, link: "cable", ttl: 128, os: "Windows", portsAt: (s) => [p(445, "SMB"), ...(s < 7 ? [p(3389, "Remote Desktop")] : []), ...(s < 2 ? [p(5900, "VNC")] : [])] },
+  { mac: "00:00:5e:00:53:12", last: 60, host: "smart-plug-2f", vendor: "Example IoT", nickname: "Lamp plug", trusted: true, link: [2, 2.4], ttl: 255, mdns: ["_hap._tcp"] },
+  { mac: "00:00:5e:00:53:13", last: 61, host: "game-console", vendor: "Example Games", trusted: true, link: [5, 5], ttl: 64 },
   { mac: "e6:00:5e:00:53:14", last: 77, ttl: 64, seen: (s) => s === 7 },
   { mac: "c2:00:5e:00:53:15", last: 80, host: "tablet", nickname: "Kitchen tablet", trusted: true, ttl: 64, seen: (s) => s < 6 && s !== 3 },
 ];
@@ -66,7 +70,7 @@ const UPSTAIRS_ROUTER = "00:00:5e:00:53:21";
 const UPSTAIRS: Spec[] = [
   { mac: UPSTAIRS_ROUTER, last: 1, host: "mesh", vendor: "Example Mesh", trusted: true, ttl: 64, upnp: { friendlyName: "Mesh point" }, ports: [p(80, "HTTP"), p(443, "HTTPS")] },
   { mac: "00:00:5e:00:53:0a", last: 10, host: "Demo-MacBook", vendor: "Apple, Inc.", trusted: true, self: true, os: "macOS (this computer)" },
-  { mac: "00:00:5e:00:53:22", last: 20, host: "study-printer", vendor: "Example Printers", trusted: true, ttl: 255, ports: [p(631, "IPP")] },
+  { mac: "00:00:5e:00:53:22", last: 20, host: "study-printer", vendor: "Example Printers", trusted: true, replies: ["weak", "25% of replies lost"], ttl: 255, ports: [p(631, "IPP")] },
 ];
 
 function network(cidrBase: string, gateway: string, ssid: string, home: boolean): NetworkInfo {
@@ -93,6 +97,10 @@ function network(cidrBase: string, gateway: string, ssid: string, home: boolean)
 /** Saves one scan the way runScan does: devices are judged against what's already known on that network. */
 function record(specs: Spec[], scan: number, when: string, cidrBase: string, routerMac: string, routerName: string, ssid: string) {
   const net = network(cidrBase, `${cidrBase}.1`, ssid, routerMac === HOME_ROUTER);
+  net.routerDetails =
+    routerMac === HOME_ROUTER
+      ? { model: "EX-3000", readAt: when }
+      : { model: "Example Mesh", readAt: when, estimated: true, note: { tone: "info", text: "This router doesn’t share how well it hears each device, so this is a best effort based on how reliably devices reply to this Mac. Battery devices can look worse than they are, because they nap to save power." } };
   const identity: NetworkIdentity = { routerMac, cidr: net.cidr, wifiName: null, routerName };
   const known = store.knownOn(identity);
   const devices: Device[] = specs
@@ -111,6 +119,7 @@ function record(specs: Spec[], scan: number, when: string, cidrBase: string, rou
         openPorts: s.portsAt?.(scan) ?? s.ports ?? [],
         upnp: s.upnp,
         mdnsServices: s.mdns ?? [],
+        link: s.replies ? { type: null, band: null, strength: s.replies[0], reading: s.replies[1], estimated: true } : !s.link ? undefined : s.link === "cable" ? { type: "ethernet" as const, band: null, strength: null, reading: null } : { type: "wifi" as const, band: `${s.link[1]} GHz`, strength: s.link[0] <= 2 ? ("weak" as const) : s.link[0] === 3 ? ("fair" as const) : ("strong" as const), reading: `${s.link[0]} of 5 bars` },
         ttl: s.self ? null : (s.ttl ?? null),
         osGuess: s.os ?? (s.ttl === 128 ? "Windows" : s.ttl === 255 ? "Embedded device (printer, camera or network gear)" : s.ttl ? "Linux / Unix-like — includes Android, macOS and most smart-home gadgets" : null),
         netbiosName: null,

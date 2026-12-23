@@ -61,10 +61,10 @@ A Mac app, built with [Electron](https://www.electronjs.org), that scans your ho
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/health-dark.png">
-  <img src="docs/screenshots/health-light.png" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, and the latest speed test above a chart of download and upload speeds over 30 days">
+  <img src="docs/screenshots/health-light.png" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, two other devices with a weak signal, and the latest speed test above a chart of download and upload speeds over 30 days">
 </picture>
 
-**Health** charts your Wi-Fi signal and the speed tests you've run, apart from the security score.
+**Health** charts your Wi-Fi signal and the speed tests you've run, and shows which devices have a weak signal, apart from the security score.
 
 </td>
 <td width="50%" valign="top">
@@ -128,6 +128,7 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 | **Software versions** | When nmap is installed, every scan identifies the software and version on each open port and checks it against a small built-in list of well-known vulnerabilities (offline; nothing is sent anywhere) |
 | **Change tracking** | Remembers every device it has seen; new ones stay flagged until you **trust** them or mark them as **reviewed**, even if they leave |
 | **Several networks** | Keeps each network's scans, history and findings apart, and lets you switch between them (see below) |
+| **Router page** | The **Network** page links to your router's own settings page, when the scan found one and your Mac is on that network. It opens in your browser, and what you type there stays there |
 
 ### Several networks
 
@@ -153,11 +154,41 @@ In the Mac app, **Keep running in the menu bar** lets it carry on after you clos
 
 The **Health** page shows how well the connection works. It's separate from the security score, which it never changes.
 
-- **Wi-Fi signal** is charted over the last 24 hours, 7 days or 30 days. It's checked every minute while the app (or the server, in browser mode) is running and your Mac is on the Wi-Fi of a network you've scanned, and past scans are included. Under **Settings**, you can check every 5 or 15 minutes instead, or turn it off. It's the signal at your Mac, so it can't show how well other devices are connected.
-- **Internet speed** charts the speed tests you've run, over up to a year. **Run speed test** measures download and upload speed, and how long replies take when the connection is quiet and when it's busy. It uses `networkQuality`, the test built into macOS, which connects to Apple's servers. It takes about 30 seconds and can use several hundred megabytes, or more on a fast connection, so it only runs when you start it. Scans and speed tests never run at the same time, because each would spoil the other.
+- **Wi-Fi signal** is charted over the last 24 hours, 7 days or 30 days. It's checked every minute while the app (or the server, in browser mode) is running and your Mac is on the Wi-Fi of a network you've scanned, and past scans are included. Under **Settings**, you can check every 5 or 15 minutes instead, or turn it off. It's the signal at your Mac.
+- **Other devices** shows how well your router hears each device on its Wi-Fi, and which are weak. Only some routers share this, and for some others it's estimated (see below).
+- **Internet speed** charts the speed tests you've run, over up to a year. **Run speed test** measures download and upload speed, and how long replies take when the connection is quiet and when it's busy. It uses `networkQuality`, the test built into macOS, which connects to Apple's servers. It takes about 30 seconds and can use several hundred megabytes, or 2 GB or more on a fast connection, so it only runs when you start it. Scans and speed tests never run at the same time, because each would spoil the other.
 - **Where's the slowdown?** compares how quickly your router replies with how quickly the internet does, to tell a Wi-Fi problem from one past your router, which is usually the provider. It runs with each speed test, to see what happens when the connection is busy, or on its own as a **Quick check** that takes about 10 seconds. It sends `ping` messages to your router and to a public server: Cloudflare's `1.1.1.1`, or Google's `8.8.8.8` if that doesn't reply. It can't tell a provider problem from a router struggling with its internet side, so its answers say "likely".
 
 The charts cover only as much time as there's data for, and widen up to the range you choose as more is collected. The charts and checks can also be shown as tables.
+
+### Device signal from your router
+
+Only a router knows how well it hears each device. Some list it on a status page that needs no password, some only after you sign in, and each scan can read it.
+
+| Supported router | Where it comes from | What counts as weak or poor |
+| --- | --- | --- |
+| **AT&T BGW320** | The router's own list | 2 bars or fewer, out of 5 |
+| **ASUS**, signed in (Mac app only) | The router's own list | Below -75 dBm |
+| **ASUS**, not signed in | Estimated | 20% or more of replies lost |
+| **TP-Link Deco** | Estimated | 20% or more of replies lost |
+
+A Deco doesn't share signal, and an ASUS router only does after signing in. Without that, the scan makes a best effort instead: it sends each device 20 `ping` messages and looks at how many replies are lost and how long they take. That says how reliable the connection is, not how strong the signal is. Phones and other battery devices nap, so slow replies alone never count as poor, and a device that hardly replies is left out. If this Mac's own link to the router is unsteady, nothing is judged. The Health page says when results are estimated.
+
+On other networks, nothing about signal is shown for other devices. If your router has a page like this, or you'd like estimates for it, you can [add support for it](CONTRIBUTING.md#add-support-for-a-router).
+
+- **Devices** shows each one's connection, such as "5 GHz · 2 of 5 bars" "Ethernet" or "25% of replies lost", and has a **Weak signal** or **Poor connection** filter.
+- **Health** sums it up under **Other devices**, with what might help, and says when a device keeps being weak.
+- It's a snapshot from the last scan, and never affects the security score.
+- The app only reads from the router, and never changes its settings. To stop it, turn off **Check device connections during scans** under **Settings**, which appears once a scan has found a router this works with.
+
+**Signing in to an ASUS router** is optional, and only in the Mac app. After your first scan, go to **Settings**, then **Router details**. ASUS support has been tried on an RT-BE58 Go; other models may work.
+
+- The username and password are encrypted with a key kept in your Mac's Keychain, in a file of their own that database backups don't include. macOS may ask you to allow that, and may ask again after an update.
+- They're only sent to that router, over its HTTPS address. Most routers make their own certificate, which nothing can vouch for, so the app shows it and asks whether you trust it before sending anything. After that it only accepts that certificate. If it ever changes, the app stops and asks you again.
+- Each scan signs in, reads the device list and signs out. If the router refuses the password, the app doesn't try it again until you sign in again, so it can't lock you out.
+- A router login can change the router's settings, so only save it if you're comfortable with this app holding it. **Remove saved password** deletes it.
+
+Devices behind a second router aren't listed separately, because the main router only sees that one.
 
 ### Accepting a finding
 
@@ -244,6 +275,8 @@ flowchart TB
 6. **Analyze:** classify each device, apply the risk rules and calculate the score.
 7. **Save and compare:** work out which network this is from the router and address range, store the scan against it, then compare it with that network's previous scan to mark what's new and what's resolved.
 
+Alongside these, the scan asks each adapter in `server/routers/` whether it supports the router. If one does, it reads the router's list of devices in the background, signing in first if that's needed and a password is saved. That's limited to a minute, and a failure never stops the scan.
+
 Between scans, the server keeps track of which network the Mac is on, in `server/scanner/connection.ts`. It runs `scutil` to hear from macOS when the network changes, then reads the router's MAC address (from the ARP table) and the address range, which takes about a tenth of a second and needs no permission. A check once a minute catches anything macOS doesn't announce, and starts an automatic scan if one is due. The dashboard uses this to show the connected network, or "not scanned yet".
 
 A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It checks known and common ports gently first, because small devices ignore many connections when they arrive quickly, then sweeps every port. If a port that was open before still hasn't answered, it lets the device recover and asks again. Deep scans use IPv4, so ports open only over IPv6 are named but not checked. Only one scan of either kind runs at a time. Privileged scans run outside the app, in your Terminal.
@@ -269,6 +302,8 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/scanner/access.ts` | Checks that macOS allows access to the local network |
 | `server/scanner/connection.ts` | Which network the Mac is on, and listening for network changes |
 | `server/scanner/health.ts` | Reads the Wi-Fi signal, runs the speed test and times replies. `shared/slowdown.ts` turns those into an answer |
+| `server/routers/` | Reads how devices are connected from routers that list it. Each supported router has its own adapter file, and nothing outside this folder knows one brand from another |
+| `server/router-logins.ts` | Router passwords people choose to save, encrypted by the Mac app |
 | `server/scanner/wifi-name.ts` | Runs the Wi-Fi name helper, when that setting is on |
 | `server/scanner/ports.ts`, `tcp.ts`, `probes.ts`, `nmap.ts` | TCP ports, UDP checks and the optional nmap integration |
 | `server/scanner/analyze.ts`, `versions.ts` | Risk rules, scoring and known-vulnerable versions. Start here to add a check |

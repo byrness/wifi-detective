@@ -7,7 +7,18 @@ import { Button, ErrorText, Facts, Section, cx, linkCls, muted, rule, strong } f
 
 const Mono = ({ children }: { children: React.ReactNode }) => <span className="font-mono text-[13px]">{children}</span>;
 
-export function NetworkPanel({ net, devices, onSelect }: { net: NetworkInfo; devices: Device[]; onSelect: (mac: string) => void }) {
+export function NetworkPanel({
+  net,
+  devices,
+  routerPage,
+  onSelect,
+}: {
+  net: NetworkInfo;
+  devices: Device[];
+  /** Null when it has none, or this Mac isn't on its network */
+  routerPage: string | null;
+  onSelect: (mac: string) => void;
+}) {
   const w = net.wifi;
   const secure = !!w?.security && /WPA2|WPA3/.test(w.security);
   const with6 = devices.filter((d) => d.ipv6?.length).length;
@@ -27,7 +38,17 @@ export function NetworkPanel({ net, devices, onSelect }: { net: NetworkInfo; dev
           <div className={cx("border-t md:border-t-0", rule)}>
             <Facts
               rows={[
-                ["Router", <Mono>{net.gateway ?? "Unknown"}</Mono>],
+                [
+                  "Router",
+                  <span className="flex flex-wrap items-baseline gap-x-4">
+                    <Mono>{net.gateway ?? "Unknown"}</Mono>
+                    {routerPage && (
+                      <a className={linkCls} href={routerPage} target="_blank" rel="noreferrer">
+                        Open router page
+                      </a>
+                    )}
+                  </span>,
+                ],
                 ["This computer", <Mono>{net.ip}</Mono>],
                 ["Subnet", <Mono>{net.cidr}</Mono>],
                 ["Public IP", <Mono>{net.publicIp ?? "Unknown"}</Mono>],
@@ -37,6 +58,11 @@ export function NetworkPanel({ net, devices, onSelect }: { net: NetworkInfo; dev
             />
           </div>
         </div>
+        {routerPage?.startsWith("https:") && (
+          <p className={cx("mt-4 max-w-2xl leading-6", muted)}>
+            Your browser may warn that the router page isn’t private. That’s common, because most routers make their own security certificate.
+          </p>
+        )}
       </Section>
       <PortForwards net={net} devices={devices} onSelect={onSelect} />
     </div>

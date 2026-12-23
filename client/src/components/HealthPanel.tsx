@@ -1,8 +1,9 @@
 import { useState } from "react";
-import type { AppState, ConnectionCheck, Delay, HealthHours, SignalPoint, SpeedTest } from "../../../shared/types.ts";
+import type { AppState, ConnectionCheck, Delay, HealthHours, ScanResult, SignalPoint, SpeedTest } from "../../../shared/types.ts";
 import { findSlowdown } from "../../../shared/slowdown.ts";
 import { runConnectionCheck, runSpeedTest, useHealth } from "../api.ts";
 import { SIGNAL_LEVELS, signalQuality, timeAgo } from "../format.ts";
+import { DeviceSignals } from "./DeviceSignals.tsx";
 import { TableView, TimeChart, moment } from "./TimeChart.tsx";
 import { Button, ErrorText, Section, cx, linkCls, muted, strong } from "./ui.tsx";
 
@@ -16,18 +17,24 @@ const SPEED_RANGES: [number, string][] = [...SIGNAL_RANGES, [8760, "1 year"]];
 
 export function HealthPanel({
   networkId,
+  scan,
   state,
   busy,
   offline,
   elsewhere,
+  onSelect,
+  onShowWeak,
 }: {
   networkId: string;
+  scan: ScanResult;
   state: AppState;
   /** A scan or speed test is running */
   busy: boolean;
   offline: boolean;
   /** The network to join to test it, when this Mac isn't on it */
   elsewhere?: string;
+  onSelect: (mac: string) => void;
+  onShowWeak: () => void;
 }) {
   const [hours, setHours] = useState<HealthHours>(24);
   const [speedHours, setSpeedHours] = useState(720);
@@ -84,10 +91,12 @@ export function HealthPanel({
           <a href="#settings" className={linkCls}>
             Change this in Settings
           </a>
-          . This is the signal at this Mac, so on a laptop it changes as you move around. It can’t show how well your
-          other devices are connected.
+          . This is the signal at this Mac, so on a laptop it changes as you move around.
+          {!scan.network.routerDetails && " It can’t show how well your other devices are connected."}
         </p>
       </Section>
+
+      <DeviceSignals scan={scan} history={health.data.weakSignals} onSelect={onSelect} onShowWeak={onShowWeak} />
 
       <Section
         id="speed"
@@ -114,7 +123,7 @@ export function HealthPanel({
           <p className={cx("max-w-2xl leading-6", muted)}>
             {elsewhere
               ? `Connect to ${elsewhere} to test its speed.`
-              : "This uses the speed test built into macOS, which connects to Apple’s servers. It also times replies from your router and from a public server run by Cloudflare or Google, for the slowdown check below. It takes about 30 seconds and can use several hundred megabytes, or more on a fast connection, so it only runs when you start it."}
+              : "This uses the speed test built into macOS, which connects to Apple’s servers. It also times replies from your router and from a public server run by Cloudflare or Google, for the slowdown check below. It takes about 30 seconds and can use several hundred megabytes, or 2 GB or more on a fast connection, so it only runs when you start it."}
           </p>
         </div>
       </Section>

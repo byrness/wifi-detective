@@ -17,6 +17,8 @@ export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKin
     .join(" ");
   const ports = new Set(d.openPorts.map((p) => p.port));
 
+  if (has(text, /nordic ?track|\bifit\b|\bpeloton\b|technogym|life fitness|wahoo fitness|concept2|\bprecor\b|\btonal\b|\bhydrow\b|withings|fitbit|resmed|omron healthcare|oura health|polar electro/i))
+    return "fitness";
   if (has(text, /hikvision|dahua|reolink|amcrest|wyze|arlo|ring|blink|eufy|camera|ipcam/i) || ports.has(37777))
     return "camera";
   if (has(text, /_ipp|_printer|_pdl-datastream|printer|epson|brother|canon|hewlett|lexmark|xerox/i) || ports.has(9100))

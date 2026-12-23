@@ -3,6 +3,7 @@ import { Pencil, X } from "lucide-react";
 import type { DeepScanResult, DeepScanStatus, Device, DeviceKind, Finding, PrivilegedRequest, PrivilegedScanResult, ToolStatus } from "../../../shared/types.ts";
 import { updateDevice, type DevicePatch } from "../api.ts";
 import { deviceName, timeAgo } from "../format.ts";
+import { linkText } from "../../../shared/signal.ts";
 import { DeepScanSection } from "./DeepScanSection.tsx";
 import { FindingActions } from "./FindingActions.tsx";
 import { KIND_LABEL } from "./icons.tsx";
@@ -105,6 +106,13 @@ export function DeviceDrawer({
   if (d.osGuess) facts.push(["Likely system", `${d.osGuess}${d.ttl != null && !d.osGuess.includes("TTL") ? ` (TTL ${d.ttl})` : ""}`]);
   if (d.netbiosName) facts.push(["NetBIOS name", d.netbiosName]);
   if (d.snmp) facts.push(["SNMP", d.snmp]);
+  if (d.link)
+    facts.push([
+      "Connection",
+      <>
+        {linkText(d.link)} {d.link.strength && <span className={muted}>({d.link.estimated ? "estimated from its replies to this Mac" : "how well your router heard it"} {timeAgo(d.lastSeen)})</span>}
+      </>,
+    ]);
   facts.push(["First seen", `${new Date(d.firstSeen).toLocaleString()} (${timeAgo(d.firstSeen)})`]);
   if (d.offline) facts.push(["Last seen", `${new Date(d.lastSeen).toLocaleString()} (${timeAgo(d.lastSeen)})`]);
   const listed = new Set([...findings, ...accepted].map((f) => f.id));

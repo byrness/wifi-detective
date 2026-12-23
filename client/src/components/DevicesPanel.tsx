@@ -1,11 +1,12 @@
 import { Check } from "lucide-react";
 import type { Device, DeviceKind } from "../../../shared/types.ts";
+import { hasWeakSignal, linkText } from "../../../shared/signal.ts";
 import { deviceName, shortVendor, timeAgo } from "../format.ts";
 import { KIND_LABEL, KindIcon } from "./icons.tsx";
 import { kindCounts } from "./Sidebar.tsx";
 import { FilterTabs, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
 
-export type DeviceFilter = "all" | "untrusted" | "new" | "risky" | "offline";
+export type DeviceFilter = "all" | "untrusted" | "new" | "risky" | "weak" | "offline";
 
 export function DevicesPanel({
   devices: online,
@@ -14,7 +15,7 @@ export function DevicesPanel({
   query,
   kind,
   onKind,
-  filter,
+  filter: chosen,
   onFilter,
   onClear,
   onSelect,
@@ -34,6 +35,9 @@ export function DevicesPanel({
   const q = query.trim().toLowerCase();
 
   const devices = [...online, ...offline];
+  const hasSignals = online.some((d) => d.link?.strength);
+  // The latest scan may have no signals to filter by
+  const filter = chosen === "weak" && !hasSignals ? "all" : chosen;
   const matching = devices.filter((d) => {
     if (kind && d.kind !== kind) return false;
     return !q || [deviceName(d), d.ip, d.mac, d.vendor, d.hostname, KIND_LABEL[d.kind]].join(" ").toLowerCase().includes(q);
@@ -43,6 +47,7 @@ export function DevicesPanel({
     untrusted: (d) => !d.offline && !d.trusted,
     new: (d) => d.isNew,
     risky: (d) => risky.has(d.mac),
+    weak: hasWeakSignal,
     offline: (d) => !!d.offline,
   };
   const shown = matching.filter(is[filter]);
@@ -57,7 +62,7 @@ export function DevicesPanel({
           label="Filter devices"
           value={filter}
           onChange={onFilter}
-          tabs={[tab("all", "Online"), tab("untrusted", "Not trusted"), tab("new", "New"), tab("risky", "With issues"), ...(offline.length ? [tab("offline", "Offline")] : [])]}
+          tabs={[tab("all", "Online"), tab("untrusted", "Not trusted"), tab("new", "New"), tab("risky", "With issues"), ...(hasSignals ? [tab("weak", online.some((d) => d.link?.estimated) ? "Poor connection" : "Weak signal")] : []), ...(offline.length ? [tab("offline", "Offline")] : [])]}
         />
       }
     >
@@ -104,12 +109,17 @@ export function DevicesPanel({
                 </span>
                 <span className="min-w-0">
                   <span className={cx("block truncate font-medium", strong)}>{deviceName(d)}</span>
-                  <span className={cx("block truncate", muted)}>
-                    {d.isSelf
-                      ? "This computer"
-                      : d.isGateway
-                        ? "Your router"
-                        : (shortVendor(d.vendor) ?? (d.randomizedMac ? "Private MAC address" : "Unknown manufacturer"))}
+                  <span className={cx("flex gap-x-1.5", muted)}>
+                    <span className="truncate">
+                      {d.isSelf
+                        ? "This computer"
+                        : d.isGateway
+                          ? "Your router"
+                          : (shortVendor(d.vendor) ?? (d.randomizedMac ? "Private MAC address" : "Unknown manufacturer"))}
+                    </span>
+                    {d.link && !d.offline && (
+                      <span className={cx("shrink-0", hasWeakSignal(d) && "text-amber-700 dark:text-amber-400")}>· {linkText(d.link)}</span>
+                    )}
                   </span>
                   <span className={cx("block font-mono text-[13px] sm:hidden", muted)}>{d.ip}</span>
                 </span>

@@ -9,6 +9,7 @@ export const KIND_LABEL: Record<DeviceKind, string> = {
   camera: "Camera",
   printer: "Printer",
   iot: "Smart home",
+  fitness: "Health & fitness",
   console: "Game console",
   nas: "Storage",
   unknown: "Unknown",

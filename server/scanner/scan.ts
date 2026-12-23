@@ -11,8 +11,17 @@ import { findIpv6, ipv6Status, mergeIpv6Ports, scanIpv6Ports } from "./ipv6.ts";
 import { readPortForwards } from "./upnp.ts";
 import { isRandomizedMac, mapLimit } from "./util.ts";
 import { readWifiName } from "./wifi-name.ts";
+import { readRouter, type LoginSource } from "../routers/index.ts";
+import { routerLogins } from "../router-logins.ts";
+import { estimateLinks } from "./replies.ts";
 import { routerName, store, type KnownDevice, type NetworkIdentity } from "../store.ts";
 import type { Device, OpenPort, NewScan, ScanProgress } from "../../shared/types.ts";
+
+/** The password saved for the router this Mac is connected to now, if there is one. */
+function savedLogin(): LoginSource | undefined {
+  const id = store.connection === "known" ? store.currentNetworkId : null;
+  return id ? { open: () => routerLogins.open(id), stop: (problem) => routerLogins.stop(id, problem) } : undefined;
+}
 
 export async function runScan(progress: (p: ScanProgress) => void): Promise<NewScan> {
   const started = Date.now();
@@ -27,6 +36,9 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<NewS
   const waiting = () => report("access", 3, "Waiting for you to allow local network access…");
   const neighbors = (entries: ArpEntry[]) => entries.map((e) => e.ip).filter((ip) => ip !== net.ip && ip !== net.gateway);
   await requireLocalNetwork(neighbors(await readArpTable(net.interface)), waiting);
+
+  // Slow, so it runs alongside everything else. It never fails the scan
+  const routerDetails = store.settings.routerDetails && net.gateway ? readRouter(net.gateway, { logins: savedLogin() }) : null;
 
   // Passive discovery first: Bonjour/UPnP replies are easy to miss while the sweep saturates the network
   report("discover", 4, "Listening for Bonjour and UPnP announcements…");
@@ -112,6 +124,20 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<NewS
     }
   }
 
+  let details: Awaited<typeof routerDetails> = null;
+  if (routerDetails) {
+    report("router", 95, "Checking how devices are connected…");
+    details = await routerDetails;
+    // After the port checks, which would slow the replies down
+    if (details?.estimate) {
+      report("router", 95, "Timing replies from each device…");
+      const byIp = await estimateLinks(targetIps, net.gateway!);
+      details.links = byIp && new Map([...byMac].flatMap(([mac, ip]) => (byIp.has(ip) ? [[mac, byIp.get(ip)!] as const] : [])));
+      details.readAt = new Date().toISOString();
+    }
+    if (details) net.routerDetails = { model: details.model, readAt: details.links && details.readAt, estimated: details.estimate, note: details.note };
+  }
+
   report("analyze", 96, "Analyzing risks…");
   const now = new Date().toISOString();
   // The router and address range tell networks apart, so new devices and changes are judged against this network only
@@ -157,6 +183,7 @@ export async function runScan(progress: (p: ScanProgress) => void): Promise<NewS
           ? { friendlyName: k.upnpName }
           : undefined,
       mdnsServices: [...(m?.services ?? [])].sort(),
+      link: details?.links?.get(mac),
       ttl,
       osGuess: isSelf ? `${os.type() === "Darwin" ? "macOS" : os.type()} (this computer)` : ttl || ports.length ? guessOs(ttl, ports, vendor, nmapOs.get(ip) ?? null) : null,
       netbiosName: nb.get(ip) ?? null,

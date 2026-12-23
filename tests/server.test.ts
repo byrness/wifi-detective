@@ -23,6 +23,14 @@ const ask = (method: string, path: string, headers: Record<string, string> = {})
     req.end();
   });
 
+test("the demo never signs in to a router, and the state says whether passwords can be saved", async () => {
+  assert.equal(await ask("POST", "/api/networks/any/router-login"), 403);
+  assert.equal(await ask("POST", "/api/networks/any/router-certificate"), 403);
+  assert.equal(await ask("DELETE", "/api/networks/any/router-login"), 404);
+  const state = (await (await fetch(`${server.url}/api/state`)).json()) as { canSaveLogins: boolean };
+  assert.equal(state.canSaveLogins, false);
+});
+
 describe("who can use the server", () => {
   const change = "/api/networks/none/accepted"; // 400 once it's let through, because it doesn't say which finding
 
