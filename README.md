@@ -1,8 +1,17 @@
 # Wi-Fi Detective 🔍
 
-A Mac app, built with [Electron](https://www.electronjs.org), that scans your home network for unknown devices and risky services. You can also run it from source and use it in your browser.
+**Find out what's on your home network, what's risky, and why your Wi-Fi is slow.**
 
-![stack](https://img.shields.io/badge/TypeScript-Node%20%2B%20React-8b7bff)
+[![Download for Mac](https://img.shields.io/badge/Download_for_Mac-0369a1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/byrness/wifi-detective/releases/latest)
+
+For Macs with Apple silicon, on macOS 13 or later. The first time you open it, macOS needs [an extra step](#install-the-mac-app). On an Intel Mac, you can [run it from source](#run-from-source).
+
+- **See every device** that answers on your network, with new ones pointed out after each scan.
+- **Find risky settings**, such as open ports, weak Wi-Fi security and outdated software. Each one comes with why it matters and what to do, in plain language.
+- **Track down slow Wi-Fi.** See whether the problem is likely your Wi-Fi or something past your router.
+- **Keep it private.** There's no account, and your scan data stays on your Mac.
+
+Free and open source, under the [MIT license](LICENSE).
 
 ## What it looks like
 
