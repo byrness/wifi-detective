@@ -1,0 +1,20 @@
+README.md
+  s_158cdc4a875c51::t_ba4675da3e4bf1 9
+  s_158cdc4a875c51::t_7b495f02646f95 3,5-8,10-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f78616732505d39e4ed65b664e86e1a0f5c89731",
+  "prompts": {},
+  "sessions": {
+    "s_158cdc4a875c51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da20e37f-674c-418d-8d20-c2b437436468",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
