@@ -45,6 +45,14 @@ const BUSY_UNKNOWN: Answer = {
   text: "It’s fine when quiet, but replies from the internet slowed a lot or got lost during the speed test. Your router didn’t reply enough to tell which side of it the problem is on.",
 };
 
+/** The line and who runs it, for a sentence. Not every router knows its provider. */
+export const lineName = ({ provider }: LineCheck) => (provider ? `${provider} line` : "internet line");
+export const providerName = ({ provider }: LineCheck) => provider ?? "your provider";
+
+const PORT_STATE = { up: "is up", offline: "has a cable but no internet", unplugged: "has nothing plugged in" };
+/** Such as "Internet 1 is up. Internet 2 has nothing plugged in." Empty if the router doesn't list its ports. */
+export const portsText = ({ ports = [] }: LineCheck) => ports.map((p) => `${p.name} ${PORT_STATE[p.state]}.`).join(" ");
+
 /** What the router said about the line, to show beside the answer. A healthy line only clears the stretch to the provider, not all of it. */
 export function lineText({ up, newErrors }: LineCheck): string {
   if (up === null) return "Couldn’t be read";
@@ -56,8 +64,8 @@ export function lineText({ up, newErrors }: LineCheck): string {
 const faulty = (line: LineCheck | null) => !!line?.up && (line.newErrors ?? 0) >= LINE_ERRORS;
 const lineFault = (line: LineCheck, when: string): Answer => ({
   tone: "bad",
-  title: `Likely your ${line.provider} line`,
-  text: `Replies from the internet ${when}, and your router counted ${line.newErrors!.toLocaleString("en-US")} new errors on the line to ${line.provider} at the same time. Check that its cable is firmly plugged in, restart the router and check again. If errors keep appearing, contact ${line.provider} and tell them about them.`,
+  title: `Likely your ${lineName(line)}`,
+  text: `Replies from the internet ${when}, and your router counted ${line.newErrors!.toLocaleString("en-US")} new errors on the line to ${providerName(line)} at the same time. Check that its cable is firmly plugged in, restart the router and check again. If errors keep appearing, contact ${providerName(line)} and tell them about them.`,
 });
 
 export function findSlowdown({ quiet, busy, signalDbm, line }: Pick<ConnectionCheck, "quiet" | "busy" | "signalDbm" | "line">): Answer {
@@ -72,8 +80,8 @@ export function findSlowdown({ quiet, busy, signalDbm, line }: Pick<ConnectionCh
   if (internet.ms === null && !busy && line?.up === false)
     return {
       tone: "bad",
-      title: `Your ${line.provider} line is down`,
-      text: `Your router says it has no connection to ${line.provider}. Check that its cable is firmly plugged in and restart the router. If it’s still down after a few minutes, contact ${line.provider}.`,
+      title: `Your ${lineName(line)} is down`,
+      text: `Your router says it has no connection to ${providerName(line)}. Check that its cable is firmly plugged in and restart the router. If it’s still down after a few minutes, contact ${providerName(line)}.`,
     };
 
   if (internet.ms === null) {

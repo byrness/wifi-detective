@@ -341,14 +341,23 @@ export interface ConnectionCheck {
 
 /** What a router says about its line to the internet provider */
 export interface LineCheck {
-  /** Such as "AT&T" */
-  provider: string;
+  /** Such as "AT&T". Null if the router doesn't say */
+  provider: string | null;
   /** The model of the router that said so. It may be a second one, past this network's own */
   router: string;
   /** Null if it couldn't be read */
   up: boolean | null;
   /** Errors that appeared during the check. Null if there was nothing to compare */
   newErrors: number | null;
+  /** Each internet port, for a router that lists them */
+  ports?: InternetPort[];
+}
+
+export interface InternetPort {
+  /** What the router calls it, such as "Internet 1" */
+  name: string;
+  /** "offline" has a cable, but no internet */
+  state: "up" | "offline" | "unplugged";
 }
 
 /** A router's totals for its internet line, in bytes, since it last started */

@@ -5,7 +5,7 @@ import { analyze } from "../server/scanner/analyze.ts";
 import { parsePings, parseSignal, parseSpeedTest } from "../server/scanner/health.ts";
 import { signalDue, usageDue } from "../server/schedule.ts";
 import { store, type NetworkIdentity } from "../server/store.ts";
-import { findSlowdown, lineText } from "../shared/slowdown.ts";
+import { findSlowdown, lineText, portsText } from "../shared/slowdown.ts";
 import type { Delay, LineCheck } from "../shared/types.ts";
 import { finding, network, ROUTER, tempDir, wifi } from "./helpers.ts";
 
@@ -191,6 +191,14 @@ describe("where the slowdown is", () => {
   test("the line is described plainly", () => {
     const text = (up: boolean | null, newErrors: number | null) => lineText({ provider: "Example Fiber", router: "EX-3000", up, newErrors });
     assert.deepEqual([text(true, 0), text(true, 1), text(true, 1200), text(true, null), text(false, 5), text(null, null)], ["Up, no new errors", "Up, 1 new error", "Up, 1,200 new errors", "Up", "Down", "Couldn’t be read"]);
+  });
+  test("a router that doesn't know its provider still makes sense", () => {
+    const down: LineCheck = { provider: null, router: "EX-3000", up: false, newErrors: null, ports: [{ name: "Internet 1", state: "offline" }, { name: "Internet 2", state: "unplugged" }] };
+    const answer = findSlowdown({ quiet: { router: d(4), internet: d(null) }, busy: null, signalDbm: -55, line: down });
+    assert.equal(answer.title, "Your internet line is down");
+    assert.match(answer.text, /no connection to your provider\..*contact your provider\.$/);
+    assert.equal(portsText(down), "Internet 1 has a cable but no internet. Internet 2 has nothing plugged in.");
+    assert.equal(portsText({ ...down, ports: undefined }), "");
   });
   test("a speed test shows which part slows down when busy", () => {
     assert.equal(title([d(4), d(15)], [d(150), d(170)]), "Likely your Wi-Fi, when it’s busy");
