@@ -1,0 +1,52 @@
+server/scanner/scan.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 12,116-134,183,218-219,228
+shared/signal.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 4
+server/store/read-scans.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 90-91,94,96-104,108-109,169-176,266
+shared/types.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 119-120
+server/demo.ts
+  s_a761ea4e245424::t_17aefa35ae392f 48-49,66,130-131,141
+tests/quiet.test.ts
+  s_a761ea4e245424::t_17aefa35ae392f 1-125
+README.md
+  s_a761ea4e245424::t_17aefa35ae392f 42,296
+client/src/components/DeviceDrawer.tsx
+  s_a761ea4e245424::t_a1ebac4d555fd4 105,161-162,164
+tests/database.test.ts
+  s_a761ea4e245424::t_17aefa35ae392f 8,54,64-65,70
+server/report.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 82,85,123
+client/src/components/DevicesPanel.tsx
+  s_a761ea4e245424::t_a1ebac4d555fd4 120
+server/scanner/quiet.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 1-82
+server/store/write-scans.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 96-97,119
+server/db.ts
+  s_a761ea4e245424::t_17aefa35ae392f 303-306
+server/store.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 49-50
+  s_a761ea4e245424::t_17aefa35ae392f 4
+server/store/devices.ts
+  s_a761ea4e245424::t_a1ebac4d555fd4 43-55,73
+tests/fixtures/v12.sql
+  s_a761ea4e245424::t_584923f9874623 1-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c1d79ec806d21756dd2c9a714f4b7e4afae639cb",
+  "prompts": {},
+  "sessions": {
+    "s_a761ea4e245424": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "05e33327-af26-4175-bb71-b086d27eef0a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
