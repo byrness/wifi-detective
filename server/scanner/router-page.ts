@@ -26,17 +26,21 @@ export async function readRouterPage(ip: string, openPorts: OpenPort[], lookup: 
     if ((await withTimeout(lookup(page.hostname)).catch((): string[] => [])).includes(ip)) return null;
 
     // It may have sent us to a website instead, so make sure the router has this page itself
+    const name = page.hostname;
     page.hostname = ip;
     page.username = page.password = "";
-    const { status } = await ask(page.href);
+    const { status } = await ask(page.href, name);
     return (status >= 200 && status < 300) || status === 401 ? page.href : null;
   } catch {
     return null;
   }
 }
 
-/** Only looks at how the router answers. Nothing is sent, so it doesn't matter that its certificate can't be checked. */
-function ask(url: string): Promise<{ status: number; location?: string }> {
+/**
+ * Only looks at how the router answers. Over HTTPS its certificate has to be valid for `name`, so a router that made its
+ * own keeps the ordinary link.
+ */
+function ask(url: string, name?: string): Promise<{ status: number; location?: string }> {
   return new Promise((resolve, reject) => {
     const options = { agent: false as const, signal: AbortSignal.timeout(TIMEOUT_MS) };
     const answered = (res: http.IncomingMessage) => {
@@ -44,7 +48,7 @@ function ask(url: string): Promise<{ status: number; location?: string }> {
       resolve({ status, location: status >= 300 && status < 400 ? res.headers.location : undefined });
       res.destroy();
     };
-    const req = url.startsWith("https:") ? https.get(url, { ...options, rejectUnauthorized: false }, answered) : http.get(url, options, answered);
+    const req = url.startsWith("https:") ? https.get(url, { ...options, servername: name }, answered) : http.get(url, options, answered);
     req.on("error", reject);
   });
 }

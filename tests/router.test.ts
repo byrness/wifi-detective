@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { readRouterPage } from "../server/scanner/router-page.ts";
 import { routerPage } from "../shared/router.ts";
 import type { OpenPort } from "../shared/types.ts";
-import { device, network, ports } from "./helpers.ts";
+import { device, network, ports, tempDir } from "./helpers.ts";
 
 const page = (openPorts: OpenPort[], over = {}) => routerPage({ network: network(over), devices: [device({ openPorts: ports(80, 443) }), device({ isGateway: true, openPorts })] });
 
@@ -46,6 +50,16 @@ describe("a router that sends you to a name", () => {
     status = 200;
     assert.equal(await find(missing), `http://${IP}:${target}/index.html`);
     assert.equal(await find(async () => ["203.0.113.1"]), `http://${IP}:${target}/index.html`);
+  });
+
+  test("isn't linked by address when its certificate can't be trusted", async () => {
+    const dir = tempDir();
+    const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")];
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", "-subj", "/CN=router.example"], { stdio: "ignore" });
+    const secure = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (_req, res) => res.end());
+    location = `https://router.example:${await listen(secure)}/`;
+    assert.equal(await find(missing), null);
+    secure.close();
   });
 
   test("keeps the ordinary link when the name works", async () => {
