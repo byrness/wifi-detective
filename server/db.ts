@@ -300,6 +300,10 @@ const MIGRATIONS: (string | Migration)[] = [
   DELETE FROM privileged_requests;
   ALTER TABLE privileged_requests ADD COLUMN network_id TEXT REFERENCES networks(id) ON DELETE CASCADE;
   `,
+
+  /* 13: devices a scan listed that gave no sign of being there */ `
+  ALTER TABLE observations ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

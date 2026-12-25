@@ -40,6 +40,19 @@ export function knownDevices(networkId: string | null): Record<string, KnownDevi
   return out;
 }
 
+/** Devices that answered pings in most of their last few scans, so it means something when they don't. */
+export function answerPings(): Set<string> {
+  const rows = db()
+    .prepare(
+      `SELECT mac FROM
+         (SELECT o.mac, o.ttl, ROW_NUMBER() OVER (PARTITION BY o.mac ORDER BY s.finished_at DESC) AS n
+          FROM observations o JOIN scans s ON s.id = o.scan_id WHERE NOT o.quiet)
+       WHERE n <= 10 GROUP BY mac HAVING COUNT(ttl) * 2 > COUNT(*)`,
+    )
+    .all() as Row[];
+  return new Set(rows.map((r) => r.mac as string));
+}
+
 /** A device's record on one network. A device new to the network starts with the trust and nickname it has elsewhere. */
 export function upsertNetworkDevice(networkId: string, k: KnownDevice, needsReview: boolean) {
   db()
@@ -57,7 +70,7 @@ export function upsertDevice(k: KnownDevice) {
       `INSERT INTO devices (mac, first_seen, last_seen, last_ip, trusted, nickname, hostname, upnp_name)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (mac) DO UPDATE SET
-         last_seen = excluded.last_seen, last_ip = excluded.last_ip,
+         last_seen = MAX(devices.last_seen, excluded.last_seen), last_ip = excluded.last_ip,
          hostname = COALESCE(excluded.hostname, devices.hostname),
          upnp_name = COALESCE(excluded.upnp_name, devices.upnp_name)`,
     )

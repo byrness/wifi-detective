@@ -45,6 +45,8 @@ interface Spec {
   replies?: [strength: "strong" | "fair" | "weak", reading: string];
   /** Scans (by number) it was seen in; all of them if missing */
   seen?: (scan: number) => boolean;
+  /** Scans it was listed in without replying */
+  quiet?: (scan: number) => boolean;
   /** Ports by scan number, for issues that come and go */
   portsAt?: (scan: number) => OpenPort[];
 }
@@ -61,7 +63,7 @@ const HOME: Spec[] = [
   { mac: "00:00:5e:00:53:10", last: 40, host: "nas", vendor: "Example Storage", nickname: "Photo storage", trusted: true, link: "cable", ttl: 64, mdns: ["_smb._tcp"], portsAt: (s) => [p(443, "HTTPS"), p(445, "SMB"), ...(s >= 4 ? [p(21, "FTP", { product: "vsftpd", version: "3.0.5", source: "nmap" as const })] : [])] },
   { mac: "00:00:5e:00:53:11", last: 50, host: "family-pc", vendor: "Example Computers", trusted: true, link: "cable", ttl: 128, os: "Windows", portsAt: (s) => [p(445, "SMB"), ...(s < 7 ? [p(3389, "Remote Desktop")] : []), ...(s < 2 ? [p(5900, "VNC")] : [])] },
   { mac: "00:00:5e:00:53:12", last: 60, host: "smart-plug-2f", vendor: "Example IoT", nickname: "Lamp plug", trusted: true, link: [2, 2.4], ttl: 255, mdns: ["_hap._tcp"] },
-  { mac: "00:00:5e:00:53:13", last: 61, host: "game-console", vendor: "Example Games", trusted: true, link: [5, 5], ttl: 64 },
+  { mac: "00:00:5e:00:53:13", last: 61, host: "game-console", vendor: "Example Games", trusted: true, link: [5, 5], ttl: 64, quiet: (s) => s === 7 },
   { mac: "e6:00:5e:00:53:14", last: 77, ttl: 64, seen: (s) => s === 7 },
   { mac: "c2:00:5e:00:53:15", last: 80, host: "tablet", nickname: "Kitchen tablet", trusted: true, ttl: 64, seen: (s) => s < 6 && s !== 3 },
 ];
@@ -125,7 +127,8 @@ function record(specs: Spec[], scan: number, when: string, cidrBase: string, rou
         netbiosName: null,
         snmp: null,
         firstSeen: k?.seenHere ? k.firstSeen : when,
-        lastSeen: when,
+        lastSeen: s.quiet?.(scan) && k?.seenHere ? k.lastSeen : when,
+        mayBeOffline: s.quiet?.(scan),
         trusted: s.trusted ?? false,
         nickname: s.nickname ?? null,
         isNew: !k?.seenHere || k.review === "needed",
@@ -135,7 +138,7 @@ function record(specs: Spec[], scan: number, when: string, cidrBase: string, rou
   const { findings, score } = analyze([], net, devices, store.hasPriorScanOn(identity));
   for (const d of devices) d.riskScore = deviceRiskScore(d.mac, findings);
   const knownNow: Record<string, KnownDevice> = Object.fromEntries(
-    devices.map((d) => [d.mac, { mac: d.mac, firstSeen: known[d.mac]?.firstSeen ?? when, lastSeen: when, lastIp: d.ip, trusted: d.trusted, nickname: d.nickname, hostname: d.hostname, upnpName: d.upnp?.friendlyName ?? null }]),
+    devices.map((d) => [d.mac, { mac: d.mac, firstSeen: known[d.mac]?.firstSeen ?? when, lastSeen: d.lastSeen, lastIp: d.ip, trusted: d.trusted, nickname: d.nickname, hostname: d.hostname, upnpName: d.upnp?.friendlyName ?? null }]),
   );
   const started = new Date(Date.parse(when) - 41_000).toISOString();
   store.recordScan(

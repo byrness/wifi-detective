@@ -117,6 +117,7 @@ export function DevicesPanel({
                           ? "Your router"
                           : (shortVendor(d.vendor) ?? (d.randomizedMac ? "Private MAC address" : "Unknown manufacturer"))}
                     </span>
+                    {d.mayBeOffline && <span className="shrink-0">· Didn’t reply, may be offline</span>}
                     {d.link && !d.offline && (
                       <span className={cx("shrink-0", hasWeakSignal(d) && "text-amber-700 dark:text-amber-400")}>· {linkText(d.link)}</span>
                     )}

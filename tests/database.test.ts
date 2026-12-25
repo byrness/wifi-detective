@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 
-const LATEST = 12;
+const LATEST = 13;
 const TABLES = ["devices", "scans", "observations", "services", "script_results", "findings"];
 
 /** The module keeps one database open, so every test loads its own copy. */
@@ -51,7 +51,7 @@ async function open(dir: string) {
 }
 
 describe("upgrading", () => {
-  for (const from of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+  for (const from of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
     test(`version ${from} keeps every row and backs up the original`, async () => {
       const dir = oldData(from);
       const file = path.join(dir, "wifi-detective.db");
@@ -61,12 +61,13 @@ describe("upgrading", () => {
       const after = read(file, rows);
       // Version 1 had no protocol column for script results; everything it recorded was TCP. Version 4 added a
       // network to each scan, which the store fills in when it opens, and when each device's trust last changed.
-      // Versions 6 and 9 added columns that start empty.
+      // Versions 6 and 9 added columns that start empty, and
+      // version 13 one that starts at 0.
       const expected = {
         ...before,
         devices: before.devices!.map((r) => ({ updated_at: null, kind: null, note: null, ...r })),
         scans: before.scans!.map((r) => ({ network_id: null, ...r })),
-        observations: before.observations!.map((r) => ({ ipv6_json: null, link_json: null, ...r })),
+        observations: before.observations!.map((r) => ({ ipv6_json: null, link_json: null, quiet: 0, ...r })),
         services: before.services!.map((r) => ({ ipv6: null, ...r })),
         findings: before.findings!.map((r) => ({ basis: null, subject: null, ...r })),
         script_results: before.script_results!.map((r) => ({ proto: "tcp", ...r })),
