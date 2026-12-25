@@ -1,0 +1,29 @@
+shared/types.ts
+  s_a761ea4e245424::t_18535c269c48d4 29-30
+shared/router.ts
+  s_a761ea4e245424::t_18535c269c48d4 10-11
+server/scanner/scan.ts
+  s_a761ea4e245424::t_18535c269c48d4 12,110-112,149
+  s_a761ea4e245424::t_14fe0a9a177ced 150
+tests/router.test.ts
+  s_a761ea4e245424::t_18535c269c48d4 2-5,24-65
+server/scanner/router-page.ts
+  s_a761ea4e245424::t_17e5d13b04b130 26
+  s_a761ea4e245424::t_18535c269c48d4 1-25,27-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8c37fce9b70c511ad20f3080aeea9ac5b383ede4",
+  "prompts": {},
+  "sessions": {
+    "s_a761ea4e245424": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "05e33327-af26-4175-bb71-b086d27eef0a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
