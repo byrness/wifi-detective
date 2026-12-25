@@ -9,6 +9,7 @@ import { nmapVersionScan, applyNmap } from "./nmap.ts";
 import { analyze, arpAnomalies, classifyDevice, deviceRiskScore } from "./analyze.ts";
 import { findIpv6, ipv6Status, mergeIpv6Ports, scanIpv6Ports } from "./ipv6.ts";
 import { readPortForwards } from "./upnp.ts";
+import { readRouterPage } from "./router-page.ts";
 import { isRandomizedMac, mapLimit } from "./util.ts";
 import { readWifiName } from "./wifi-name.ts";
 import { readRouter, type LoginSource } from "../routers/index.ts";
@@ -106,6 +107,9 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
     report("ports", 50 + (done / total) * 22, `Checking common services — ${done}/${total} probes`),
   );
 
+  // Runs alongside the remaining checks. It never fails the scan
+  const routerPage = net.gateway ? readRouterPage(net.gateway, openPorts.get(net.gateway) ?? []) : null;
+
   // Services can be open over IPv6 alone, where an IPv4 scan never sees them
   const targets6 = new Map([...(neighbors6?.addresses ?? [])].filter(([mac]) => mac !== net.mac && byMac.has(mac)));
   const openPorts6 = await scanIpv6Ports(targets6, net.interface, (done, total) =>
@@ -141,6 +145,8 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
     }
     if (details) net.routerDetails = { model: details.model, readAt: details.links && details.readAt, estimated: details.estimate, note: details.note };
   }
+
+  net.routerPage = await routerPage;
 
   report("analyze", 96, "Analyzing risks…");
   await stayed(); // nothing after this waits, so it can't move before the result is saved

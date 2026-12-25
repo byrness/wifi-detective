@@ -26,6 +26,8 @@ export interface NetworkInfo {
   ipv6?: { enabled: boolean; /** This Mac has an address that works on the internet, so devices here can too */ global: boolean };
   /** Ports the router forwards from the internet, as it lists them over UPnP. Null if it didn't give a list */
   portForwards?: PortForward[] | null;
+  /** Where the router's settings page really is, when its usual address leads to a name this Mac can't look up */
+  routerPage?: string | null;
   /** Set when the router is a model that lists how its devices are connected. readAt is null if the list couldn't be read */
   routerDetails?: {
     model: string;
