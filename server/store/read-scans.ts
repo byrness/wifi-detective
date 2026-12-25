@@ -87,19 +87,26 @@ function rowToDevice(o: Row, seenAt: string, k: KnownDevice | undefined, openPor
   };
 }
 
-/** Devices this network has seen before that aren't in the given list, as they were when last seen. */
-function offlineDevices(networkId: string | null, known: Record<string, KnownDevice>, present: Set<string>): Device[] {
+/** Looks up devices as they were in the last scan they answered, or the last that listed them if they never have. */
+function lastFound(networkId: string | null): (k: KnownDevice) => Device | null {
   const last = db().prepare(
     `SELECT o.*, s.finished_at FROM observations o JOIN scans s ON s.id = o.scan_id
-     WHERE o.mac = ? AND s.network_id IS ? ORDER BY s.finished_at DESC LIMIT 1`,
+     WHERE o.mac = ? AND s.network_id IS ? ORDER BY o.quiet, s.finished_at DESC LIMIT 1`,
   );
+  return (k) => {
+    const o = last.get(k.mac, networkId) as Row | undefined;
+    return o ? rowToDevice(o, o.quiet ? k.lastSeen : (o.finished_at as string), k, servicesFor(o.scan_id as string).get(k.mac) ?? [], []) : null;
+  };
+}
+
+/** Devices this network has seen before that aren't in the given list, as they were when last seen. */
+function offlineDevices(networkId: string | null, known: Record<string, KnownDevice>, present: Set<string>): Device[] {
+  const find = lastFound(networkId);
   const out: Device[] = [];
   for (const k of Object.values(known)) {
     if (!k.seenHere || present.has(k.mac)) continue;
-    const o = last.get(k.mac, networkId) as Row | undefined;
-    if (!o) continue;
-    const ports = servicesFor(o.scan_id as string).get(k.mac) ?? [];
-    out.push({ ...rowToDevice(o, o.finished_at as string, k, ports, []), isNew: k.review === "needed" && !k.trusted, isSelf: false, isGateway: false, offline: true });
+    const d = find(k);
+    if (d) out.push({ ...d, isNew: k.review === "needed" && !k.trusted, isSelf: false, isGateway: false, offline: true });
   }
   return out.sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
 }
@@ -159,9 +166,14 @@ export function readLastScan(networkId: string | null): ScanResult | null {
   const nmapUsed = !!s.nmap_used;
   const known = knownDevices(networkId);
   const services = servicesFor(scanId);
-  const devices = (db().prepare("SELECT * FROM observations WHERE scan_id = ?").all(scanId) as Row[]).map((o) =>
-    rowToDevice(o, finishedAt, known[o.mac as string], services.get(o.mac as string) ?? [], []),
-  );
+  const find = lastFound(networkId);
+  const devices = (db().prepare("SELECT * FROM observations WHERE scan_id = ?").all(scanId) as Row[]).map((o) => {
+    const k = known[o.mac as string];
+    const d = rowToDevice(o, finishedAt, k, services.get(o.mac as string) ?? [], []);
+    // It was listed but didn't answer, so show what's known from when it did, apart from how well it was connected
+    const found = o.quiet && k ? find(k) : null;
+    return found ? { ...found, ip: d.ip, isNew: d.isNew, link: undefined, mayBeOffline: true } : d;
+  });
   const offline = offlineDevices(networkId, known, new Set(devices.map((d) => d.mac)));
 
   // Trusting a device dismisses its "new/unidentified device" findings, and reviewing it dismisses "new"
@@ -251,7 +263,7 @@ const DAY = 86_400_000;
 export function deviceTimeline(networkId: string, mac: string): DeviceTimeline | null {
   const rows = db()
     .prepare(
-      `SELECT s.id, s.finished_at, o.ip, o.is_new FROM scans s LEFT JOIN observations o ON o.scan_id = s.id AND o.mac = ?
+      `SELECT s.id, s.finished_at, o.ip, o.is_new FROM scans s LEFT JOIN observations o ON o.scan_id = s.id AND o.mac = ? AND NOT o.quiet
        WHERE s.kind = 'network' AND s.network_id = ? AND s.network_json IS NOT NULL ORDER BY s.finished_at`,
     )
     .all(mac, networkId) as Row[];

@@ -39,7 +39,7 @@ Free and open source, under the [MIT license](LICENSE).
   <img src="docs/screenshots/devices-light.png" alt="The Devices page listing each device with its type, address, open ports and whether it's trusted">
 </picture>
 
-**Devices** shows everything that answered, sorted by type, with its open ports and whether you've marked it as trusted. Devices that have gone offline are listed too.
+**Devices** shows everything that answered, sorted by type, with its open ports and whether you've marked it as trusted. Devices that have gone offline are listed too, and one that was there a few minutes ago but didn't reply is marked “may be offline”.
 
 </td>
 </tr>
@@ -293,7 +293,7 @@ flowchart TB
 
 1. **Read the network:** find the router, subnet, DNS servers and Wi-Fi settings using macOS commands. Then confirm macOS allows access to the local network, and stop if it doesn't.
 2. **Listen:** collect Bonjour and UPnP announcements. This comes first because replies are easy to miss once the ping sweep starts.
-3. **Sweep:** ping every address (at most a /24, so 254 hosts), then read the ARP table to match IP addresses to MAC addresses. Then ask IPv6 devices to answer, and match their addresses the same way.
+3. **Sweep:** ping every address (at most a /24, so 254 hosts), then read the ARP table to match IP addresses to MAC addresses. Then ask IPv6 devices to answer, and match their addresses the same way. macOS remembers a device for a few minutes after it leaves, so any that nothing was heard from are tried up to three more times, a couple of seconds apart. Many devices ignore pings, but they all have to answer ARP, so that's what decides. One that stays silent is kept in the list, marked “may be offline”, because it could just be asleep.
 4. **Identify:** look up names, manufacturers and NetBIOS and SNMP replies.
 5. **Check ports:** try about 30 common TCP ports on each device. Devices with an IPv6 address are tried over that too. If nmap is installed, it then identifies the software on the open ones.
 6. **Analyze:** classify each device, apply the risk rules and calculate the score.

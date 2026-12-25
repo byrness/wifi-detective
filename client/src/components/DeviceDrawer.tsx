@@ -102,7 +102,7 @@ export function DeviceDrawer({
       </>,
     ]);
   facts.push(["First seen", `${new Date(d.firstSeen).toLocaleString()} (${timeAgo(d.firstSeen)})`]);
-  if (d.offline) facts.push(["Last seen", `${new Date(d.lastSeen).toLocaleString()} (${timeAgo(d.lastSeen)})`]);
+  if (d.offline || d.mayBeOffline) facts.push(["Last seen", `${new Date(d.lastSeen).toLocaleString()} (${timeAgo(d.lastSeen)})`]);
   const listed = new Set([...findings, ...accepted].map((f) => f.id));
 
   return (
@@ -158,8 +158,10 @@ export function DeviceDrawer({
             </div>
           )}
           <p className={cx("mt-0.5", muted)}>{d.isSelf ? "This computer" : KIND_LABEL[d.kind]}
-            {d.offline && `, last seen ${timeAgo(d.lastSeen)}`}
+            {d.mayBeOffline && ", may be offline"}
+            {(d.offline || d.mayBeOffline) && `, last seen ${timeAgo(d.lastSeen)}`}
           </p>
+          {d.mayBeOffline && <p className="mt-2">It didn’t reply to the latest scan, but was on the network recently. It may be off, asleep or out of range. Details are from the last time it answered.</p>}
         </div>
         <IconButton onClick={onClose} aria-label="Close">
           <X size={18} />

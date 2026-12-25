@@ -1,7 +1,7 @@
 import { usageHistory } from "../shared/usage.ts";
 import { getDb, tx } from "./db.ts";
 import { NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
-import { knownDevices, upsertDevice, upsertNetworkDevice } from "./store/devices.ts";
+import { answerPings, knownDevices, upsertDevice, upsertNetworkDevice } from "./store/devices.ts";
 import { dhcpStatus, writeDhcpCheck } from "./store/dhcp.ts";
 import { readHealth } from "./store/health.ts";
 import { importLegacyJson } from "./store/legacy.ts";
@@ -46,6 +46,8 @@ export const store = {
   knownOn(identity: NetworkIdentity) {
     return knownDevices(findNetwork(identity));
   },
+  /** Devices that usually answer pings, on any network */
+  answerPings,
   hasPriorScanOn(identity: NetworkIdentity) {
     const found = findNetwork(identity);
     return !!found && latestNetworkScanId(found) !== null;

@@ -14,6 +14,7 @@ import { isRandomizedMac, mapLimit } from "./util.ts";
 import { readWifiName } from "./wifi-name.ts";
 import { readRouter, type LoginSource } from "../routers/index.ts";
 import { routerLogins } from "../router-logins.ts";
+import { findQuiet, readLastReplies } from "./quiet.ts";
 import { estimateLinks } from "./replies.ts";
 import { routerName, store, type KnownDevice, type NetworkIdentity } from "../store.ts";
 import type { Device, OpenPort, NewScan, ScanProgress } from "../../shared/types.ts";
@@ -116,6 +117,25 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
     report("ports", 72 + (done / total) * 8, `Checking common services over IPv6 — ${done}/${total} probes`),
   );
 
+  // The ARP table still lists devices that have just left, so make sure of any that nothing has been heard from
+  const usuallyReply = store.answerPings();
+  const suspects = [...byMac]
+    .map(([mac, ip]) => ({ mac, ips: [...new Set([ip, ...arp.filter((e) => e.mac === mac).map((e) => e.ip)])], answersPings: usuallyReply.has(mac) }))
+    .filter(
+      ({ mac, ips }) =>
+        mac !== net.mac &&
+        !neighbors6?.answered.has(mac) &&
+        !openPorts6.get(mac)?.length &&
+        !ips.some((ip) => ip === net.gateway || ttls.has(ip) || mdns.has(ip) || ssdp.has(ip) || nb.has(ip) || snmp.has(ip) || openPorts.get(ip)?.length),
+    );
+  if (suspects.length) report("quiet", 80, `Checking again for ${suspects.length} quiet device(s)…`);
+  const pingAgain = async (ips: string[]) => {
+    const extra = await pingSweep(ips, () => {});
+    for (const [ip, ttl] of extra) ttls.set(ip, ttl);
+    return extra;
+  };
+  const quiet = await findQuiet(suspects, started, pingAgain, () => readLastReplies(net.interface));
+
   // nmap (optional): identify exact software versions on the ports we found open
   const targets = new Map([...openPorts].map(([ip, ports]) => [ip, ports.map((p) => p.port)]));
   const withPorts = [...targets.values()].filter((p) => p.length).length;
@@ -166,6 +186,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
     const vendor = lookupVendor(mac);
     const ports = mergeIpv6Ports(openPorts.get(ip) ?? [], openPorts6.get(mac) ?? []);
     const ttl = isSelf ? null : (ttls.get(ip) ?? null);
+    const lastSeen = quiet.has(mac) && k?.seenHere ? k.lastSeen : now;
     const base = {
       mac,
       ip,
@@ -200,7 +221,8 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
       netbiosName: nb.get(ip) ?? null,
       snmp: snmp.get(ip) ?? null,
       firstSeen: k?.seenHere ? k.firstSeen : now,
-      lastSeen: now,
+      lastSeen,
+      mayBeOffline: quiet.has(mac),
       trusted: k?.trusted ?? isSelf,
       nickname: k?.nickname ?? null,
       note: k?.note ?? null,
@@ -209,7 +231,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
     known[mac] = {
       mac,
       firstSeen: k?.firstSeen ?? now,
-      lastSeen: now,
+      lastSeen,
       lastIp: ip,
       trusted: base.trusted,
       nickname: base.nickname,

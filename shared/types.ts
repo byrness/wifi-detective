@@ -118,6 +118,8 @@ export interface Device {
   isNew: boolean;
   /** It didn't answer the latest scan. What's shown is from the last scan that found it */
   offline?: boolean;
+  /** The latest scan listed it, but only because macOS remembered it: it didn't reply. What's shown is from the last scan it answered */
+  mayBeOffline?: boolean;
   riskScore: number;
 }
 

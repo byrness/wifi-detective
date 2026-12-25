@@ -79,9 +79,10 @@ export function buildReport(view: NetworkView, network: NetworkSummary, hideName
     KIND_LABEL[d.kind],
     ...(hideNames ? [] : [d.ip, d.mac, d.vendor ?? "", d.note ?? ""]),
     d.isSelf ? "Not checked" : ports(d),
-    d.offline ? `Not answering, last seen ${when(d.lastSeen)}` : d.trusted ? "Trusted" : "Not trusted",
+    d.offline ? `Not answering, last seen ${when(d.lastSeen)}` : d.mayBeOffline ? `May be offline, last seen ${when(d.lastSeen)}` : d.trusted ? "Trusted" : "Not trusted",
   ]);
 
+  const unsure = scan.devices.filter((d) => d.mayBeOffline).length;
   const deviceAt = (ip: string) => scan.devices.find((d) => d.ip === ip);
   const forwards = net.portForwards?.filter((p) => p.enabled);
   const facts: [string, string][] = [
@@ -119,7 +120,7 @@ h1{font-size:1.7rem;margin:0}h2{font-size:1.2rem;margin:2.5rem 0 .75rem}h3{font-
 <body>
 <h1>${esc(heading)}</h1>
 <p class="meta">Scanned ${esc(when(scan.finishedAt))}. Report made ${esc(when(now.toISOString()))} by Wi-Fi Detective.${hideNames ? " Names and addresses have been left out." : " This describes a home network in detail, so share it with care."}</p>
-<p class="score"><b>Security score: ${scan.score} out of 100.</b> ${scan.devices.length} devices answered.</p>
+<p class="score"><b>Security score: ${scan.score} out of 100.</b> ${scan.devices.length - unsure} devices answered${unsure ? `, and ${unsure} more may be offline` : ""}.</p>
 <h2>Findings</h2>
 ${scan.findings.length ? `<ul>${scan.findings.map(finding).join("")}</ul>` : "<p>No risky services or suspicious devices found.</p>"}
 ${scan.acceptedFindings.length ? `<h2>Accepted findings</h2><p>The owner chose to live with these. They don't count toward the score.</p><ul>${scan.acceptedFindings.map(finding).join("")}</ul>` : ""}
