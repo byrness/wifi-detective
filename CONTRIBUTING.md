@@ -82,7 +82,8 @@ Some routers list how well they hear each device. An **adapter** reads that list
 
 Its list can be read if it's on a page that:
 
-- opens over plain `http://` without signing in, or
+- opens over plain `http://` without signing in,
+- opens over HTTPS without signing in, at a name the router sends you to and has a valid certificate for (`meraki-mx.ts` is an example, using `redirect` and `getNamed`), or
 - opens after signing in with the router's own password, over HTTPS (see [Routers that need a password](#routers-that-need-a-password))
 
 If it isn't, the app can still estimate connections (see below).

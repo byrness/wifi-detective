@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { setDataDir } from "../server/db.ts";
 import type { RouterAdapter } from "../server/routers/adapter.ts";
-import { routerClient } from "../server/routers/client.ts";
+import { routerClient, type NamedOverrides } from "../server/routers/client.ts";
 import { ADAPTERS, readRouter } from "../server/routers/index.ts";
 import { store } from "../server/store.ts";
 import { hasWeakSignal, linkText } from "../shared/signal.ts";
@@ -12,17 +16,23 @@ import type { DeviceLink } from "../shared/types.ts";
 import { device, network, ROUTER, tempDir } from "./helpers.ts";
 import { asusSample } from "./routers/asus.ts";
 import { attBgw320Sample, entry } from "./routers/att-bgw320.ts";
+import { merakiMxSample, port as internetPort, statusPage } from "./routers/meraki-mx.ts";
 import { mac, type RouterSample } from "./routers/sample.ts";
 import { tplinkDecoSample } from "./routers/tplink-deco.ts";
 
 /** Add your router's sample here */
-const SAMPLES: RouterSample[] = [attBgw320Sample, tplinkDecoSample, asusSample];
+const SAMPLES: RouterSample[] = [attBgw320Sample, tplinkDecoSample, asusSample, merakiMxSample];
 
 // A stand-in router, so nothing here touches a real network
 type Reply = (res: http.ServerResponse) => void;
 let pages = new Map<string, string | Reply>();
 let asked: string[] = [];
 let port: number;
+let namedPages: Record<string, string> = {};
+let hosts: (string | undefined)[] = [];
+let secure: https.Server;
+let named: NamedOverrides;
+const listen = (s: http.Server | https.Server) => new Promise<number>((ready) => s.listen(0, "127.0.0.1", () => ready((s.address() as AddressInfo).port)));
 const server = http.createServer((req, res) => {
   asked.push(`${req.method} ${req.url}`);
   const page = pages.get(req.url!);
@@ -30,15 +40,45 @@ const server = http.createServer((req, res) => {
   else if (page === undefined) res.writeHead(404).end("Not found");
   else res.end(page);
 });
-before(() => new Promise<void>((ready) => server.listen(0, "127.0.0.1", () => ((port = (server.address() as AddressInfo).port), ready()))));
+const dir = tempDir();
+before(async () => {
+  const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")];
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", "-subj", `/CN=${merakiMxSample.named!.name}`], { stdio: "ignore" });
+  const ca = fs.readFileSync(cert);
+  secure = https.createServer({ key: fs.readFileSync(key), cert: ca }, (req, res) => {
+    asked.push(`${req.method} https ${req.url}`);
+    hosts.push(req.headers.host);
+    const page = namedPages[req.url!];
+    if (page === undefined) res.writeHead(404).end("Not found");
+    else res.end(page);
+  });
+  port = await listen(server);
+  named = { port: await listen(secure), ca };
+});
 after(() => {
-  server.close();
-  server.closeAllConnections();
+  for (const s of [server, secure]) {
+    s.close();
+    s.closeAllConnections();
+  }
 });
 beforeEach(() => void (asked = []));
-const read = (p: Record<string, string | Reply>, options: { limitMs?: number; adapters?: RouterAdapter[] } = {}) => {
-  pages = new Map(Object.entries(p));
-  return readRouter("127.0.0.1", { port, limitMs: 5000, ...options });
+type Shown = Pick<RouterSample, "named"> & { pages: Record<string, string | Reply> };
+const show = (s: Shown) => {
+  pages = new Map(Object.entries(s.pages));
+  if (s.named) pages.set(s.named.sentFrom, (res) => res.writeHead(307, { Location: s.named!.sentTo }).end());
+  namedPages = s.named?.pages ?? {};
+};
+const readSample = (s: Shown, options: { limitMs?: number; adapters?: RouterAdapter[] } = {}) => {
+  show(s);
+  return readRouter("127.0.0.1", { port, named, limitMs: 5000, ...options });
+};
+const read = (p: Record<string, string | Reply>, options?: Parameters<typeof readSample>[1]) => readSample({ pages: p }, options);
+/** Shows only the page about its line, or everything else too */
+const showLine = (s: RouterSample, text: string | null, about = false) => {
+  const page = text === null ? {} : { [s.line!.page]: text };
+  const own = about ? s.pages : {};
+  show(s.named ? { pages: own, named: { ...s.named, pages: page } } : { pages: { ...own, ...page } });
+  return routerClient("127.0.0.1", port, AbortSignal.timeout(5000), named);
 };
 const signIn = "<html><title>Sign in</title><form><input type=password></form></html>";
 
@@ -51,18 +91,19 @@ for (const s of SAMPLES) {
     const only = { adapters: [s.adapter] };
 
     test("gives its model and how each connected device is linked", async () => {
-      const d = await read(s.pages, only);
+      const d = await readSample(s, only);
       assert.equal(d?.model, s.model);
       assert.deepEqual(d!.links && Object.fromEntries(d!.links), s.devices);
       assert.equal(d!.estimate, s.devices === null);
       if (d!.estimate) assert.ok(d!.note?.text, "estimates come with a note");
-      assert.deepEqual([...new Set(asked)].sort(), Object.keys(s.pages).map((p) => `GET ${p}`).sort(), "the sample has every page it reads, and no more");
+      assert.deepEqual([...new Set(asked)].sort(), [...Object.keys(s.pages).map((p) => `GET ${p}`), ...(s.named ? [`GET ${s.named.sentFrom}`, ...Object.keys(s.named.pages).map((p) => `GET https ${p}`)] : [])].sort(), "the sample has every page it reads, and no more");
     });
 
     test("leaves other routers alone", async () => {
       assert.equal(await read({}, only), null);
       for (const text of ["", signIn]) assert.equal(await read(Object.fromEntries(Object.keys(s.pages).map((p) => [p, text])), only), null);
-      for (const other of SAMPLES) if (other !== s) assert.equal(await read(other.pages, only), null, other.adapter.name);
+      for (const other of SAMPLES) if (other !== s) assert.equal(await readSample(other, only), null, other.adapter.name);
+      if (s.named) for (const text of ["", signIn, "[]", "{}"]) assert.equal(await readSample({ ...s, named: { ...s.named, pages: Object.fromEntries(Object.keys(s.named.pages).map((p) => [p, text])) } }, only), null);
     });
 
     if (s.devices) test("says it couldn't read a list that's missing or has changed", async () => {
@@ -86,11 +127,8 @@ for (const s of SAMPLES) {
     test("reads its line to the provider, if it says it can, and never from half a page", async () => {
       assert.equal(!!s.line, !!s.adapter.line, "an adapter that reads the line needs a sample of its page");
       if (!s.line) return;
-      const { page, text, reading } = s.line;
-      const from = (shown: string | null) => {
-        pages = new Map(shown === null ? [] : [[page, shown]]);
-        return s.adapter.line!.read(routerClient("127.0.0.1", port, AbortSignal.timeout(5000)));
-      };
+      const { text, reading } = s.line;
+      const from = (shown: string | null) => s.adapter.line!.read(showLine(s, shown));
       assert.deepEqual(await from(text), reading);
       for (const none of [null, "", signIn]) assert.equal(await from(none), null);
       for (let part = 0.05; part < 1; part += 0.05) {
@@ -102,11 +140,8 @@ for (const s of SAMPLES) {
     test("reads its data totals, if it says it can, and never from half a page", async () => {
       assert.equal(!!s.line?.traffic, !!s.adapter.line?.readTraffic, "an adapter that counts data needs a sample of it");
       if (!s.line?.traffic) return;
-      const { page, text, traffic } = s.line;
-      const from = (shown: string | null, about = true) => {
-        pages = new Map([...(about ? Object.entries(s.pages) : []), ...(shown === null ? [] : [[page, shown] as [string, string]])]);
-        return s.adapter.line!.readTraffic!(routerClient("127.0.0.1", port, AbortSignal.timeout(5000)));
-      };
+      const { text, traffic } = s.line;
+      const from = (shown: string | null, about = true) => s.adapter.line!.readTraffic!(showLine(s, shown, about));
       assert.deepEqual(await from(text), traffic);
       for (const none of [null, "", signIn]) assert.equal(await from(none), null);
       for (let part = 0.05; part < 1; part += 0.05) {
@@ -116,7 +151,7 @@ for (const s of SAMPLES) {
     });
 
     test("its sample has only made-up addresses", () => {
-      const text = [...Object.values(s.pages), s.line?.text].join("\n");
+      const text = [...Object.values(s.pages), ...Object.values(s.named?.pages ?? {}), s.line?.text].join("\n");
       for (const m of text.match(/\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi) ?? []) assert.match(m, /^00[:-]00[:-]5e[:-]00[:-]53/i, `${m} could be real. Use mac() from sample.ts`);
       for (const ip of text.match(/\b\d{1,3}(\.\d{1,3}){3}\b/g) ?? []) assert.match(ip, /^(192\.0\.2|198\.51\.100|203\.0\.113)\./, `${ip} could be real. Use 192.0.2.x`);
     });
@@ -127,6 +162,39 @@ test("AT&T BGW320: a Wi-Fi name can't pass for the band or signal", async () => 
   const tricky = entry(mac(2), "on", `Wi-Fi<br />2.4 GHz<br />Type: Home<br />Name: 5 GHz alt="Wi-Fi 5 bars"`);
   const d = await read({ ...attBgw320Sample.pages, "/cgi-bin/devices.ha": tricky });
   assert.deepEqual(d!.links!.get(mac(2)), { type: "wifi", band: "2.4 GHz", strength: null, reading: null });
+});
+
+describe("Meraki MX", () => {
+  const only = { adapters: [merakiMxSample.adapter] };
+  const site = merakiMxSample.named!;
+  const line = (page: string) => merakiMxSample.adapter.line!.read(showLine(merakiMxSample, page));
+
+  test("other Meraki devices, and names that aren't Meraki's, are left alone", async () => {
+    for (const model of ["MR46", "MS120", "MX", "MX75<b>"]) assert.equal(await readSample({ pages: {}, named: { ...site, pages: { "/index.json": statusPage({ model }) } } }, only), null, model);
+    asked = [];
+    for (const sentTo of ["https://router.example:8092/", "https://00005e005301.devices.meraki.direct.example/", site.sentTo.replace("https", "http"), "/login.html"]) assert.equal(await readSample({ pages: {}, named: { ...site, sentTo } }, only), null, sentTo);
+    assert.ok(!asked.some((a) => a.includes("https")), "nothing was asked at any of them");
+  });
+
+  test("its line is up if any internet port works, and each port is listed", async () => {
+    const [up, offline, unplugged] = [internetPort("Internet 1", true, true), internetPort("Internet 1", true, false), internetPort("Internet 2", false, false)];
+    assert.deepEqual(await line(statusPage({ inet: false, ports: [offline, unplugged] })), { up: false, errors: null, ports: [{ name: "Internet 1", state: "offline" }, { name: "Internet 2", state: "unplugged" }] });
+    assert.equal((await line(statusPage({ inet: false, ports: [up] })))!.up, true);
+    assert.deepEqual(await line(statusPage({ ports: [null, { name: "Internet 1" }] })), { up: true, errors: null, ports: [] });
+    assert.equal(await line(statusPage({ inet: "yes" })), null);
+  });
+});
+
+test("a page behind a name comes from the router itself, and only if its certificate is for that name", async () => {
+  const { name } = merakiMxSample.named!;
+  const client = () => routerClient("127.0.0.1", port, AbortSignal.timeout(5000), named);
+  namedPages = { "/ok": "Hello" };
+  hosts = [];
+  assert.equal(await client().getNamed({ name, port: 8092 }, "/ok"), "Hello");
+  assert.deepEqual(hosts, [`${name}:8092`]);
+  assert.equal(await client().getNamed({ name: "other.example", port: 8092 }, "/ok"), null);
+  assert.equal(await routerClient("127.0.0.1", port, AbortSignal.timeout(5000), { ...named, ca: [] as unknown as string }).getNamed({ name, port: 8092 }, "/ok"), null, "a certificate nobody vouches for");
+  assert.equal(hosts.length, 1, "nothing was sent to the others");
 });
 
 describe("whatever an adapter does", () => {

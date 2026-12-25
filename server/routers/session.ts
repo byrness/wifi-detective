@@ -1,5 +1,5 @@
 import type { RouterAdapter, RouterLogin, RouterSignIn } from "./adapter.ts";
-import type { RouterClient } from "./client.ts";
+import type { PageReader } from "./client.ts";
 import { CertificateChangedError, readCertificate, secureRequest, type SecureRouter } from "./secure.ts";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -17,7 +17,7 @@ export class SignInError extends Error {
 export type SigningIn = RouterAdapter & { signIn: RouterSignIn };
 
 /** Signs in, does one thing, and always signs out again, so no session is left open. */
-export async function withSession<T>(adapter: SigningIn, router: SecureRouter, login: RouterLogin, deadline: AbortSignal, use: (client: RouterClient) => Promise<T>): Promise<T> {
+export async function withSession<T>(adapter: SigningIn, router: SecureRouter, login: RouterLogin, deadline: AbortSignal, use: (client: PageReader) => Promise<T>): Promise<T> {
   const { signIn } = adapter;
   const within = (ms: number) => AbortSignal.any([deadline, AbortSignal.timeout(ms)]);
   let headers: Record<string, string>;

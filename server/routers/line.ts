@@ -47,7 +47,7 @@ export async function watchLine(gateway: string | null, options: Options = {}): 
     const { ip, model, line, before } = found;
     const signal = AbortSignal.timeout(limitMs);
     const after = await inTime(line.read(routerClient(ip, port, signal)), signal);
-    return { provider: line.provider, router: model, up: after?.up ?? null, newErrors: newErrors(before, after) };
+    return { provider: line.provider, router: model, up: after?.up ?? null, newErrors: newErrors(before, after), ...(after?.ports?.length && { ports: after.ports }) };
   };
 }
 
