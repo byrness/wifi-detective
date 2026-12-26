@@ -1,0 +1,50 @@
+CONTRIBUTING.md
+  s_a761ea4e245424::t_6f9822a4f36778 85-86
+server/routers/line.ts
+  s_a761ea4e245424::t_414d9e6110ddd1 50
+server/routers/meraki-mx.ts
+  s_a761ea4e245424::t_414d9e6110ddd1 1-58
+server/routers/adapter.ts
+  s_a761ea4e245424::t_414d9e6110ddd1 1-2,22,48-49,74-75
+server/routers/index.ts
+  s_a761ea4e245424::t_414d9e6110ddd1 5-6,11,40,47,49
+shared/slowdown.ts
+  s_a761ea4e245424::t_414d9e6110ddd1 48-55,67-68,83-84
+tests/routers/meraki-mx.ts
+  s_a761ea4e245424::t_6f9822a4f36778 1-28
+server/routers/session.ts
+  s_a761ea4e245424::t_414d9e6110ddd1 2,21
+shared/types.ts
+  s_a761ea4e245424::t_414d9e6110ddd1 344-345,352-360
+server/routers/client.ts
+  s_a761ea4e245424::t_414d9e6110ddd1 2,8-20,25-27,29-30,32-48,52-55,57-61,63-68,73,76-79,83,89-90
+tests/routers/sample.ts
+  s_a761ea4e245424::t_6f9822a4f36778 10-11
+tests/routers.test.ts
+  s_a761ea4e245424::t_6f9822a4f36778 2-3,5,7,11,19,24,31-35,43-57,59-62,65-81,94,99,105-106,130-131,143-144,154,167-198
+  s_a761ea4e245424::t_dbf00aad61b97b 199
+client/src/components/HealthPanel.tsx
+  s_a761ea4e245424::t_6f9822a4f36778 3
+  s_a761ea4e245424::t_414d9e6110ddd1 178,182
+README.md
+  s_a761ea4e245424::t_6f9822a4f36778 171,196,198
+tests/health.test.ts
+  s_a761ea4e245424::t_6f9822a4f36778 8,195-201
+  s_a761ea4e245424::t_57e8f624fb6dba 202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "72c7e8f5a3aa7f7b8b5168874232acb19c18738e",
+  "prompts": {},
+  "sessions": {
+    "s_a761ea4e245424": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "05e33327-af26-4175-bb71-b086d27eef0a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
