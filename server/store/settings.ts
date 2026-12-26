@@ -3,7 +3,7 @@ import { db } from "./sql.ts";
 import type { Settings, TrustScope } from "../../shared/types.ts";
 import type { Row } from "./sql.ts";
 
-const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, signalMinutes: 1, usageMinutes: 60, routerDetails: true, notifications: true, menuBar: false };
+const DEFAULTS: Settings = { trustScope: "shared", wifiNames: false, signalMinutes: 1, usageMinutes: 60, routerDetails: true, notifications: true, menuBar: false, updateChecks: true };
 
 export function settings(): Settings {
   const out = { ...DEFAULTS };

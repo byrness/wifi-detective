@@ -100,7 +100,9 @@ For Macs with Apple silicon, on macOS 13 or later.
    - Version 0.5.0 and older aren't signed with an Apple certificate, so macOS blocks them. To allow one, go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
 3. Run your first scan, and click **Allow** when macOS asks about finding devices on your local network. Without this, the app can't check anything, so it stops the scan and tells you.
 
-To update, download the new version and replace the old one. Your data is kept. The app doesn't check for updates itself.
+Versions after 0.5.0 update themselves. The app tells you when there's a new version, and nothing is downloaded until you click **Update**. Then restart when it suits you, or it installs when you quit. You can also choose **Wi-Fi Detective > Check for Updates…**, or turn the daily check off under **Settings > App updates**.
+
+To update version 0.5.0 or older, download the new version and replace the old one. Your data is kept either way.
 
 ## Run from source
 
@@ -280,6 +282,7 @@ flowchart TB
 
 - **Scanning stays in the main process,** so macOS links the local network permission to Wi-Fi Detective itself.
 - **It only scans while it's running.** Closing the window quits the app, unless you've chosen to keep it in the menu bar (`electron/tray.ts`). If a scan or a Health page test is running, quitting asks first, then stops any `ping` or nmap commands it started.
+- **It updates through Electron's own updater** (`electron/updates.ts`, with the steps in `server/updates.ts`). It reads `releases.json` from the newest published GitHub release. macOS only installs an update signed with the same Apple certificate, and never an older version. A copy run from source doesn't check.
 - **Only one copy runs at a time,** because two would share one database. Opening it again brings the first window forward.
 
 `pnpm app:build` packages it in five steps:
@@ -288,7 +291,7 @@ flowchart TB
 2. `electron/licenses.mjs` collects the license notices of everything bundled, and stops the build if one is missing.
 3. `electron/wifi-name/build.sh` compiles the Swift helper app that reads the Wi-Fi name. It's a separate app so that it alone can have Location access.
 4. [electron-builder](https://www.electron.build) puts these together with Electron. `electron/after-pack.mjs` then removes the camera, microphone, Bluetooth and audio capture entries that Electron adds, since the app uses none of them.
-5. The result is saved as a `.dmg` in `release/`. It isn't signed with an Apple certificate, so it's only for your own Mac. For a release, `electron/sign.sh` then signs it and has Apple check it.
+5. The result is saved as a `.dmg` in `release/`. It isn't signed with an Apple certificate, so it's only for your own Mac. For a release, `electron/sign.sh` then signs it and has Apple check it, and makes the `.zip` and `releases.json` that installed copies update from.
 
 ### What happens in a network scan
 
@@ -311,7 +314,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | Path | What it does |
 | --- | --- |
 | `client/src/` | React dashboard. `views.ts` lists its pages, and `api.ts` handles all communication with the server |
-| `electron/` | The Mac app: window, menus, menu bar icon, notifications, icon, license notices and packaging checks. `wifi-name/` is the helper that reads the Wi-Fi name |
+| `electron/` | The Mac app: window, menus, updates, menu bar icon, notifications, icon, license notices and packaging checks. `wifi-name/` is the helper that reads the Wi-Fi name |
 | `electron-builder.yml`, `vite.electron.config.ts` | How the Mac app is bundled and packaged |
 | `.github/workflows/` | `checks.yml` tests every pull request and builds the Mac app, `codeql.yml` looks for security problems, and `release.yml` builds and checks the installer for a release |
 | `tests/` | Automated tests, using made-up devices and databases |
@@ -323,7 +326,8 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/current-network.ts` | Follows which network the Mac is on, and checks it hasn't changed before a result is saved |
 | `server/index.ts` | Starts the server for browser mode |
 | `server/store.ts`, `server/store/`, `server/db.ts` | Saving and reading scans, database setup, upgrades and backups. The rest of the app only uses `store.ts` |
-| `server/schedule.ts` | When an automatic scan is due, and what a notification says |
+| `server/updates.ts` | Finding, downloading and installing a new version of the Mac app |
+| `server/schedule.ts` | When an automatic scan or update check is due, and what a notification says |
 | `server/report.ts` | The saved report, with or without names and addresses |
 | `server/scanner/scan.ts` | Runs the steps above in order |
 | `server/scanner/network.ts`, `discovery.ts` | Network details and finding devices |
@@ -347,7 +351,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 - **Results stay with their network.** If your Mac changes networks during a scan or test, the result isn't saved, because devices left behind would look gone and their problems fixed.
 - **The app window is just a web page.** It runs in Electron's sandbox with no access to Node or your files, can't use any permission except copying to the clipboard, and opens links in your normal browser.
 - **nmap is optional.** The built-in scanner works alone, and nmap adds detail to what it finds.
-- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. A speed test connects to Apple's servers, and it and the slowdown check send `ping` messages to Cloudflare or Google. Those only run when you start them. To find a router that yours plugs into, the slowdown check and the data usage readings send one `traceroute` message addressed to Cloudflare that is dropped at the second router it reaches. If you only have one router, that's your provider's equipment. It isn't sent through a VPN. Data usage readings only do this when your own router can't say, and turning them off under Settings stops it. The dashboard loads nothing from other sites; the research links open one only when you click them.
+- **Scan data stays on your machine.** The server makes one request to the internet per scan, automatic ones included, to [ipify](https://www.ipify.org), to find your public IP address. It sends no scan data. A speed test connects to Apple's servers, and it and the slowdown check send `ping` messages to Cloudflare or Google. Those only run when you start them. To find a router that yours plugs into, the slowdown check and the data usage readings send one `traceroute` message addressed to Cloudflare that is dropped at the second router it reaches. If you only have one router, that's your provider's equipment. It isn't sent through a VPN. Data usage readings only do this when your own router can't say, and turning them off under Settings stops it. The installed Mac app asks GitHub for the newest version when it opens and once a day, which you can turn off under Settings. GitHub sees your IP address and the app's version, but no scan data. The dashboard loads nothing from other sites; the research links open one only when you click them.
 - **Findings have stable IDs**, such as `port:<mac>:23`, which is how the app can tell a new issue from an ongoing or resolved one.
 
 ## Notes

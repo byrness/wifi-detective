@@ -3,13 +3,34 @@ import { app, Menu, shell } from "electron";
 
 const licenses = app.isPackaged ? path.join(process.resourcesPath, "licenses") : path.join(import.meta.dirname, "licenses");
 
-export function setMenu(onScan: () => void) {
+interface Actions {
+  scan: () => void;
+  /** Missing when it's run from source, which can't update itself */
+  checkForUpdates?: () => void;
+}
+
+export function setMenu({ scan, checkForUpdates }: Actions) {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { role: "appMenu" },
+      {
+        role: "appMenu",
+        // The standard menu, with one item added
+        submenu: [
+          { role: "about" },
+          ...(checkForUpdates ? [{ label: "Check for Updates…", click: checkForUpdates }] : []),
+          { type: "separator" },
+          { role: "services" },
+          { type: "separator" },
+          { role: "hide" },
+          { role: "hideOthers" },
+          { role: "unhide" },
+          { type: "separator" },
+          { role: "quit" },
+        ],
+      },
       {
         label: "File",
-        submenu: [{ label: "Scan Network", accelerator: "CmdOrCtrl+R", click: onScan }, { type: "separator" }, { role: "close" }],
+        submenu: [{ label: "Scan Network", accelerator: "CmdOrCtrl+R", click: scan }, { type: "separator" }, { role: "close" }],
       },
       { role: "editMenu" },
       {

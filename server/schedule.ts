@@ -24,9 +24,15 @@ export function usageDue({ minutes, checkedAt, failed, known, now }: { minutes: 
   return minutes > 0 && now - checkedAt >= wait - 30_000;
 }
 
+/** Whether to look for a new version: once a day, or an hour after a check that failed. `attemptedAt` is 0 before the first. */
+export const updateCheckDue = ({ attemptedAt, failed, now }: { attemptedAt: number; failed: boolean; now: number }): boolean =>
+  now - attemptedAt >= (failed ? HOUR : 24 * HOUR);
+
 export interface News {
   title: string;
   body: string;
+  /** The page to show when it's clicked. Findings if missing */
+  page?: "findings" | "overview";
 }
 
 /** What a notification says about a scan's new findings, or null if there's nothing to say. */

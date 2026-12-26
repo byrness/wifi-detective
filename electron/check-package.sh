@@ -3,6 +3,8 @@
 #
 #   electron/check-package.sh            Checks the installer in release/
 #   electron/check-package.sh --signed   Also checks it's signed with an Apple certificate and approved by Apple
+#
+# If electron/sign.sh has run, also checks the update it made for installed copies.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -37,6 +39,28 @@ if [ -n "$signed" ]; then
   team=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
   [ -n "$team" ] && [ "$team" != "not set" ] || fail "the app isn't signed with an Apple certificate"
   echo "ok: signed by team $team and approved by Apple"
+fi
+
+# An update that's wrong would leave people unable to update, so it has to be the same app as in the installer
+[ "$(plutil -extract ElectronSquirrelPreventDowngrades raw "$app/Contents/Info.plist")" = "true" ] || fail "an update could put back an older version"
+if [ -n "$signed" ] || [ release/releases.json -nt "$dmg" ]; then # one left from an earlier build is older
+  field() { plutil -extract "$1" raw release/releases.json; }
+  version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+  zip="release/$(basename "$(field releases.0.updateTo.url)")"
+  [ -f "$zip" ] || fail "the update is missing"
+  [ "$(field currentRelease)" = "$version" ] && [ "$(field releases.0.version)" = "$version" ] || fail "the update file gives the wrong version"
+  [ "$(field releases.0.updateTo.sha256)" = "$(shasum -a 256 "$zip" | cut -d " " -f 1)" ] || fail "the update doesn't match its checksum"
+  mkdir "$work/update"
+  ditto -x -k "$zip" "$work/update"
+  updated="$work/update/Wi-Fi Detective.app"
+  codesign --verify --deep --strict "$updated" || fail "the update's signature is invalid"
+  cdhash() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
+  [ "$(cdhash "$updated")" = "$(cdhash "$app")" ] || fail "the update isn't the app in the installer"
+  if [ -n "$signed" ]; then
+    xcrun stapler validate -q "$updated" || fail "Apple's approval isn't attached to the update"
+    spctl --assess --type execute "$updated" || fail "macOS would block the update"
+  fi
+  echo "ok: update for installed copies"
 fi
 
 # Other programs mustn't be able to run code as this app, or swap its files. Each setting is a 0 or 1 after a marker

@@ -106,6 +106,10 @@ export const updateSettings = (patch: Partial<Settings>) => send("/api/settings"
 /** Shows macOS's Location question, and resolves once it's answered */
 export const requestWifiAccess = (): Promise<{ access: LocationAccess | null }> => send("/api/settings/wifi-access", "POST");
 
+export const checkForUpdate = () => send("/api/update/check", "POST");
+export const downloadUpdate = () => send("/api/update/download", "POST");
+export const restartToUpdate = () => send("/api/update/restart", "POST");
+
 export const setAutoScan = (id: string, autoScanHours: AutoScanHours) => send(`/api/networks/${encodeURIComponent(id)}`, "PATCH", { autoScanHours });
 export const acceptFinding = (networkId: string, key: string, note: string) =>
   send(`/api/networks/${encodeURIComponent(networkId)}/accepted`, "POST", { key, note });

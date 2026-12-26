@@ -259,6 +259,21 @@ export interface Settings {
   notifications: boolean;
   /** Mac app only: keep running in the menu bar when the window is closed */
   menuBar: boolean;
+  /** Mac app only: look for a new version each day */
+  updateChecks: boolean;
+}
+
+export interface UpdateStatus {
+  /** The version running now */
+  version: string;
+  /** A newer version, if there is one */
+  latest: string | null;
+  checking: boolean;
+  /** When a check last worked */
+  checkedAt: string | null;
+  /** "ready" means it's downloaded, and goes in when the app restarts or quits */
+  stage: "downloading" | "ready" | null;
+  problem: string | null;
 }
 
 export type LocationAccess = "allowed" | "denied" | "not-asked" | "restricted";
@@ -436,7 +451,11 @@ export interface AppState {
   /** Whether a router's password can be kept, which needs the Mac app */
   canSaveLogins: boolean;
   /** Set in the Mac app, which can show notifications and stay in the menu bar */
-  desktop: { notificationProblem: string | null } | null;
+  desktop: {
+    notificationProblem: string | null;
+    /** Null when it's run from source, which can't update itself */
+    update: UpdateStatus | null;
+  } | null;
 }
 
 // ---------- Deep scan ----------

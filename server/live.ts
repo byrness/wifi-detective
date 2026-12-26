@@ -5,13 +5,16 @@ import { toolStatus } from "./scanner/nmap.ts";
 import { wifiNameStatus } from "./scanner/wifi-name.ts";
 import type { News } from "./schedule.ts";
 import { store } from "./store.ts";
-import type { AppState, DeepScanStatus, ScanProgress } from "../shared/types.ts";
+import type { Updater } from "./updates.ts";
+import type { AppState, DeepScanStatus, ScanProgress, UpdateStatus } from "../shared/types.ts";
 
 export interface DesktopHooks {
   onState: (state: AppState) => void;
   onNews: (news: News) => void;
   /** Encrypts router passwords with a key from the Keychain */
   vault: Vault;
+  /** Missing when it's run from source, which can't update itself */
+  updater?: Updater;
 }
 
 /** What the server is doing now. Everything that lasts is in the database. */
@@ -28,6 +31,8 @@ export const live = {
   /** Set in the Mac app, which shows notifications and the menu bar item */
   desktop: null as DesktopHooks | null,
   notificationProblem: null as string | null,
+  /** Set in the installed Mac app */
+  update: null as UpdateStatus | null,
 };
 
 export const busy = () => live.scanning || !!live.deep || !!live.healthTest;
@@ -49,7 +54,7 @@ export function publishState() {
 }
 
 export function appState(): AppState {
-  const { scanning, healthTest, networkBlocked, progress, deep, demo, desktop, notificationProblem } = live;
+  const { scanning, healthTest, networkBlocked, progress, deep, demo, desktop, notificationProblem, update } = live;
   return {
     scanning,
     healthTest,
@@ -72,6 +77,6 @@ export function appState(): AppState {
     settings: store.settings,
     wifiName: wifiNameStatus(),
     canSaveLogins: canSaveLogins(),
-    desktop: desktop && { notificationProblem },
+    desktop: desktop && { notificationProblem, update },
   };
 }

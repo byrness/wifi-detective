@@ -1,12 +1,14 @@
 #!/bin/bash
 # Signs the app inside an installer with an Apple certificate, has Apple check it (notarization), and replaces the
-# installer with the result. Uses only Apple's tools, so no package from npm ever runs near the certificate.
+# installer with the result. Next to it, it leaves what installed copies need to update themselves: the same app as a .zip,
+# and releases.json, which gives its version and address (electron/updates.ts reads it). Uses only Apple's tools, so no package from npm ever runs near the certificate.
 #
 #   electron/sign.sh release/Wi-Fi-Detective-1.2.3-arm64.dmg
 #
 #   SIGN_IDENTITY     The certificate's name or hash. Defaults to the "Developer ID Application" one in your Keychain.
 #                     "-" is a rehearsal: the same steps and restrictions without a certificate or Apple's check.
 #   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER   An App Store Connect API key: its .p8 file, its ID and the issuer ID
+#   DOWNLOADS         Where the .zip will be downloaded from. Defaults to this version's GitHub release
 #   NOTARY_PROFILE    Or, instead of those three, a login saved with `xcrun notarytool store-credentials`
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -82,5 +84,38 @@ else
   xcrun stapler staple -q "$work/signed.dmg"
 fi
 
+# Updates use a .zip, because the updater can't open an installer. ditto keeps the links and attributes the signature needs
+echo "Making the update"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/dmg" "$work/signed.dmg"
+mkdir "$work/update"
+ditto "$app" "$work/update/Wi-Fi Detective.app"
+hdiutil detach -quiet "$work/dmg"
+app="$work/update/Wi-Fi Detective.app"
+if [ "$identity" != "-" ]; then xcrun stapler staple -q "$app"; fi # approving the installer approved the app in it too
+codesign --verify --deep --strict "$app" || fail "the update's signature is invalid"
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+zip="${dmg%.dmg}.zip"
+ditto -c -k --sequesterRsrc --keepParent "$app" "$work/update.zip"
+sha256=$(shasum -a 256 "$work/update.zip" | cut -d " " -f 1)
+downloads=${DOWNLOADS:-https://github.com/byrness/wifi-detective/releases/download/v$version}
+cat > "$work/releases.json" <<JSON
+{
+  "currentRelease": "$version",
+  "releases": [
+    {
+      "version": "$version",
+      "updateTo": {
+        "version": "$version",
+        "name": "$version",
+        "url": "$downloads/$(basename "$zip")",
+        "sha256": "$sha256"
+      }
+    }
+  ]
+}
+JSON
+
+mv "$work/update.zip" "$zip"
+mv "$work/releases.json" "$(dirname "$dmg")/releases.json"
 mv "$work/signed.dmg" "$dmg"
 echo "Done: $dmg"

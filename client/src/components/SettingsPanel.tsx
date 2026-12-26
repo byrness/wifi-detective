@@ -3,9 +3,10 @@ import type { AppState, AutoScanHours, NetworkSummary, RouterCertificate, Signal
 import { readRouterCertificate, removeRouterLogin, renameNetwork, requestWifiAccess, saveRouterLogin, setAutoScan, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
 import { DeleteScans } from "./DeleteScans.tsx";
-import { Button, ErrorText, Section, cx, linkCls, muted, rule, strong } from "./ui.tsx";
+import { UpdateSetting } from "./Updates.tsx";
+import { Button, ErrorText, Section, Switch, cx, linkCls, muted, rule, strong } from "./ui.tsx";
 
-export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: (id: string) => void }) {
+export function SettingsPanel({ state, busy, onForgot }: { state: AppState; busy: boolean; onForgot: (id: string) => void }) {
   return (
     <div className="space-y-14">
       <Section id="networks" title="Networks">
@@ -26,6 +27,7 @@ export function SettingsPanel({ state, onForgot }: { state: AppState; onForgot: 
       <RouterSetting state={state} />
       <TrustSetting scope={state.settings.trustScope} />
       <WifiNameSetting state={state} />
+      {state.desktop?.update && <UpdateSetting update={state.desktop.update} state={state} busy={busy} />}
     </div>
   );
 }
@@ -452,18 +454,6 @@ function RouterSignIn({ network: n, state }: { network: NetworkSummary; state: A
       )}
       {err && <ErrorText>{err}</ErrorText>}
     </section>
-  );
-}
-
-function Switch({ label, hint, on, onChange }: { label: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <label className="flex cursor-pointer gap-3">
-      <input type="checkbox" role="switch" className="mt-1.5 size-4 shrink-0 accent-sky-600" checked={on} onChange={() => onChange(!on)} />
-      <span>
-        <span className={cx("block font-medium", strong)}>{label}</span>
-        <span className={muted}>{hint}</span>
-      </span>
-    </label>
   );
 }
 

@@ -230,6 +230,18 @@ export function ErrorText({ children }: { children: ReactNode }) {
   );
 }
 
+export function Switch({ label, hint, on, onChange }: { label: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer gap-3">
+      <input type="checkbox" role="switch" className="mt-1.5 size-4 shrink-0 accent-sky-600" checked={on} onChange={() => onChange(!on)} />
+      <span>
+        <span className={cx("block font-medium", strong)}>{label}</span>
+        <span className={muted}>{hint}</span>
+      </span>
+    </label>
+  );
+}
+
 /** Text tabs used to narrow a list. */
 export function FilterTabs<T extends string>({
   tabs,
