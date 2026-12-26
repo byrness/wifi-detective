@@ -100,7 +100,11 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer
-          path: release/*.dmg
+          # The .zip and releases.json are how installed copies update themselves
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/releases.json
           if-no-files-found: error
           retention-days: 7
 
@@ -128,6 +132,8 @@ jobs:
           2. Open the app, and click **Open** when macOS asks whether you're sure.
           3. When you run your first scan, allow access to your local network.
 
+          Already have a version after 0.5.0? Choose **Wi-Fi Detective > Check for Updates…** instead. The \`.zip\` file is only for that.
+
           SHA-256 of the installer:
 
           \`\`\`
@@ -135,14 +141,14 @@ jobs:
           \`\`\`
 
           NOTES
-          # Running the workflow again replaces the file instead of making a second draft
+          # Running the workflow again replaces the files instead of making a second draft
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" != "true" ]; then
               echo "::error::$GITHUB_REF_NAME is already published"
               exit 1
             fi
-            gh release upload "$GITHUB_REF_NAME" *.dmg --clobber
+            gh release upload "$GITHUB_REF_NAME" *.dmg *.zip releases.json --clobber
             gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
           else
-            gh release create "$GITHUB_REF_NAME" *.dmg --draft --verify-tag --title "Wi-Fi Detective ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
+            gh release create "$GITHUB_REF_NAME" *.dmg *.zip releases.json --draft --verify-tag --title "Wi-Fi Detective ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
           fi

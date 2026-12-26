@@ -1,12 +1,14 @@
 import path from "node:path";
-import { app, BrowserWindow, dialog, nativeTheme, Notification, safeStorage, session, shell } from "electron";
+import { app, autoUpdater, BrowserWindow, dialog, nativeTheme, Notification, safeStorage, session, shell } from "electron";
 import { startServer, type RunningServer } from "../server/app.ts";
 import type { Vault } from "../server/router-logins.ts";
 import type { News } from "../server/schedule.ts";
+import { releasePage } from "../shared/release.ts";
 import { routerPage } from "../shared/router.ts";
 import type { AppState } from "../shared/types.ts";
 import { setMenu } from "./menu.ts";
 import { updateTray } from "./tray.ts";
+import { createUpdater } from "./updates.ts";
 import { savedBounds, saveBounds } from "./window-state.ts";
 
 // Not 4545, so browser mode can run at the same time. A fixed port keeps the saved theme, which belongs to the address.
@@ -18,6 +20,8 @@ let win: BrowserWindow | null = null;
 /** The person agreed to stop the scan or test, or there's none to stop, so nothing should hold up quitting */
 let quitting = false;
 let asking = false;
+/** Restarting into a new version. Electron's updater closes the windows and quits by itself */
+let updating = false;
 
 /** With the menu bar item on, closing the window leaves the app running so automatic scans carry on */
 const staysOpen = () => !!server?.state().settings.menuBar;
@@ -29,6 +33,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", showWindow);
   app.on("activate", showWindow);
   app.on("window-all-closed", () => {
+    if (updating) return;
     if (staysOpen()) app.dock?.hide();
     else app.quit();
   });
@@ -39,6 +44,11 @@ if (!app.requestSingleInstanceLock()) {
     }
     e.preventDefault();
     void confirmQuit();
+  });
+  // The dashboard and menu only allow this when no scan or test is running
+  autoUpdater.on("before-quit-for-update", () => {
+    updating = true;
+    quitting = true;
   });
   app.on("will-quit", () => {
     server?.close();
@@ -94,7 +104,7 @@ function onState(state: AppState) {
 // Kept while they're on screen, or clicking one may do nothing
 const shownNews = new Set<Notification>();
 
-function onNews({ title, body }: News) {
+function onNews({ title, body, page = "findings" }: News) {
   if (win?.isFocused()) return; // it's already in front of them
   if (!Notification.isSupported()) return server?.setNotificationProblem("Notifications aren’t supported on this Mac.");
   const n = new Notification({ title, body });
@@ -109,9 +119,9 @@ function onNews({ title, body }: News) {
   n.on("click", () => {
     shownNews.delete(n);
     if (!server) return;
-    if (!win) return void openWindow(server, "#findings").catch((e: Error) => console.error(e));
+    if (!win) return void openWindow(server, `#${page}`).catch((e: Error) => console.error(e));
     showWindow();
-    void win.webContents.executeJavaScript(`location.hash = "findings"`).catch(() => {});
+    void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(page)}`).catch(() => {});
   });
   n.show();
 }
@@ -133,15 +143,51 @@ async function start() {
     wifiHelper: app.isPackaged
       ? path.join(process.resourcesPath, "..", "Helpers", WIFI_HELPER)
       : path.join(app.getAppPath(), "dist-electron", "helpers", WIFI_HELPER),
-    desktop: { onState, onNews, vault },
+    desktop: { onState, onNews, vault, updater: createUpdater() },
   });
   onState(server.state());
-  setMenu(() => server?.startScan());
+  setMenu({ scan: () => server?.startScan(), checkForUpdates: app.isPackaged ? () => void checkForUpdates() : undefined });
   // The dashboard only ever needs to copy commands
   const allowed = (permission: string) => permission === "clipboard-sanitized-write";
   session.defaultSession.setPermissionRequestHandler((_wc, permission, allow) => allow(allowed(permission)));
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed(permission));
   await openWindow(server);
+}
+
+/** From the menu, so it always answers, unlike the daily check */
+async function checkForUpdates() {
+  if (!server || asking) return;
+  await server.updates.check();
+  const update = server?.state().desktop?.update;
+  if (!update) return;
+  const { latest, stage, problem, version } = update;
+  if (stage === "downloading") return showWindow(); // the dashboard says so
+  const ask = (options: Electron.MessageBoxOptions) => (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
+  if (stage === "ready") {
+    const busy = !!server?.running();
+    const { response } = await ask({
+      message: `Wi-Fi Detective ${latest} is ready to install`,
+      detail: busy ? "Restart once the scan or test has finished, or it will install when you quit." : "It will also install by itself when you quit.",
+      buttons: busy ? ["OK"] : ["Restart Now", "Later"],
+      cancelId: busy ? 0 : 1,
+    });
+    if (!busy && response === 0) server?.updates.restart();
+  } else if (problem && !latest) {
+    await ask({ type: "warning", message: "Couldn’t check for updates", detail: "Check your internet connection and try again." });
+  } else if (!latest) {
+    await ask({ message: "You’re up to date", detail: `Wi-Fi Detective ${version} is the newest version.` });
+  } else {
+    const { response } = await ask({
+      message: `Wi-Fi Detective ${latest} is available`,
+      detail: `You have ${version}. The download is about 120 MB.`,
+      buttons: ["Update", "What’s New", "Later"],
+      cancelId: 2,
+    });
+    if (response === 0) {
+      server?.updates.download();
+      showWindow();
+    } else if (response === 1) void shell.openExternal(releasePage(latest));
+  }
 }
 
 async function openWindow({ url, running }: RunningServer, page = "") {

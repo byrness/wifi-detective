@@ -13,6 +13,7 @@ import { NetworkBar } from "./components/NetworkBar.tsx";
 import { SettingsPanel } from "./components/SettingsPanel.tsx";
 import { Sidebar, ViewTabs } from "./components/Sidebar.tsx";
 import { StatusBar, Summary } from "./components/Summary.tsx";
+import { UpdateBanner } from "./components/Updates.tsx";
 import { cx, muted, rule } from "./components/ui.tsx";
 import { goTo, useView } from "./views.ts";
 import { routerPage } from "../../shared/router.ts";
@@ -75,6 +76,7 @@ export function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <Header connected={connected || !state} query={query} onQuery={onQuery} searchable={!!scan} />
+      {state?.desktop?.update && <UpdateBanner update={state.desktop.update} busy={busy} />}
 
       {!state ? (
         <p role="status" className="px-4 py-32 text-center text-base">
@@ -127,7 +129,7 @@ export function App() {
               ) : view === "health" ? null : (
                 <StatusBar {...status} scan={scan} />
               )}
-              {view === "settings" && <SettingsPanel state={state} onForgot={(id) => id === shownId && setShownId(null)} />}
+              {view === "settings" && <SettingsPanel state={state} busy={busy} onForgot={(id) => id === shownId && setShownId(null)} />}
               {scan && shown && view === "findings" && (
                 <FindingsPanel
                   findings={scan.findings}

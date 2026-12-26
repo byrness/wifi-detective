@@ -15,11 +15,13 @@ import { routes as networkRoutes } from "./routes/networks.ts";
 import { routes as signInRoutes } from "./routes/router-sign-in.ts";
 import { routes as scanRoutes } from "./routes/scans.ts";
 import { routes as settingsRoutes } from "./routes/settings.ts";
+import { routes as updateRoutes } from "./routes/updates.ts";
 import { watchNetworkChanges } from "./scanner/connection.ts";
 import { detectTools } from "./scanner/nmap.ts";
 import { stopCommands } from "./scanner/util.ts";
 import { readWifiName, setWifiHelper } from "./scanner/wifi-name.ts";
 import { store } from "./store.ts";
+import { checkForUpdate, checkForUpdateIfDue, downloadUpdate, restartToUpdate } from "./updates.ts";
 import type { AppState } from "../shared/types.ts";
 
 const HOST = "127.0.0.1"; // localhost only — never exposed to the LAN
@@ -78,7 +80,7 @@ app.get("/api/events", (req, res) => {
   });
 });
 
-for (const routes of [scanRoutes, healthRoutes, networkRoutes, signInRoutes, deviceRoutes, settingsRoutes]) app.use(routes);
+for (const routes of [scanRoutes, healthRoutes, networkRoutes, signInRoutes, deviceRoutes, settingsRoutes, updateRoutes]) app.use(routes);
 app.use("/api", (_req, res) => void res.status(404).json({ error: "There’s nothing at that address" }));
 
 /** Express would answer with a web page, and print the whole error for a request that was simply malformed. */
@@ -112,6 +114,8 @@ export interface RunningServer {
   state: () => AppState;
   /** Why macOS didn't show a notification, or null once one works */
   setNotificationProblem: (problem: string | null) => void;
+  /** For the Mac app's menu. The dashboard uses the API */
+  updates: { check: () => Promise<void>; download: () => boolean; restart: () => boolean };
   close: () => void;
 }
 
@@ -119,6 +123,7 @@ export interface RunningServer {
 export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiHelper, demo = false, desktop }: ServerOptions): Promise<RunningServer> {
   live.demo = demo;
   live.desktop = desktop ?? null;
+  live.update = desktop?.updater ? { version: desktop.updater.version, latest: null, checking: false, checkedAt: null, stage: null, problem: null } : null;
   setDataDir(dataDir);
   setWifiHelper(wifiHelper ?? null);
   setVault(desktop?.vault ?? null);
@@ -148,12 +153,14 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   const noteSignal = () => recordSignal().catch((e: Error) => console.error("Couldn't record the Wi-Fi signal:", e));
   const noteUsage = () => recordUsage().catch((e: Error) => console.error("Couldn't record data usage:", e));
   const eachMinute = async () => {
+    checkForUpdateIfDue();
     await watchConnection();
     scanIfDue();
     await Promise.all([noteSignal(), noteUsage()]);
   };
   const backup = demo ? undefined : setInterval(() => void eachMinute().catch((e: Error) => console.error("Couldn't check the network:", e)), 60_000);
   if (!demo) void noteSignal();
+  checkForUpdateIfDue({ opening: true });
 
   // Learn whether Location access is still allowed (an update can reset it), without asking for anything
   if (store.settings.wifiNames && !demo) void readWifiName().then(() => !live.closing && publishState());
@@ -173,6 +180,7 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
       live.notificationProblem = problem;
       publishState();
     },
+    updates: { check: () => checkForUpdate(), download: downloadUpdate, restart: restartToUpdate },
     close() {
       if (live.closing) return;
       live.closing = true;
