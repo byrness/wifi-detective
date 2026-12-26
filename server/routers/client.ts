@@ -1,4 +1,5 @@
 import http from "node:http";
+import { within } from "./within.ts";
 
 const MAX_PAGE = 3_000_000;
 const DEFAULT_TIMEOUT_MS = 6000;
@@ -21,7 +22,7 @@ export function routerClient(ip: string, port: number, deadline: AbortSignal): R
   return {
     get(path, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
       let page = pages.get(path);
-      if (!page) pages.set(path, (page = fetchPage(ip, port, path, AbortSignal.any([deadline, AbortSignal.timeout(timeoutMs)])).catch(() => null)));
+      if (!page) pages.set(path, (page = fetchPage(ip, port, path, within(deadline, timeoutMs)).catch(() => null)));
       return page;
     },
   };
