@@ -24,7 +24,7 @@ For screenshots, use the demo instead of your own scans. `pnpm demo` serves the 
 - whether nmap is installed, and its version
 - any error message, with the details above removed
 
-**Found a security problem in Wi-Fi Detective itself?** Don't describe it in public. Open an issue that only says you have a security report, and we'll arrange a private way to share it.
+**Found a security problem in Wi-Fi Detective itself?** Don't describe it in public. Report it privately, as the [security policy](SECURITY.md) explains.
 
 ## Set up
 

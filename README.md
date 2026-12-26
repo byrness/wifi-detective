@@ -97,7 +97,7 @@ For Macs with Apple silicon, on macOS 13 or later.
 
 1. Download the `.dmg` file from the [latest release](https://github.com/byrness/wifi-detective/releases/latest), open it, and drag Wi-Fi Detective to Applications.
 2. Open the app, and click **Open** when macOS asks whether you're sure.
-   - Version 0.5.0 and older aren't signed with an Apple certificate, so macOS blocks them. To allow it, go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+   - Version 0.5.0 and older aren't signed with an Apple certificate, so macOS blocks them. To allow one, go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
 3. Run your first scan, and click **Allow** when macOS asks about finding devices on your local network. Without this, the app can't check anything, so it stops the scan and tells you.
 
 To update, download the new version and replace the old one. Your data is kept. The app doesn't check for updates itself.
@@ -362,13 +362,15 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 
 ## Contributing
 
-Bug reports, new checks and fixes are welcome. Start with the [contributing guide](CONTRIBUTING.md), and never post real network details in an issue or pull request.
+Bug reports, new checks and fixes are welcome. Start with the [contributing guide](CONTRIBUTING.md), and never post real network details in an issue or pull request. Report security problems privately, as the [security policy](SECURITY.md) explains.
 
 ## Releasing
 
 1. Change `version` in `package.json` in a pull request, and merge it once its checks pass. `main` only accepts changes this way.
 2. Update your local `main`, then tag that commit with the matching version, such as `v0.2.0`, and push the tag.
-3. GitHub Actions runs the tests and builds the installer. A separate job signs it with `electron/sign.sh`, waits for Apple to check it, runs `electron/check-package.sh` on the result, and creates a draft release. Check the draft, then publish it.
+3. GitHub Actions runs the tests and builds the installer. The signing job then waits for approval: open the run under **Actions**, check it's the commit you meant, and approve it.
+4. That job signs the installer with `electron/sign.sh`, waits for Apple to check it, which can take half an hour, and runs `electron/check-package.sh` on the result. A draft release is then created.
+5. Check the draft, then publish it. Published releases can't be changed, so fixing one takes a new version.
 
 The signing job needs five secrets, in a GitHub environment called `release` that only `v*` tags can use. Without them it stops, so an unsigned release can't go out by mistake.
 
