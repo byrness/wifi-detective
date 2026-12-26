@@ -1,0 +1,23 @@
+electron/check-package.sh
+  s_f7c4c318898eea::t_c77cbf9d73c4b4 44-50
+README.md
+  s_f7c4c318898eea::t_c77cbf9d73c4b4 293
+electron/after-pack.mjs
+  s_f7c4c318898eea::t_c77cbf9d73c4b4 2-3,6-27,41-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "40409c1de9f8721c5ea4bf257393c4aa898b27d2",
+  "prompts": {},
+  "sessions": {
+    "s_f7c4c318898eea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30e47238-0d78-4942-894e-b8d83ff01f5e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
