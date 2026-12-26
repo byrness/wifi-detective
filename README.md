@@ -6,7 +6,7 @@
 
 [![Download for Mac](https://img.shields.io/badge/Download_for_Mac-0369a1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/byrness/wifi-detective/releases/latest)
 
-For Macs with Apple silicon, on macOS 13 or later. Version 0.5.0 and older need [an extra step](#install-the-mac-app) the first time you open them. On an Intel Mac, you can [run it from source](#run-from-source).
+For Macs with Apple silicon, on macOS 13 or later. On an Intel Mac, you can [run it from source](#run-from-source).
 
 - **See every device** that answers on your network, with new ones pointed out after each scan.
 - **Find risky settings**, such as open ports, weak Wi-Fi security and outdated software. Each one comes with why it matters and what to do, in plain language.
@@ -99,7 +99,6 @@ For Macs with Apple silicon, on macOS 13 or later.
 
 1. Download the `.dmg` file from the [latest release](https://github.com/byrness/wifi-detective/releases/latest), open it, and drag Wi-Fi Detective to Applications.
 2. Open the app, and click **Open** when macOS asks whether you're sure.
-   - Version 0.5.0 and older aren't signed with an Apple certificate, so macOS blocks them. To allow one, go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
 3. Run your first scan, and click **Allow** when macOS asks about finding devices on your local network. Without this, the app can't check anything, so it stops the scan and tells you.
 
 Versions after 0.5.0 update themselves. The app tells you when there's a new version, and nothing is downloaded until you click **Update**. Then restart when it suits you, or it installs when you quit. You can also choose **Wi-Fi Detective > Check for Updates…**, or turn the daily check off under **Settings > App updates**.
