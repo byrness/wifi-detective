@@ -66,7 +66,7 @@ jobs:
           CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
         run: |
           if [ -z "$CERTIFICATE" ] || [ -z "$CERTIFICATE_PASSWORD" ]; then
-            echo "::error::Add the signing secrets to the release environment. See Releasing in the README"
+            echo "::error::Add the signing secrets to the release environment. See RELEASING.md"
             exit 1
           fi
           keychain="$RUNNER_TEMP/signing.keychain-db"
