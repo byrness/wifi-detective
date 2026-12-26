@@ -37,6 +37,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      - run: pnpm site:build
 
   mac-app:
     name: Mac app

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en" class="motion-safe:scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wi-Fi Detective: find out what’s on your Wi-Fi</title>
+    <meta name="description" content="A free Mac app that finds every device on your home network, flags security risks and helps explain slow Wi-Fi." />
+    <link rel="canonical" href="https://byrness.github.io/wifi-detective/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Wi-Fi Detective" />
+    <meta property="og:description" content="A free Mac app that finds every device on your home network, flags security risks and helps explain slow Wi-Fi." />
+    <meta property="og:url" content="https://byrness.github.io/wifi-detective/" />
+    <meta property="og:image" content="https://raw.githubusercontent.com/byrness/wifi-detective/main/docs/social-preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%230ea5e9' stroke-width='2.5' stroke-linecap='round'><circle cx='13.5' cy='13.5' r='10'/><path d='m21 21 7.5 7.5M8.5 11.5a7 7 0 0 1 10 0M11 14.7a3.5 3.5 0 0 1 5 0'/><circle cx='13.5' cy='17.7' r='.6'/></svg>" />
+    <script src="/theme.js"></script>
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <a href="#main" class="sr-only z-50 rounded-full bg-sky-300 px-4 py-2 font-semibold text-slate-900 focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Skip to content</a>
+
+    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <a href="./" class="flex items-center gap-3">
+          <svg viewBox="0 0 32 32" class="size-7 shrink-0 text-sky-500 dark:text-sky-400" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true">
+            <circle cx="13.5" cy="13.5" r="10.5" />
+            <path d="m21.2 21.2 7.8 7.8M8.3 11.6a7.3 7.3 0 0 1 10.4 0M10.9 14.8a3.7 3.7 0 0 1 5.2 0" />
+            <circle cx="13.5" cy="17.8" r=".7" fill="currentColor" />
+          </svg>
+          <span class="font-display text-base font-medium tracking-tight whitespace-nowrap text-slate-900 dark:text-white">Wi-Fi Detective</span>
+        </a>
+        <div class="flex items-center gap-1">
+          <button id="theme" type="button" aria-label="Switch between light and dark theme" class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white">
+            <svg viewBox="0 0 24 24" class="size-[18px] dark:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
+            <svg viewBox="0 0 24 24" class="hidden size-[18px] dark:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>
+          </button>
+          <a href="https://github.com/byrness/wifi-detective" aria-label="Wi-Fi Detective on GitHub" title="View on GitHub" class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white">
+            <svg viewBox="0 0 16 16" class="size-[18px]" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" /></svg>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <div class="bg-slate-900 dark:border-b dark:border-slate-800">
+      <div class="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:px-8">
+        <div>
+          <h1 class="font-display text-4xl tracking-tight text-balance text-white sm:text-5xl">Find out what’s on your Wi-Fi</h1>
+          <p class="mt-5 max-w-lg text-lg leading-8 text-slate-400">Unknown devices, security risks and slow connections, explained in plain language.</p>
+          <div class="mt-8 flex flex-wrap gap-3">
+            <a href="https://github.com/byrness/wifi-detective/releases/latest" class="inline-flex shrink-0 items-center justify-center rounded-full bg-sky-300 px-4 py-2 text-sm font-semibold whitespace-nowrap text-slate-900 hover:bg-sky-200 active:bg-sky-400">Download for Mac</a>
+            <a href="https://github.com/byrness/wifi-detective" class="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-800 px-4 py-2 text-sm font-semibold whitespace-nowrap text-white hover:bg-slate-700 active:bg-slate-600">View on GitHub</a>
+          </div>
+          <p class="mt-5 max-w-lg leading-6 text-slate-400">Free and open source. For Macs with Apple silicon, on macOS 13 or later. Version 0.5.0 and older need <a href="#install" class="font-medium text-sky-400 hover:text-sky-300">an extra step</a> the first time you open it.</p>
+        </div>
+
+        <!-- The app's overview, with the made-up network from `pnpm demo` -->
+        <figure>
+          <div class="space-y-5">
+            <div class="rounded-2xl bg-slate-950/50 p-5 ring-1 ring-white/10 sm:p-6 space-y-6">
+              <div class="flex items-center gap-5 sm:gap-7">
+                <div role="img" aria-label="Security score 53 out of 100" class="relative size-28 shrink-0 sm:size-36">
+                  <svg viewBox="0 0 120 120" class="size-full -rotate-90" fill="none" stroke-width="11">
+                    <circle cx="60" cy="60" r="50" class="stroke-slate-800" />
+                    <circle cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="53 100" class="stroke-amber-400" />
+                  </svg>
+                  <div class="absolute inset-0 flex flex-col items-center justify-center">
+                    <span class="font-display text-3xl leading-none text-white tabular-nums sm:text-4xl">53</span>
+                    <span class="mt-1 text-[13px] text-slate-400">of 100</span>
+                  </div>
+                </div>
+                <div>
+                  <p class="font-display text-xl tracking-tight text-white sm:text-2xl">Needs attention</p>
+                  <p class="mt-1 text-slate-400">Scanned 1h ago, took 41s</p>
+                </div>
+              </div>
+              <dl class="grid grid-cols-2 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-4">
+                <div class="flex flex-col-reverse">
+                  <dt class="text-[13px] text-slate-400">Devices online</dt>
+                  <dd class="font-display text-2xl tabular-nums text-white">12</dd>
+                </div>
+                <div class="flex flex-col-reverse">
+                  <dt class="text-[13px] text-slate-400">New</dt>
+                  <dd class="font-display text-2xl tabular-nums text-sky-400">1</dd>
+                </div>
+                <div class="flex flex-col-reverse">
+                  <dt class="text-[13px] text-slate-400">Not trusted</dt>
+                  <dd class="font-display text-2xl tabular-nums text-white">2</dd>
+                </div>
+                <div class="flex flex-col-reverse">
+                  <dt class="text-[13px] text-slate-400">Issues</dt>
+                  <dd class="font-display text-2xl tabular-nums text-amber-400">5</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="rounded-2xl bg-slate-950/50 p-5 ring-1 ring-white/10 sm:p-6">
+              <p class="mb-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <span class="font-medium text-white">Address map</span>
+                <span class="font-mono text-[13px] text-slate-400">192.0.2.0/24</span>
+              </p>
+              <svg viewBox="0 0 636 156" class="w-full" role="img" aria-label="A map of the network’s 256 addresses. 12 answered, and 4 of those have an issue.">
+                <defs>
+                  <pattern id="cell" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="16" height="16" rx="2.5" class="fill-slate-800" /></pattern>
+                </defs>
+                <rect width="636" height="156" fill="url(#cell)" />
+                <rect x="20" y="0" width="16" height="16" rx="2.5" class="fill-amber-400" />
+                <rect x="200" y="0" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="220" y="0" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="400" y="0" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="420" y="0" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="600" y="0" width="16" height="16" rx="2.5" class="fill-amber-400" />
+                <rect x="620" y="0" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="160" y="20" width="16" height="16" rx="2.5" class="fill-amber-400" />
+                <rect x="360" y="20" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="560" y="20" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="580" y="20" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="260" y="40" width="16" height="16" rx="2.5" class="fill-amber-400" />
+              </svg>
+              <ul class="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-400">
+                <li class="flex items-center gap-2"><span class="size-2.5 rounded-[3px] bg-sky-400" aria-hidden="true"></span>Trusted</li>
+                <li class="flex items-center gap-2"><span class="size-2.5 rounded-[3px] bg-amber-400" aria-hidden="true"></span>Has an issue</li>
+                <li class="flex items-center gap-2"><span class="size-2.5 rounded-[3px] bg-slate-800" aria-hidden="true"></span>No answer</li>
+              </ul>
+            </div>
+          </div>
+          <figcaption class="mt-4 text-[13px] text-slate-400">The app’s overview. The network here and in the screenshots is made up.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <nav data-nav="tabs" aria-label="On this page" class="sticky top-16 z-20 flex gap-6 overflow-x-auto border-b border-slate-200 bg-white px-4 [scrollbar-width:none] sm:px-6 lg:hidden dark:border-slate-800 dark:bg-slate-900">
+      <a href="#findings" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Findings</a>
+      <a href="#devices" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Devices</a>
+      <a href="#deep-scan" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Deep scan</a>
+      <a href="#health" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Slow Wi-Fi</a>
+      <a href="#checks" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">What it checks</a>
+      <a href="#privacy" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Privacy</a>
+      <a href="#install" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Install</a>
+    </nav>
+
+    <div class="mx-auto flex max-w-7xl px-4 sm:px-6 lg:px-8">
+      <nav data-nav="sidebar" aria-label="On this page" class="sticky top-16 hidden max-h-[calc(100vh-4rem)] w-56 shrink-0 self-start overflow-y-auto py-14 pl-1 lg:block">
+          <ul class="border-l border-slate-200 dark:border-slate-800">
+            <li><a href="#findings" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Findings</a></li>
+            <li><a href="#devices" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Devices</a></li>
+            <li><a href="#deep-scan" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Deep scan</a></li>
+            <li><a href="#health" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Slow Wi-Fi</a></li>
+            <li><a href="#checks" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">What it checks</a></li>
+            <li><a href="#privacy" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Privacy</a></li>
+            <li><a href="#install" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Install</a></li>
+          </ul>
+      </nav>
+      <main id="main" class="scroll-mt-16 min-w-0 flex-1 space-y-14 py-14 text-base leading-7 lg:border-l lg:border-slate-200 lg:pl-12 dark:lg:border-slate-800">
+        <section id="findings" aria-labelledby="findings-title" class="scroll-mt-40 lg:scroll-mt-30">
+          <h2 id="findings-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">Know what to fix first</h2>
+          <p class="mt-3 max-w-2xl">Findings are listed by severity. Each one says what’s wrong, why it matters and what to do about it, in words that don’t assume you’re a security expert.</p>
+          <p class="mt-3 max-w-2xl">After each scan you’ll see what’s new and what’s been fixed. If something is fine as it is, accept it and it stops lowering your score.</p>
+          <div class="mt-8">
+            <img src="./screenshots/findings-light.png" width="2560" height="1440" loading="lazy" alt="The Findings page listing seven issues by severity, from Telnet open on a printer to ports the router opens to the internet" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/findings-dark.png" width="2560" height="1440" loading="lazy" alt="The Findings page listing seven issues by severity, from Telnet open on a printer to ports the router opens to the internet" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+          </div>
+        </section>
+        <section id="devices" aria-labelledby="devices-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
+          <h2 id="devices-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">See every device that answers</h2>
+          <p class="mt-3 max-w-2xl">Phones, printers, cameras, speakers: each device is identified by its name, manufacturer and the services it offers. New ones stay flagged until you trust them or mark them as reviewed.</p>
+          <div class="mt-8">
+            <img src="./screenshots/devices-light.png" width="2560" height="2000" loading="lazy" alt="The Devices page listing the devices on the network by type, with their open ports and whether they are trusted" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/devices-dark.png" width="2560" height="2000" loading="lazy" alt="The Devices page listing the devices on the network by type, with their open ports and whether they are trusted" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+          </div>
+          <p class="mt-10 max-w-2xl">Open a device to see its issues, how it was identified and when it came and went. You can give it a name, correct its type or add a note.</p>
+          <div class="mt-8">
+            <img src="./screenshots/device-light.png" width="2560" height="2000" loading="lazy" alt="A printer’s device panel, with a high-severity Telnet issue, a Trust button and its identity details" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/device-dark.png" width="2560" height="2000" loading="lazy" alt="A printer’s device panel, with a high-severity Telnet issue, a Trust button and its identity details" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+          </div>
+        </section>
+        <section id="deep-scan" aria-labelledby="deep-scan-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
+          <h2 id="deep-scan-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">Look closer at one device</h2>
+          <p class="mt-3 max-w-2xl">A deep scan tries all 65,535 TCP ports on a single device and explains what it finds. It usually takes two to three minutes.</p>
+          <p class="mt-3 max-w-2xl">If you have <a href="https://nmap.org" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">nmap</a> installed, the app uses it to identify exact software versions too. It’s optional.</p>
+          <div class="mt-8">
+            <img src="./screenshots/deep-scan-light.png" width="2560" height="2000" loading="lazy" alt="A printer’s deep scan results: what it is, Telnet and SNMP warnings, response times and all its open ports" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/deep-scan-dark.png" width="2560" height="2000" loading="lazy" alt="A printer’s deep scan results: what it is, Telnet and SNMP warnings, response times and all its open ports" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+          </div>
+        </section>
+        <section id="health" aria-labelledby="health-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
+          <h2 id="health-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">Find out why it’s slow</h2>
+          <p class="mt-3 max-w-2xl">“Where’s the slowdown?” compares how quickly your router replies with how quickly the internet does, then says whether the problem is likely your Wi-Fi or something past your router.</p>
+          <div class="mt-8">
+            <img src="./screenshots/slowdown-light.png" width="2560" height="1220" loading="lazy" alt="The slowdown check: likely past your router when it’s busy, with reply times for the router and the internet, quiet and busy" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/slowdown-dark.png" width="2560" height="1220" loading="lazy" alt="The slowdown check: likely past your router when it’s busy, with reply times for the router and the internet, quiet and busy" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+          </div>
+          <p class="mt-10 max-w-2xl">The Health page charts your Wi-Fi signal and the speed tests you’ve run, so you can see whether today is unusual. With some routers, it also shows which other devices have a weak connection.</p>
+          <div class="mt-8">
+            <img src="./screenshots/health-light.png" width="2560" height="3160" loading="lazy" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, two other devices with a weak signal, and speed test results over 30 days" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/health-dark.png" width="2560" height="3160" loading="lazy" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, two other devices with a weak signal, and speed test results over 30 days" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+          </div>
+        </section>
+        <section id="checks" aria-labelledby="checks-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
+          <h2 id="checks-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">What it checks</h2>
+          <p class="mt-3 max-w-2xl">Every network scan covers these, and ends with a security score out of 100.</p>
+          <dl class="mt-6 divide-y divide-slate-200 dark:divide-slate-800">
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Risky services</dt>
+              <dd>About 30 common ports on each device, including Telnet, remote desktop, databases and camera ports</dd>
+            </div>
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Wi-Fi security</dt>
+              <dd>Whether your network uses open, WEP, WPA, WPA2 or WPA3 security</dd>
+            </div>
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Open to the internet</dt>
+              <dd>Which ports your router forwards, and to which device, when the router shares that list</dd>
+            </div>
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Signs of tampering</dt>
+              <dd>One device claiming several addresses, or DNS pointing at an unexpected local server</dd>
+            </div>
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">IPv6</dt>
+              <dd>The same ports over IPv6, since a port can be closed on IPv4 and open there</dd>
+            </div>
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Outdated software</dt>
+              <dd>Known vulnerable versions, checked against a list built into the app. Needs nmap</dd>
+            </div>
+          </dl>
+          <p class="mt-3 max-w-2xl">Each network you scan keeps its own history. You can also have a network scanned every hour, 6 hours or day, with a notification when something new turns up.</p>
+        </section>
+        <section id="privacy" aria-labelledby="privacy-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
+          <h2 id="privacy-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">Your scans stay on your Mac</h2>
+          <p class="mt-3 max-w-2xl">A scan is a map of your home, so the app keeps it on your computer. There’s no account and no analytics. These are the only times it uses the internet itself:</p>
+          <dl class="mt-6 divide-y divide-slate-200 dark:divide-slate-800">
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Each scan</dt>
+              <dd>Asks ipify for your public IP address</dd>
+            </div>
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Speed and slowdown tests</dt>
+              <dd>A speed test connects to Apple’s servers, and both send ping messages to Cloudflare or Google. They only run when you start them</dd>
+            </div>
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Looking for a second router</dt>
+              <dd>The slowdown check, and data usage readings with some routers, send one message addressed to Cloudflare. It’s dropped before it gets there</dd>
+            </div>
+            <div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="font-medium text-slate-900 dark:text-white">Updates</dt>
+              <dd>Asks GitHub for the newest version when the app opens and once a day. You can turn it off</dd>
+            </div>
+          </dl>
+          <p class="mt-3 max-w-2xl">None of these include your scan data. The app never needs root, and <a href="https://github.com/byrness/wifi-detective" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">all of its code is public</a>.</p>
+        </section>
+        <section id="install" aria-labelledby="install-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
+          <h2 id="install-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">Install it</h2>
+          <p class="mt-3 max-w-2xl">For Macs with Apple silicon, on macOS 13 or later.</p>
+          <ol class="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
+            <li class="grid grid-cols-[2rem_minmax(0,1fr)] py-5">
+              <span class="font-display text-lg text-sky-700 tabular-nums dark:text-sky-400" aria-hidden="true">1</span>
+              <div>
+                <h3 class="font-medium text-slate-900 dark:text-white">Download it</h3>
+                <p class="mt-1 max-w-2xl">Get the <code class="font-mono text-[0.9em]">.dmg</code> file from the <a href="https://github.com/byrness/wifi-detective/releases/latest" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">latest release</a>, open it, and drag Wi-Fi Detective to Applications.</p>
+              </div>
+            </li>
+            <li class="grid grid-cols-[2rem_minmax(0,1fr)] py-5">
+              <span class="font-display text-lg text-sky-700 tabular-nums dark:text-sky-400" aria-hidden="true">2</span>
+              <div>
+                <h3 class="font-medium text-slate-900 dark:text-white">Open it</h3>
+                <p class="mt-1 max-w-2xl">Click <strong class="font-medium text-slate-900 dark:text-white">Open</strong> when macOS asks whether you’re sure. Version 0.5.0 and older aren’t signed with an Apple certificate, so macOS blocks them. To allow one, go to <strong class="font-medium text-slate-900 dark:text-white">System Settings &gt; Privacy &amp; Security</strong>, scroll down and click <strong class="font-medium text-slate-900 dark:text-white">Open Anyway</strong>.</p>
+              </div>
+            </li>
+            <li class="grid grid-cols-[2rem_minmax(0,1fr)] py-5">
+              <span class="font-display text-lg text-sky-700 tabular-nums dark:text-sky-400" aria-hidden="true">3</span>
+              <div>
+                <h3 class="font-medium text-slate-900 dark:text-white">Run your first scan</h3>
+                <p class="mt-1 max-w-2xl">Click <strong class="font-medium text-slate-900 dark:text-white">Allow</strong> when macOS asks about finding devices on your local network. Without this, the app can’t check anything. A scan takes about a minute.</p>
+              </div>
+            </li>
+          </ol>
+          <a href="https://github.com/byrness/wifi-detective/releases/latest" class="inline-flex shrink-0 items-center justify-center rounded-full bg-sky-300 px-4 py-2 text-sm font-semibold whitespace-nowrap text-slate-900 hover:bg-sky-200 active:bg-sky-400 mt-4">Download for Mac</a>
+          <p class="mt-8 max-w-2xl">On an Intel Mac, you can <a href="https://github.com/byrness/wifi-detective#run-from-source" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">run it from source</a>. Only scan networks you own or have permission to test.</p>
+        </section>
+      </main>
+    </div>
+
+    <footer class="border-t border-slate-200 dark:border-slate-800">
+      <div class="mx-auto flex max-w-7xl flex-wrap justify-between gap-x-8 gap-y-4 px-4 py-8 sm:px-6 lg:px-8">
+        <p>Free and open source, under the <a href="https://github.com/byrness/wifi-detective/blob/main/LICENSE" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">MIT license</a>.</p>
+        <ul class="flex flex-wrap gap-x-6 gap-y-2">
+          <li><a href="https://github.com/byrness/wifi-detective#readme" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">Documentation</a></li>
+          <li><a href="https://github.com/byrness/wifi-detective/issues" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">Report a bug</a></li>
+          <li><a href="https://github.com/byrness/wifi-detective/blob/main/CONTRIBUTING.md" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">Contribute</a></li>
+          <li><a href="https://github.com/byrness/wifi-detective/blob/main/SECURITY.md" class="font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300">Security policy</a></li>
+        </ul>
+      </div>
+    </footer>
+  </body>
+</html>
