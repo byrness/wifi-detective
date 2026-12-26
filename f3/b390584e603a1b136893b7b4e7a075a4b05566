@@ -1,0 +1,44 @@
+.github/workflows/checks.yml
+  s_5a00c5378a4908::t_ca265eae6b933a 40
+site/main.ts
+  s_5a00c5378a4908::t_bf4ddab81f9c84 1-14,16-32
+  s_5a00c5378a4908::t_ca265eae6b933a 15
+.claude/launch.json
+  s_5a00c5378a4908::t_bf4ddab81f9c84 21-29
+.oxlintrc.json
+  s_5a00c5378a4908::t_bf4ddab81f9c84 14
+.github/workflows/pages.yml
+  s_5a00c5378a4908::t_ca265eae6b933a 1-60
+README.md
+  s_5a00c5378a4908::t_ca265eae6b933a 5-6,124,320,323
+tsconfig.json
+  s_5a00c5378a4908::t_bf4ddab81f9c84 16
+.gitignore
+  s_5a00c5378a4908::t_bf4ddab81f9c84 4
+vite.site.config.ts
+  s_5a00c5378a4908::t_bf4ddab81f9c84 1-12
+site/index.html
+  s_5a00c5378a4908::t_ee013dae9c1982 2,53,152-153,158-159,162,166-167,171-172,175,180-181,184,188-189,193-194,197,228,251
+  s_5a00c5378a4908::t_bf4ddab81f9c84 1,3-52,54-151,154-157,160-161,163-165,168-170,173-174,176-179,182-183,185-187,190-192,195-196,198-227,229-240,243-250,252-295
+  s_5a00c5378a4908::t_32111ed632a24d 241-242
+package.json
+  s_5a00c5378a4908::t_bf4ddab81f9c84 20-21
+site/screenshots
+  s_5a00c5378a4908::t_cb0551102f9cb3 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f3b390584e603a1b136893b7b4e7a075a4b05566",
+  "prompts": {},
+  "sessions": {
+    "s_5a00c5378a4908": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0be88ba3-3ffb-4d77-bc4e-a1585d6067e9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
