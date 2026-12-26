@@ -63,3 +63,9 @@ jobs:
       - name: Check the packaged app
         run: ./electron/check-package.sh
         timeout-minutes: 5 # an app that opens but won't quit hangs here
+      # Releases run with more restrictions than this build. Needs no certificate or secret
+      - name: Rehearse signing for a release
+        run: SIGN_IDENTITY=- ./electron/sign.sh release/*.dmg
+      - name: Check the app still works with those restrictions
+        run: ./electron/check-package.sh
+        timeout-minutes: 5
