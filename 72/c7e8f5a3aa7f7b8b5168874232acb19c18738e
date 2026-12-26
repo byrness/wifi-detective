@@ -18,6 +18,7 @@ shared/types.ts
   s_a761ea4e245424::t_414d9e6110ddd1 344-345,352-360
 server/routers/client.ts
   s_a761ea4e245424::t_414d9e6110ddd1 2,8-20,25-27,29-30,32-48,52-55,57-61,63-68,73,76-79,83,89-90
+  s_1f51ec6722d0dd::t_1808ee1d0226f0 56
 tests/routers/sample.ts
   s_a761ea4e245424::t_6f9822a4f36778 10-11
 tests/routers.test.ts
@@ -38,6 +39,14 @@ tests/health.test.ts
   "base_commit_sha": "72c7e8f5a3aa7f7b8b5168874232acb19c18738e",
   "prompts": {},
   "sessions": {
+    "s_1f51ec6722d0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0a993271-56e1-4da5-b063-ecda0587c27d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    },
     "s_a761ea4e245424": {
       "agent_id": {
         "tool": "claude",
