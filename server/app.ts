@@ -2,7 +2,6 @@ import express, { type ErrorRequestHandler } from "express";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import path from "node:path";
 import { watchConnection } from "./current-network.ts";
 import { closeDb, setDataDir } from "./db.ts";
 import { recordSignal, recordUsage } from "./jobs/readings.ts";
@@ -125,10 +124,7 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   setVault(desktop?.vault ?? null);
   store.init(); // opens the database, runs migrations, imports the old JSON store once
 
-  if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
-    app.get(/^\/(?!api).*/, (_req, res) => res.sendFile(path.join(distDir, "index.html")));
-  }
+  if (fs.existsSync(distDir)) app.use(express.static(distDir));
   app.use(onError); // has to come last
 
   const server = http.createServer(app);
