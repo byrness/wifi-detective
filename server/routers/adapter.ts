@@ -1,5 +1,5 @@
-import type { DeviceLink, RouterNote } from "../../shared/types.ts";
-import type { RouterClient } from "./client.ts";
+import type { DeviceLink, InternetPort, RouterNote } from "../../shared/types.ts";
+import type { PageReader, RouterClient } from "./client.ts";
 
 /**
  * Support for one kind of router. Everything specific to it (its pages, wording and quirks) stays in its adapter, and
@@ -19,7 +19,7 @@ export interface RouterAdapter {
    * How each connected device is linked, by MAC address. Leave out devices that aren't connected now. Null means the
    * list couldn't be read or understood, which is different from an empty one.
    */
-  readDevices?(router: RouterClient): Promise<Map<string, DeviceLink> | null>;
+  readDevices?(router: PageReader): Promise<Map<string, DeviceLink> | null>;
 
   /** For a router that says how its line to the internet provider is doing. Used by the slowdown check, not by scans. */
   line?: RouterLine;
@@ -45,8 +45,8 @@ export interface RouterAdapter {
 }
 
 export interface RouterLine {
-  /** Who runs the line, as people know them, such as "AT&T" */
-  provider: string;
+  /** Who runs the line, as people know them, such as "AT&T". Null if the router works with any provider */
+  provider: string | null;
   /**
    * How the line is now, or null if the page couldn't be read or understood. It's read before and after replies are
    * timed, so it must be quick, and must work without signing in.
@@ -71,6 +71,8 @@ export interface LineReading {
    * purpose when the line is full, so they don't mean it's faulty.
    */
   errors: number | null;
+  /** For a router that can have more than one connection: each of its internet ports */
+  ports?: InternetPort[];
 }
 
 export interface RouterLogin {

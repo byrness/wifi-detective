@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AppState, ConnectionCheck, Delay, HealthHours, ScanResult, SignalPoint, SpeedTest } from "../../../shared/types.ts";
-import { findSlowdown, lineText } from "../../../shared/slowdown.ts";
+import { findSlowdown, lineName, lineText, portsText, providerName } from "../../../shared/slowdown.ts";
 import { runConnectionCheck, runSpeedTest, useHealth } from "../api.ts";
 import { SIGNAL_LEVELS, signalQuality, size, timeAgo } from "../format.ts";
 import { DeviceSignals } from "./DeviceSignals.tsx";
@@ -175,11 +175,11 @@ function Slowdown({ check: c }: { check: ConnectionCheck }) {
       </dl>
       {c.line && (
         <p className="mt-6 max-w-2xl leading-6">
-          <span className={cx("font-medium", strong)}>{c.line.provider} line:</span> {lineText(c.line).toLowerCase()}.{" "}
+          <span className={cx("font-medium", strong)}>{c.line.provider ? lineName(c.line) : "Internet line"}:</span> {lineText(c.line).toLowerCase()}. {portsText(c.line)}{" "}
           <span className={muted}>
             {c.line.up === null
               ? `Your ${c.line.router} router usually says how it’s doing, but its page couldn’t be read.`
-              : `This comes from your ${c.line.router} router. It covers the line between your home and ${c.line.provider}, not the rest of the internet.`}
+              : `This comes from your ${c.line.router} router. It covers the line between your home and ${providerName(c.line)}, not the rest of the internet.`}
           </span>
         </p>
       )}

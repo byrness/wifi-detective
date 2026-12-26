@@ -2,12 +2,13 @@ import type { DeviceLink, RouterNote } from "../../shared/types.ts";
 import type { RouterAdapter, RouterLogin } from "./adapter.ts";
 import { asus } from "./asus.ts";
 import { attBgw320 } from "./att-bgw320.ts";
-import { routerClient } from "./client.ts";
+import { routerClient, type NamedOverrides } from "./client.ts";
+import { merakiMx } from "./meraki-mx.ts";
 import { SignInError, withSession, type SigningIn } from "./session.ts";
 import { tplinkDeco } from "./tplink-deco.ts";
 
 /** Every supported router. The first adapter to recognize the router is the one used. */
-export const ADAPTERS: RouterAdapter[] = [attBgw320, tplinkDeco, asus];
+export const ADAPTERS: RouterAdapter[] = [attBgw320, tplinkDeco, asus, merakiMx];
 
 /** The adapter that can sign in to this model, if there is one. */
 export const signInAdapter = (model: string | null): SigningIn | null =>
@@ -36,15 +37,16 @@ export interface LoginSource {
 interface ReadOptions {
   port?: number;
   securePort?: number;
+  named?: NamedOverrides;
   limitMs?: number;
   adapters?: RouterAdapter[];
   logins?: LoginSource;
 }
 
 /** What the router says about its devices, or null if no adapter supports it. Never throws, so it can't stop a scan. */
-export async function readRouter(ip: string, { port = 80, securePort, limitMs = LIMIT_MS, adapters = ADAPTERS, logins }: ReadOptions = {}): Promise<RouterDetails | null> {
+export async function readRouter(ip: string, { port = 80, securePort, named, limitMs = LIMIT_MS, adapters = ADAPTERS, logins }: ReadOptions = {}): Promise<RouterDetails | null> {
   const deadline = AbortSignal.timeout(limitMs);
-  const client = routerClient(ip, port, deadline);
+  const client = routerClient(ip, port, deadline, named);
   const attempt = <T>(run: () => Promise<T | null>): Promise<T | null> =>
     deadline.aborted
       ? Promise.resolve(null)
