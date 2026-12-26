@@ -1,10 +1,15 @@
 #!/bin/bash
 # Checks the packaged app before it's released: the installer is intact, nothing private is inside, and the app opens.
+#
+#   electron/check-package.sh            Checks the installer in release/
+#   electron/check-package.sh --signed   Also checks it's signed with an Apple certificate and approved by Apple
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 fail() { echo "FAILED: $1" >&2; exit 1; }
 
+signed=""
+if [ "${1:-}" = "--signed" ]; then signed=yes; fi
 dmg=$(ls release/*.dmg)
 work=$(mktemp -d)
 pid=""
@@ -24,6 +29,16 @@ resources="$app/Contents/Resources"
 codesign --verify --deep --strict "$app" || fail "the signature is invalid"
 echo "ok: installer and signature"
 
+if [ -n "$signed" ]; then
+  xcrun stapler validate -q "$dmg" || fail "Apple's approval isn't attached to the installer"
+  spctl --assess --type open --context context:primary-signature "$dmg" || fail "macOS would block the installer"
+  spctl --assess --type execute "$app" || fail "macOS would block the app"
+  # An app without a certificate has no team, and "not set" here
+  team=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+  [ -n "$team" ] && [ "$team" != "not set" ] || fail "the app isn't signed with an Apple certificate"
+  echo "ok: signed by team $team and approved by Apple"
+fi
+
 # Other programs mustn't be able to run code as this app, or swap its files. Each setting is a 0 or 1 after a marker
 node -e '
   const file = require("fs").readFileSync(process.argv[1]);
@@ -39,6 +54,11 @@ helper="$app/Contents/Helpers/Wi-Fi Detective Network Name.app"
 [ -x "$helper/Contents/MacOS/Wi-Fi Detective Network Name" ] || fail "the Wi-Fi name helper is missing"
 plutil -extract NSLocationWhenInUseUsageDescription raw "$helper/Contents/Info.plist" > /dev/null || fail "the helper doesn't explain why it wants Location access"
 if plutil -extract NSLocationWhenInUseUsageDescription raw "$app/Contents/Info.plist" > /dev/null 2>&1; then fail "the main app asks for Location access"; fi
+if codesign -d --entitlements - "$app" 2> /dev/null | grep -q personal-information; then fail "the main app is allowed to ask for Location access"; fi
+# With Apple's restrictions on (the "runtime" flag), macOS refuses Location access unless the helper is marked for it
+if codesign -dv "$helper" 2>&1 | grep -q "flags=.*runtime"; then
+  codesign -d --entitlements - "$helper" 2> /dev/null | grep -q personal-information.location || fail "the helper can't ask for Location access"
+fi
 "$helper/Contents/MacOS/Wi-Fi Detective Network Name" read | grep -q '"access"' || fail "the helper doesn't answer"
 echo "ok: Wi-Fi name helper"
 

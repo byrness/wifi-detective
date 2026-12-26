@@ -4,7 +4,7 @@
 
 [![Download for Mac](https://img.shields.io/badge/Download_for_Mac-0369a1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/byrness/wifi-detective/releases/latest)
 
-For Macs with Apple silicon, on macOS 13 or later. The first time you open it, macOS needs [an extra step](#install-the-mac-app). On an Intel Mac, you can [run it from source](#run-from-source).
+For Macs with Apple silicon, on macOS 13 or later. Version 0.5.0 and older need [an extra step](#install-the-mac-app) the first time you open them. On an Intel Mac, you can [run it from source](#run-from-source).
 
 - **See every device** that answers on your network, with new ones pointed out after each scan.
 - **Find risky settings**, such as open ports, weak Wi-Fi security and outdated software. Each one comes with why it matters and what to do, in plain language.
@@ -96,9 +96,9 @@ The screenshots show a made-up network from `pnpm demo`, and match your Mac's li
 For Macs with Apple silicon, on macOS 13 or later.
 
 1. Download the `.dmg` file from the [latest release](https://github.com/byrness/wifi-detective/releases/latest), open it, and drag Wi-Fi Detective to Applications.
-2. Open the app. macOS will block it, because it isn't signed with an Apple developer certificate.
-3. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
-4. Run your first scan, and click **Allow** when macOS asks about finding devices on your local network. Without this, the app can't check anything, so it stops the scan and tells you.
+2. Open the app, and click **Open** when macOS asks whether you're sure.
+   - Version 0.5.0 and older aren't signed with an Apple certificate, so macOS blocks them. To allow one, go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+3. Run your first scan, and click **Allow** when macOS asks about finding devices on your local network. Without this, the app can't check anything, so it stops the scan and tells you.
 
 To update, download the new version and replace the old one. Your data is kept. The app doesn't check for updates itself.
 
@@ -152,7 +152,7 @@ Each network you scan gets its own history, so a device that's normal on one net
 Two other choices are under **Settings**:
 
 - **Trusted devices and nicknames** apply on every network by default. They can be kept separate for each network instead, for example when you scan a network you share with other people.
-- **Wi-Fi network names** are off by default. Turned on, scans record the Wi-Fi name and list it with the network, and a network with an automatic name takes the first Wi-Fi name seen. Wi-Fi names are only labels, so a router's 2.4 GHz and 5 GHz names stay one network, while a guest network on its own address range is a network of its own. macOS only gives Wi-Fi names to apps with Location access, so turning this on in the Mac app makes macOS ask once. A small helper app inside Wi-Fi Detective (`Contents/Helpers`) asks for the access and reads only the network name, never your location. Because the app isn't signed by a registered Apple developer, macOS may ask again after an update. Browser mode can't read the name, so it always uses the router.
+- **Wi-Fi network names** are off by default. Turned on, scans record the Wi-Fi name and list it with the network, and a network with an automatic name takes the first Wi-Fi name seen. Wi-Fi names are only labels, so a router's 2.4 GHz and 5 GHz names stay one network, while a guest network on its own address range is a network of its own. macOS only gives Wi-Fi names to apps with Location access, so turning this on in the Mac app makes macOS ask once. A small helper app inside Wi-Fi Detective (`Contents/Helpers`) asks for the access and reads only the network name, never your location. macOS may ask once more after you update from version 0.5.0 or older, because those weren't signed with an Apple certificate. Browser mode can't read the name, so it always uses the router.
 
 ### Automatic scans and notifications
 
@@ -205,7 +205,7 @@ On other networks, nothing about signal is shown for other devices. If your rout
 
 **Signing in to an ASUS router** is optional, and only in the Mac app. After your first scan, go to **Settings**, then **Router details**. ASUS support has been tried on an RT-BE58 Go; other models may work.
 
-- The username and password are encrypted with a key kept in your Mac's Keychain, in a file of their own that database backups don't include. macOS may ask you to allow that, and may ask again after an update.
+- The username and password are encrypted with a key kept in your Mac's Keychain, in a file of their own that database backups don't include. macOS may ask you to allow that, and may ask once more after you update from version 0.5.0 or older.
 - They're only sent to that router, over its HTTPS address. Most routers make their own certificate, which nothing can vouch for, so the app shows it and asks whether you trust it before sending anything. After that it only accepts that certificate. If it ever changes, the app stops and asks you again.
 - Each scan signs in, reads the device list and signs out. If the router refuses the password, the app doesn't try it again until you sign in again, so it can't lock you out.
 - A router login can change the router's settings, so only save it if you're comfortable with this app holding it. **Remove saved password** deletes it.
@@ -287,7 +287,7 @@ flowchart TB
 2. `electron/licenses.mjs` collects the license notices of everything bundled, and stops the build if one is missing.
 3. `electron/wifi-name/build.sh` compiles the Swift helper app that reads the Wi-Fi name. It's a separate app so that it alone can have Location access.
 4. [electron-builder](https://www.electron.build) puts these together with Electron. `electron/after-pack.mjs` then removes the camera, microphone, Bluetooth and audio capture entries that Electron adds, since the app uses none of them.
-5. The result is signed without an Apple certificate and saved as a `.dmg` in `release/`.
+5. The result is saved as a `.dmg` in `release/`. It isn't signed with an Apple certificate, so it's only for your own Mac. For a release, `electron/sign.sh` then signs it and has Apple check it.
 
 ### What happens in a network scan
 
@@ -362,13 +362,27 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 
 ## Contributing
 
-Bug reports, new checks and fixes are welcome. Start with the [contributing guide](CONTRIBUTING.md), and never post real network details in an issue or pull request.
+Bug reports, new checks and fixes are welcome. Start with the [contributing guide](CONTRIBUTING.md), and never post real network details in an issue or pull request. Report security problems privately, as the [security policy](SECURITY.md) explains.
 
 ## Releasing
 
 1. Change `version` in `package.json` in a pull request, and merge it once its checks pass. `main` only accepts changes this way.
 2. Update your local `main`, then tag that commit with the matching version, such as `v0.2.0`, and push the tag.
-3. GitHub Actions runs the tests, builds the installer, runs `electron/check-package.sh` on it, and creates a draft release. Check the draft, then publish it.
+3. GitHub Actions runs the tests and builds the installer. The signing job then waits for approval: open the run under **Actions**, check it's the commit you meant, and approve it.
+4. That job signs the installer with `electron/sign.sh`, waits for Apple to check it, which can take half an hour, and runs `electron/check-package.sh` on the result. A draft release is then created.
+5. Check the draft, then publish it. Published releases can't be changed, so fixing one takes a new version.
+
+The signing job needs five secrets, in a GitHub environment called `release` that only `v*` tags can use. Without them it stops, so an unsigned release can't go out by mistake.
+
+| Secret | What it is |
+| --- | --- |
+| `MAC_CERTIFICATE` | The **Developer ID Application** certificate and its private key, exported from Keychain Access as a `.p12` file, in base64 |
+| `MAC_CERTIFICATE_PASSWORD` | The password chosen when exporting it |
+| `NOTARY_KEY` | The contents of an App Store Connect API key's `.p8` file. It's a team key with the Developer role |
+| `NOTARY_KEY_ID` | That key's ID |
+| `NOTARY_ISSUER` | The issuer ID shown above the list of keys |
+
+To rehearse signing without any of these, run `SIGN_IDENTITY=- electron/sign.sh` with the path of an installer. That gives the app the same restrictions as a release, but doesn't send it to Apple.
 
 ## Credits
 

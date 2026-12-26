@@ -543,8 +543,7 @@ function WifiNameSetting({ state }: { state: AppState }) {
           <p className={cx("font-medium", strong)}>This needs Location access</p>
           <p>
             macOS only shares the Wi-Fi name with apps it allows to use Location Services, so it will ask you. Wi-Fi Detective only reads the
-            network’s name, never where you are. Because the app isn’t signed by a registered Apple developer, macOS may ask again after an
-            update.
+            network’s name, never where you are.
           </p>
         </div>
         {!available ? (
