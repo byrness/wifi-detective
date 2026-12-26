@@ -1,0 +1,22 @@
+README.md
+  s_d3ee9c9f122a34::t_839874004588bb 100,371-373
+  s_d3ee9c9f122a34::t_29ff54acc18ed0 365
+CONTRIBUTING.md
+  s_d3ee9c9f122a34::t_29ff54acc18ed0 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "01757d3379df696aee9fb6895cd3b7eb4fc94314",
+  "prompts": {},
+  "sessions": {
+    "s_d3ee9c9f122a34": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95ce06d1-2d1e-441e-884e-299d9534e853",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
