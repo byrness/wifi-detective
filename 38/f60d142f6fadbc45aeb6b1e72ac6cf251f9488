@@ -1,0 +1,37 @@
+README.md
+  s_d3ee9c9f122a34::t_c1d0105588b81e 7,99-101,155,208,290,371-383
+SECURITY.md
+  s_d3ee9c9f122a34::t_ebd747ff133f6d 1-33
+.github/workflows/checks.yml
+  s_d3ee9c9f122a34::t_959b4ab4c962fd 66-71
+.github/workflows/release.yml
+  s_d3ee9c9f122a34::t_a17dbea704deac 40-99,108,128-129
+client/src/components/SettingsPanel.tsx
+  s_d3ee9c9f122a34::t_31815ad29504e4 546
+electron-builder.yml
+  s_d3ee9c9f122a34::t_06d4ec0fecdccc 36
+electron/check-package.sh
+  s_d3ee9c9f122a34::t_55a3967dc8a496 3-5,11-12,32-41,57-61
+electron/entitlements/app.plist
+  s_d3ee9c9f122a34::t_4a2ff496ec6c4d 1-8
+electron/entitlements/wifi-name.plist
+  s_d3ee9c9f122a34::t_27bbabef541426 1-8
+electron/sign.sh
+  s_d3ee9c9f122a34::t_4d8de5f3633331 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "38f60d142f6fadbc45aeb6b1e72ac6cf251f9488",
+  "prompts": {},
+  "sessions": {
+    "s_d3ee9c9f122a34": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95ce06d1-2d1e-441e-884e-299d9534e853",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
