@@ -290,7 +290,7 @@ flowchart TB
 1. Vite builds the dashboard into `dist/`, and bundles the server and Electron code into `dist-electron/`.
 2. `electron/licenses.mjs` collects the license notices of everything bundled, and stops the build if one is missing.
 3. `electron/wifi-name/build.sh` compiles the Swift helper app that reads the Wi-Fi name. It's a separate app so that it alone can have Location access.
-4. [electron-builder](https://www.electron.build) puts these together with Electron. `electron/after-pack.mjs` then removes the camera, microphone, Bluetooth and audio capture entries that Electron adds, since the app uses none of them.
+4. [electron-builder](https://www.electron.build) puts these together with Electron. `electron/after-pack.mjs` then removes the camera, microphone, Bluetooth and audio capture entries that Electron adds, since the app uses none of them. It also gives the app its own ID in place of the one every Electron app shares, which macOS uses to decide whether it may use the local network.
 5. The result is saved as a `.dmg` in `release/`. It isn't signed with an Apple certificate, so it's only for your own Mac. For a release, `electron/sign.sh` then signs it and has Apple check it, and makes the `.zip` and `releases.json` that installed copies update from.
 
 ### What happens in a network scan

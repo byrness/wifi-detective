@@ -41,6 +41,13 @@ if [ -n "$signed" ]; then
   echo "ok: signed by team $team and approved by Apple"
 fi
 
+# macOS can block scans without asking if another app has the same ID (electron/after-pack.mjs)
+id() { dwarfdump --uuid "$1" | cut -d " " -f 2; }
+[ -n "$(id "$app/Contents/MacOS/Wi-Fi Detective")" ] || fail "the app has no ID"
+electron=node_modules/electron/dist/Electron.app/Contents/MacOS/Electron # not there when a release is signed
+if [ -f "$electron" ] && [ "$(id "$app/Contents/MacOS/Wi-Fi Detective")" = "$(id "$electron")" ]; then fail "the app still has Electron's ID"; fi
+echo "ok: its own ID"
+
 # An update that's wrong would leave people unable to update, so it has to be the same app as in the installer
 [ "$(plutil -extract ElectronSquirrelPreventDowngrades raw "$app/Contents/Info.plist")" = "true" ] || fail "an update could put back an older version"
 if [ -n "$signed" ] || [ release/releases.json -nt "$dmg" ]; then # one left from an earlier build is older
