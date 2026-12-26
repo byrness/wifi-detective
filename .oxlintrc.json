@@ -11,5 +11,5 @@
     "import/no-cycle": "error"
   },
   "overrides": [{ "files": ["client/**"], "plugins": ["typescript", "oxc", "import", "react"], "rules": { "react/rules-of-hooks": "error", "react/exhaustive-deps": "error", "react/jsx-key": "off", "react/purity": "off", "react/set-state-in-effect": "off" } }],
-  "ignorePatterns": ["dist", "dist-electron", "release"]
+  "ignorePatterns": ["dist", "dist-electron", "dist-site", "release"]
 }

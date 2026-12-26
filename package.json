@@ -17,6 +17,8 @@
     "app:build": "pnpm app:compile && electron-builder --mac --publish never",
     "demo": "vite build && NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/demo.ts",
     "screenshots": "electron scripts/screenshots.mjs",
+    "site:dev": "vite -c vite.site.config.ts",
+    "site:build": "vite build -c vite.site.config.ts",
     "test": "node --disable-warning=ExperimentalWarning --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "oxlint --type-aware --deny-warnings"

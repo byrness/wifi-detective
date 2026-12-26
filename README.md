@@ -2,6 +2,8 @@
 
 **Find out what's on your home network, what's risky, and why your Wi-Fi is slow.**
 
+[Website](https://byrness.github.io/wifi-detective/)
+
 [![Download for Mac](https://img.shields.io/badge/Download_for_Mac-0369a1?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/byrness/wifi-detective/releases/latest)
 
 For Macs with Apple silicon, on macOS 13 or later. Version 0.5.0 and older need [an extra step](#install-the-mac-app) the first time you open them. On an Intel Mac, you can [run it from source](#run-from-source).
@@ -119,6 +121,7 @@ pnpm start            # builds the dashboard and serves it at http://127.0.0.1:4
 | `pnpm test` | Runs the automated tests |
 | `pnpm lint` | Looks for common mistakes in the code |
 | `pnpm demo` | Shows the dashboard with a made-up network, at http://127.0.0.1:4550, without scanning |
+| `pnpm site:dev` | Shows the public website, with hot reload, at http://127.0.0.1:5174 |
 | `pnpm app:start` | Opens the Mac app without packaging it |
 | `pnpm app:build` | Builds the installer in `release/` |
 
@@ -314,9 +317,10 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | Path | What it does |
 | --- | --- |
 | `client/src/` | React dashboard. `views.ts` lists its pages, and `api.ts` handles all communication with the server |
+| `site/`, `vite.site.config.ts` | The public website. It shares the dashboard's stylesheet and the pictures in `docs/screenshots/` |
 | `electron/` | The Mac app: window, menus, updates, menu bar icon, notifications, icon, license notices and packaging checks. `wifi-name/` is the helper that reads the Wi-Fi name |
 | `electron-builder.yml`, `vite.electron.config.ts` | How the Mac app is bundled and packaged |
-| `.github/workflows/` | `checks.yml` tests every pull request and builds the Mac app, `codeql.yml` looks for security problems, and `release.yml` builds and checks the installer for a release |
+| `.github/workflows/` | `checks.yml` tests every pull request and builds the Mac app, `codeql.yml` looks for security problems, `release.yml` builds and checks the installer for a release, and `pages.yml` publishes the website |
 | `tests/` | Automated tests, using made-up devices and databases |
 | `shared/types.ts` | Types used by both the server and the dashboard |
 | `server/app.ts` | Starts the server, and decides which requests it accepts |

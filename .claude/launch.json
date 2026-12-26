@@ -18,6 +18,15 @@
       ],
       "port": 4550,
       "url": "http://127.0.0.1:4550"
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "site:dev"
+      ],
+      "port": 5174,
+      "url": "http://127.0.0.1:5174"
     }
   ]
 }
