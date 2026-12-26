@@ -26,6 +26,30 @@ app.dock?.hide();
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// These run inside the page, so they can only use their arguments and what the page has
+
+function setTheme(theme) {
+  localStorage.setItem("theme", theme);
+}
+
+function clickButton(text) {
+  [...document.querySelectorAll("button")].find((b) => b.textContent.includes(text))?.click();
+}
+
+function chooseRange(heading, range) {
+  const section = [...document.querySelectorAll("h2")].find((h) => h.textContent.includes(heading))?.closest("section");
+  section?.querySelectorAll("button").forEach((b) => b.textContent === range && b.click());
+}
+
+function scrollToHeading(text) {
+  const h = [...document.querySelectorAll("h2, h3")].find((h) => h.textContent.includes(text));
+  let box = h?.parentElement;
+  while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  // Leave room for the header, which stays at the top of a panel and of the page
+  if (box) box.scrollTop += h.getBoundingClientRect().top - box.getBoundingClientRect().top - 110;
+  else if (h) window.scrollBy(0, h.getBoundingClientRect().top - 95);
+}
+
 app.whenReady().then(async () => {
   const state = await fetch(`${URL}/api/state`).then((r) => r.json());
   // Refuse anything but the demo: its home network uses a documentation address range
@@ -33,38 +57,36 @@ app.whenReady().then(async () => {
   fs.mkdirSync(OUT, { recursive: true });
 
   const win = new BrowserWindow({ width: WIDTH, height: 900, show: false, paintWhenInitiallyHidden: true, webPreferences: { sandbox: true } });
+  const { debugger: devtools } = win.webContents;
+  devtools.attach();
+  /** Runs one of the functions above in the page. Its arguments are sent as data, never pasted into the code. */
+  const run = async (fn, ...args) => {
+    const { result: page } = await devtools.sendCommand("Runtime.evaluate", { expression: "globalThis" });
+    const { exceptionDetails: problem } = await devtools.sendCommand("Runtime.callFunctionOn", {
+      functionDeclaration: fn.toString(),
+      objectId: page.objectId,
+      arguments: args.map((value) => ({ value })),
+    });
+    if (problem) throw new Error(problem.exception?.description ?? problem.text);
+  };
   for (const theme of ["light", "dark"]) {
     await win.loadURL(`${URL}/#overview`);
-    await win.webContents.executeJavaScript(`localStorage.setItem("theme", "${theme}")`);
+    await run(setTheme, theme);
     for (const shot of SHOTS) {
       win.setContentSize(WIDTH, shot.height);
       // A query string makes every picture a fresh page load, so the theme applies and nothing is left open
       await win.loadURL(`${URL}/?shot=${shot.name}-${theme}#${shot.hash}`);
       await wait(800);
       if (shot.click) {
-        await win.webContents.executeJavaScript(
-          `[...document.querySelectorAll("button")].find((b) => b.textContent.includes(${JSON.stringify(shot.click)}))?.click()`,
-        );
+        await run(clickButton, shot.click);
         await wait(500);
       }
       if (shot.range) {
-        await win.webContents.executeJavaScript(
-          `[...document.querySelectorAll("h2")].find((h) => h.textContent.includes(${JSON.stringify(shot.scroll)}))?.closest("section")
-            ?.querySelectorAll("button").forEach((b) => b.textContent === ${JSON.stringify(shot.range)} && b.click())`,
-        );
+        await run(chooseRange, shot.scroll, shot.range);
         await wait(500);
       }
       if (shot.scroll) {
-        await win.webContents.executeJavaScript(
-          `(() => {
-            const h = [...document.querySelectorAll("h2, h3")].find((h) => h.textContent.includes(${JSON.stringify(shot.scroll)}));
-            let box = h?.parentElement;
-            while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-            // Leave room for the header, which stays at the top of a panel and of the page
-            if (box) box.scrollTop += h.getBoundingClientRect().top - box.getBoundingClientRect().top - 110;
-            else if (h) window.scrollBy(0, h.getBoundingClientRect().top - 95);
-          })()`,
-        );
+        await run(scrollToHeading, shot.scroll);
         await wait(300);
       }
       // A hidden window can hand back the picture from before the last change, so ask for a new one first

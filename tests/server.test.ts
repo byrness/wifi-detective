@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
 import { after, before, describe, test } from "node:test";
 import { startServer, type RunningServer } from "../server/app.ts";
@@ -6,9 +7,12 @@ import { tempDir } from "./helpers.ts";
 
 // The demo mode never scans or reads the real network, so these tests can't either
 let server: RunningServer;
+const dir = tempDir(); // made here because one made inside before() is deleted as soon as that finishes
 before(async () => {
-  const dir = tempDir();
-  server = await startServer({ port: 0, dataDir: dir, distDir: `${dir}/none`, demo: true });
+  const distDir = `${dir}/dist`;
+  fs.mkdirSync(distDir);
+  fs.writeFileSync(`${distDir}/index.html`, "<title>Dashboard</title>");
+  server = await startServer({ port: 0, dataDir: dir, distDir, demo: true });
 });
 after(() => server.close());
 
@@ -29,6 +33,13 @@ test("the demo never signs in to a router, and the state says whether passwords 
   assert.equal(await ask("DELETE", "/api/networks/any/router-login"), 404);
   const state = (await (await fetch(`${server.url}/api/state`)).json()) as { canSaveLogins: boolean };
   assert.equal(state.canSaveLogins, false);
+});
+
+test("the dashboard is at the main address only", async () => {
+  const page = await fetch(server.url);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Dashboard/);
+  assert.equal(await ask("GET", "/devices"), 404);
 });
 
 describe("who can use the server", () => {
