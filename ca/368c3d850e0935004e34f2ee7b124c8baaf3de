@@ -1,0 +1,25 @@
+tests/within.test.ts
+  s_d3ee9c9f122a34::t_1abaa856305efa 1-34
+server/routers/client.ts
+  s_d3ee9c9f122a34::t_1abaa856305efa 2,25
+server/routers/session.ts
+  s_d3ee9c9f122a34::t_1abaa856305efa 4,26,40
+server/routers/within.ts
+  s_d3ee9c9f122a34::t_1abaa856305efa 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ca368c3d850e0935004e34f2ee7b124c8baaf3de",
+  "prompts": {},
+  "sessions": {
+    "s_d3ee9c9f122a34": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95ce06d1-2d1e-441e-884e-299d9534e853",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
