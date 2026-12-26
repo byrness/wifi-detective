@@ -1,0 +1,19 @@
+scripts/screenshots.mjs
+  s_48605221f2e2f8::t_7edad70cd2cd07 29-52,60-71,74,81,85,89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "51c5de8391e91a50db881bd0da3c9df25fefd3cb",
+  "prompts": {},
+  "sessions": {
+    "s_48605221f2e2f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe21d35d-d4e0-4324-927c-25e95aa4bb3c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
