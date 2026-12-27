@@ -231,7 +231,7 @@ Open any device and press **Run deep scan** (usually two to three minutes) to di
 
 A deep scan:
 
-- Tries **all 65,535 TCP ports**, checking known and common ones more carefully, and grabs each service's greeting, which often reveals software and OS versions (for example `OpenSSH … Debian`).
+- Tries **all 65,535 TCP ports**, checking known and common ones more carefully, and grabs each service's greeting, which often reveals software and OS versions (for example `OpenSSH … Debian`). Raw printing ports (9100 to 9107) are listed but never sent anything, because printers print whatever arrives there.
 - Queries **UDP discovery services** directly: Bonjour, NetBIOS machine name, SNMP with the default `public` password, UPnP.
 - Measures **ping patterns**: TTL for an OS guess, plus response-time swings that suggest a power-saving IoT radio.
 - **Optional nmap integration:** if [nmap](https://nmap.org) is installed (`brew install nmap`), the open ports are also fingerprinted with nmap's version detection and its "default and safe" scripts, which give exact software versions and checks like anonymous FTP. If a device is too slow for those, nmap runs quicker checks instead, and the results say so. It runs without root (TCP connect scan), so OS fingerprinting and UDP scans aren't used. The app detects nmap automatically, and the device panel shows install instructions when it's missing.

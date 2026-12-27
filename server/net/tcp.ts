@@ -30,8 +30,15 @@ export function connectError(ip: string, port: number): Promise<string | null> {
   });
 }
 
-/** Connect, listen for a greeting, and if the service stays quiet, nudge it with an HTTP request. */
+/** Raw printing ports. Printers print whatever arrives here, so never send them anything. */
+export const RAW_PRINTING_PORTS: ReadonlySet<number> = new Set([9100, 9101, 9102, 9103, 9104, 9105, 9106, 9107]);
+
+/**
+ * Connect, listen for a greeting, and if the service stays quiet, nudge it with an HTTP request. Raw printing ports are
+ * left alone, and give an empty greeting.
+ */
 export function greeting(ip: string, port: number): Promise<Buffer> {
+  if (RAW_PRINTING_PORTS.has(port)) return Promise.resolve(Buffer.alloc(0));
   return new Promise((resolve) => {
     const sock = new net.Socket();
     let data = Buffer.alloc(0);
