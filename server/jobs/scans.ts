@@ -1,4 +1,4 @@
-import { holdNetwork, requireSameNetwork } from "../current-network.ts";
+import { holdNetwork, requireSameNetwork, saveOn } from "../current-network.ts";
 import { broadcast, busy, live, publishState } from "../live.ts";
 import { LocalNetworkBlockedError, requireLocalNetwork } from "../scanner/access.ts";
 import { deepScan } from "../scanner/deep.ts";
@@ -82,7 +82,7 @@ export function startDeepScan({ networkId, network, devices }: ScanResult, devic
     await stayed();
     if (live.closing) return;
     live.networkBlocked = false;
-    store.saveDeepResult(result, networkId);
+    await saveOn(networkId, (on) => store.saveDeepResult(on, result));
     await detectTools();
   };
   void scan()

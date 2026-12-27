@@ -13,7 +13,7 @@ import { ADAPTERS, readRouter } from "../server/routers/index.ts";
 import { store } from "../server/store.ts";
 import { hasWeakSignal, linkText } from "../shared/signal.ts";
 import type { DeviceLink } from "../shared/types.ts";
-import { device, network, ROUTER, tempDir } from "./helpers.ts";
+import { device, network, ROUTER, tempDir, stayed } from "./helpers.ts";
 import { asusSample } from "./routers/asus.ts";
 import { attBgw320Sample, entry } from "./routers/att-bgw320.ts";
 import { merakiMxSample, port as internetPort, statusPage } from "./routers/meraki-mx.ts";
@@ -268,6 +268,7 @@ test("signals are saved with each scan, and repeated weak ones are counted", () 
     const at = new Date(Date.UTC(2026, 0, 1, n++)).toISOString();
     const devices = [device({ mac: ROUTER, isGateway: true }), device({ mac: mac(2), link: strength ? { type: "wifi", band: "5 GHz", strength, reading: "example" } : undefined })];
     store.recordScan(
+    stayed,
       { id: `scan-${n}`, networkId: "", startedAt: at, finishedAt: at, durationMs: 1, network: network(model ? { routerDetails: { model: "BGW320-505", readAt: at } } : {}), devices, findings: [], resolvedFindings: [], nmapUsed: false, score: 100 },
       Object.fromEntries(devices.map((d) => [d.mac, { mac: d.mac, firstSeen: at, lastSeen: at, lastIp: d.ip, trusted: false, nickname: null, hostname: null, upnpName: null }])),
       { routerMac: ROUTER, cidr: "192.0.2.0/24", wifiName: null, routerName: null },

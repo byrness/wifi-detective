@@ -5,7 +5,7 @@ import { BUSY, busy, publishState } from "../live.ts";
 import { localNetwork } from "../scanner/network.ts";
 import { detectTools, toolStatus } from "../scanner/nmap.ts";
 import { buildCommand, buildNetworkCheckCommand, NETWORK_CHECK_KEY } from "../scanner/privileged.ts";
-import { requireSameNetwork } from "../current-network.ts";
+import { requireSameNetwork, saveOn } from "../current-network.ts";
 import { store } from "../store.ts";
 
 export const routes = Router();
@@ -49,7 +49,7 @@ routes.post("/api/devices/:mac/privileged", async (req, res) => {
     const ip = await currentAddress(mac, device.ip, iface);
     const { command, outputPath } = buildCommand({ nmapPath: tools.nmap.path, ip, mac, iface });
     const request = { mac, ip, command, outputPath, createdAt: new Date().toISOString() };
-    store.savePrivilegedRequest(request, scan.networkId);
+    await saveOn(scan.networkId, (on) => store.savePrivilegedRequest(on, request));
     publishState();
     res.json(request);
   } catch (e) {
@@ -73,7 +73,8 @@ routes.post("/api/network/dhcp-check", async (_req, res) => {
     await requireSameNetwork(scan.networkId);
     const { interface: iface } = await localNetwork();
     const { command, outputPath } = buildNetworkCheckCommand({ nmapPath: tools.nmap.path, iface });
-    store.savePrivilegedRequest({ mac: NETWORK_CHECK_KEY, ip: "", command, outputPath, createdAt: new Date().toISOString() }, scan.networkId);
+    const request = { mac: NETWORK_CHECK_KEY, ip: "", command, outputPath, createdAt: new Date().toISOString() };
+    await saveOn(scan.networkId, (on) => store.savePrivilegedRequest(on, request));
     publishState();
     res.json(store.networkCheckRequest);
   } catch (e) {

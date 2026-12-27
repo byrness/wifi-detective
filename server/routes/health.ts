@@ -1,5 +1,5 @@
 import { Router, type Response } from "express";
-import { requireSameNetwork } from "../current-network.ts";
+import { requireSameNetwork, saveOn } from "../current-network.ts";
 import { BUSY, busy, live, publishState } from "../live.ts";
 import { watchLine } from "../routers/line.ts";
 import { measureDelays, readSignal, runSpeedTest } from "../scanner/health.ts";
@@ -43,12 +43,6 @@ async function runHealthTest(kind: "speed" | "connection", res: Response, test: 
   }
 }
 
-/** Saves a test's result, unless the Mac moved to another network while it ran. */
-async function keepResult(networkId: string, save: () => void) {
-  await requireSameNetwork(networkId);
-  if (!live.closing) save();
-}
-
 /** Speeds take a few seconds to build up, so replies are timed after that */
 const BUSY_AFTER_MS = 3000;
 
@@ -59,17 +53,17 @@ routes.post("/api/speed-test", (_req, res) =>
     const [signalDbm, lineAfter] = await Promise.all([readSignal(net.interface), watchLine(net.gateway)]);
     const { delays: quiet, server } = await measureDelays(net.gateway);
     let over = false;
-    const busyDelays = new Promise((r) => setTimeout(r, BUSY_AFTER_MS)).then(() => (over ? null : measureDelays(net.gateway, server)));
+    const busyDelays = new Promise((r) => setTimeout(r, BUSY_AFTER_MS)).then(() => (over ? null : measureDelays(net.gateway, server).catch(() => null)));
     // A test that fails still leaves the quiet check, which may show why
     const outcome = await runSpeedTest().catch((e: Error) => e);
     over = true;
     const busy = await busyDelays;
     const line = await lineAfter();
     const failed = outcome instanceof Error;
-    await keepResult(networkId, () => {
+    await saveOn(networkId, (on) => {
       const at = new Date().toISOString();
-      if (!failed) store.saveSpeedTest(networkId, { ...outcome, at, signalDbm });
-      store.saveConnectionCheck(networkId, { at, quiet, busy: failed || !busy ? null : busy.delays, signalDbm, line });
+      if (!failed) store.saveSpeedTest(on, { ...outcome, at, signalDbm });
+      store.saveConnectionCheck(on, { at, quiet, busy: failed || !busy ? null : busy.delays, signalDbm, line });
     });
     if (failed) throw outcome;
   }),
@@ -81,6 +75,6 @@ routes.post("/api/connection-check", (_req, res) =>
     const [signalDbm, lineAfter] = await Promise.all([readSignal(net.interface), watchLine(net.gateway)]);
     const { delays: quiet } = await measureDelays(net.gateway);
     const line = await lineAfter();
-    await keepResult(networkId, () => store.saveConnectionCheck(networkId, { at: new Date().toISOString(), quiet, busy: null, signalDbm, line }));
+    await saveOn(networkId, (on) => store.saveConnectionCheck(on, { at: new Date().toISOString(), quiet, busy: null, signalDbm, line }));
   }),
 );

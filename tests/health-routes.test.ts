@@ -9,7 +9,7 @@ import { recordUsage } from "../server/jobs/readings.ts";
 import { store } from "../server/store.ts";
 import type { NetworkHealth } from "../shared/types.ts";
 import { pings, resetMac } from "./fake-mac.ts";
-import { network, ROUTER, tempDir } from "./helpers.ts";
+import { network, ROUTER, tempDir, stayed } from "./helpers.ts";
 import { attBgw320Sample, linePage } from "./routers/att-bgw320.ts";
 
 // A stand-in for the second router's pages. This network's own router has none
@@ -55,6 +55,7 @@ describe("tests on the Health page", () => {
     assert.equal((await post("connection-check")).status, 400);
     const at = new Date().toISOString();
     store.recordScan(
+    stayed,
       { id: "scan-1", networkId: "", startedAt: at, finishedAt: at, durationMs: 1, network: network(), devices: [], findings: [], resolvedFindings: [], nmapUsed: false, score: 100 },
       {},
       { routerMac: ROUTER, cidr: "192.0.2.0/24", wifiName: null, routerName: "Example" },

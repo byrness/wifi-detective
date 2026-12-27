@@ -20,7 +20,7 @@ export async function readConnection(): Promise<Connection | null | undefined> {
   let mac = await router();
   if (!mac) {
     // One ping puts the router in the ARP table
-    await run("ping", ["-c", "1", "-t", "1", net.gateway]).catch(() => "");
+    await run("ping", ["-c", "1", "-t", "1", net.gateway]);
     mac = await router();
   }
   return mac ? { routerMac: mac, cidr: net.cidr } : undefined;

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { run } from "../net/command.ts";
+import { printed, run } from "../net/command.ts";
 import type { LocationAccess } from "../../shared/types.ts";
 
 /**
@@ -28,7 +28,7 @@ const executable = (app: string) => path.join(app, "Contents", "MacOS", path.bas
 /** Reads the name without asking for anything. Null if there's no helper, no access or no Wi-Fi. */
 export async function readWifiName(): Promise<string | null> {
   if (!helper) return null;
-  const answer = parse(await run(executable(helper), ["read"]).catch(() => ""));
+  const answer = parse(printed(await run(executable(helper), ["read"])));
   if (answer) access = answer.access;
   return answer?.access === "allowed" ? (answer.ssid ?? null) : null;
 }
@@ -40,7 +40,7 @@ export async function readWifiName(): Promise<string | null> {
 export async function requestWifiAccess(): Promise<LocationAccess | null> {
   if (!helper) return null;
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "wifi-detective-")), "answer.json");
-  await run("open", ["-W", "-n", "--env", `WIFI_NAME_ANSWER=${out}`, helper, "--args", "request"], 130_000).catch(() => "");
+  await run("open", ["-W", "-n", "--env", `WIFI_NAME_ANSWER=${out}`, helper, "--args", "request"], 130_000);
   const answer = fs.existsSync(out) ? parse(fs.readFileSync(out, "utf8")) : null;
   fs.rmSync(path.dirname(out), { recursive: true, force: true });
   if (answer) access = answer.access;

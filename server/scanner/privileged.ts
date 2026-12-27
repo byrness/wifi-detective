@@ -5,6 +5,7 @@ import { attr } from "./nmap.ts";
 import { PORTS } from "./ports.ts";
 import { versionFindings } from "./versions.ts";
 import type { DhcpCheck, DhcpServer, Finding, OpenPort, OsMatch, PrivilegedScanResult, UdpPort } from "../../shared/types.ts";
+import type { ConfirmedAddress } from "./confirmed-address.ts";
 
 /**
  * Privileged scans never run inside the app. The app builds an nmap command, the user runs it with sudo in
@@ -19,7 +20,7 @@ const IFACE = /^[a-z]+\d+$/;
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 export const macToFile = (mac: string) => mac.replace(/:/g, "-");
 
-export function buildCommand(opts: { nmapPath: string; ip: string; mac: string; iface: string }): { command: string; outputPath: string } {
+export function buildCommand(opts: { nmapPath: string; ip: ConfirmedAddress; mac: string; iface: string }): { command: string; outputPath: string } {
   if (!IPV4.test(opts.ip)) throw new Error("Invalid IP address");
   if (!IFACE.test(opts.iface)) throw new Error("Invalid interface name");
   fs.mkdirSync(privDir(), { recursive: true });

@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { run } from "../net/command.ts";
+import { finishedText, printed, run, type Outcome } from "../net/command.ts";
 import { mapLimit } from "./util.ts";
 import type { NmapResult, NmapService, OpenPort, ToolStatus } from "../../shared/types.ts";
 
@@ -11,9 +11,9 @@ let cached: ToolStatus | null = null;
 
 export async function detectTools(): Promise<ToolStatus> {
   let path: string | null = CANDIDATES.find((p) => fs.existsSync(p)) ?? null;
-  if (!path) path = (await run("which", ["nmap"]).catch(() => "")).trim() || null;
+  if (!path) path = printed(await run("which", ["nmap"])).trim() || null;
   let version: string | null = null;
-  if (path) version = (await run(path, ["--version"]).catch(() => "")).match(/Nmap version ([\d.]+)/)?.[1] ?? null;
+  if (path) version = printed(await run(path, ["--version"])).match(/Nmap version ([\d.]+)/)?.[1] ?? null;
   cached = {
     nmap: { installed: !!path && !!version, version, path: version ? path : null },
     brew: BREW.some((p) => fs.existsSync(p)),
@@ -81,18 +81,22 @@ export function finishedServices(xml: string, ip: string): NmapService[] | null 
   return xml.includes("</nmaprun>") && !gaveUp(xml) ? (parseNmapXml(xml).get(ip) ?? null) : null;
 }
 
+const whyNot = (o: Outcome) => (o.ok ? "it stopped before it finished." : o.error.slice(0, 200));
+
 /**
  * Runs nmap's full checks, then quicker ones if the device was too slow for those. nmap reports nothing at all about a
  * device it gives up on, and some never finish the full checks. `ask` runs nmap with these arguments and time limit.
  */
-export async function identify(ip: string, ask: (args: string[], limitSeconds: number) => Promise<string>): Promise<Pick<NmapResult, "status" | "note" | "services">> {
-  const full = await ask(["--script", "default and safe"], 60);
+export async function identify(ip: string, ask: (args: string[], limitSeconds: number) => Promise<Outcome>): Promise<Pick<NmapResult, "status" | "note" | "services">> {
+  const first = await ask(["--script", "default and safe"], 60);
+  const full = finishedText(first) ?? "";
   const found = finishedServices(full, ip);
   if (found) return { status: "ok", services: found };
-  if (!gaveUp(full)) return { status: "error", note: "it stopped before it finished.", services: [] };
-  const quick = await ask(["--version-light"], 60);
+  if (!gaveUp(full)) return { status: "error", note: whyNot(first), services: [] };
+  const second = await ask(["--version-light"], 60);
+  const quick = finishedText(second) ?? "";
   const foundQuickly = finishedServices(quick, ip);
-  if (!foundQuickly) return { status: "error", note: gaveUp(quick) ? "this device took too long to answer." : "it stopped before it finished.", services: [] };
+  if (!foundQuickly) return { status: "error", note: gaveUp(quick) ? "this device took too long to answer." : whyNot(second), services: [] };
   return {
     status: "ok",
     note: "This device was too slow for nmap’s full checks, so it ran quicker ones. Its safe security checks, such as spotting anonymous FTP, didn’t finish.",
@@ -109,14 +113,10 @@ export async function nmapServices(ip: string, ports: number[]): Promise<NmapRes
   const { path, version } = tools.nmap;
   if (!tools.nmap.installed || !path) return { status: "missing", services: [] };
   if (ports.length === 0) return { status: "skipped", version, note: "No open TCP ports to fingerprint.", services: [] };
-  try {
-    const result = await identify(ip, (args, limit) =>
-      run(path, [...BASE_ARGS, ...args, "--host-timeout", `${limit}s`, "-p", ports.join(","), "-oX", "-", ip], (limit + 30) * 1000),
-    );
-    return { version, ...result };
-  } catch (e) {
-    return { status: "error", version, note: (e as Error).message.slice(0, 200), services: [] };
-  }
+  const result = await identify(ip, (args, limit) =>
+    run(path, [...BASE_ARGS, ...args, "--host-timeout", `${limit}s`, "-p", ports.join(","), "-oX", "-", ip], (limit + 30) * 1000),
+  );
+  return { version, ...result };
 }
 
 /**
@@ -135,7 +135,7 @@ export async function nmapVersionScan(
   await mapLimit(entries, 6, async ([ip, ports]) => {
     const args = [...BASE_ARGS, "--version-light", "--host-timeout", "60s", "-p", ports.join(","), "-oX", "-", ip];
     try {
-      const services = finishedServices(await run(tools.nmap.path!, args, 90_000), ip);
+      const services = finishedServices(finishedText(await run(tools.nmap.path!, args, 90_000)) ?? "", ip);
       if (services) out.set(ip, services);
     } catch {
       /* leave this device with built-in results only */

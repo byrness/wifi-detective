@@ -1,4 +1,4 @@
-import { run } from "../net/command.ts";
+import { finishedText, run } from "../net/command.ts";
 import type { Delay, Delays, SpeedResult } from "../../shared/types.ts";
 
 /**
@@ -16,7 +16,8 @@ function run([name]) {
 
 /** This Mac's Wi-Fi signal in dBm. Null when that interface isn't Wi-Fi or isn't connected. */
 export async function readSignal(iface: string): Promise<number | null> {
-  return parseSignal(await run("osascript", ["-l", "JavaScript", "-e", SIGNAL_SCRIPT, iface]).catch(() => ""));
+  const signal = await run("osascript", ["-l", "JavaScript", "-e", SIGNAL_SCRIPT, iface]);
+  return signal.ok ? parseSignal(signal.text) : null;
 }
 
 /** macOS answers 0 when Wi-Fi is off or not connected. */
@@ -27,7 +28,7 @@ export function parseSignal(out: string): number | null {
 
 /** Runs the speed test that comes with macOS, which uses Apple's servers. Takes about 20 seconds. */
 export async function runSpeedTest(): Promise<SpeedResult> {
-  return parseSpeedTest(await run("networkQuality", ["-c"], 90_000).catch(() => ""));
+  return parseSpeedTest(finishedText(await run("networkQuality", ["-c"], 90_000)) ?? "");
 }
 
 /** Throws unless both directions were measured, so a failed test is never saved as a slow one. */
@@ -57,7 +58,10 @@ const PINGS = 24;
 const OUTSIDE = ["1.1.1.1", "8.8.8.8"];
 
 export async function measureDelay(ip: string, count = PINGS): Promise<Delay> {
-  return parsePings(await run("ping", ["-c", String(count), "-i", "0.3", "-W", "1000", ip], 20_000).catch(() => ""), count);
+  // ping ends with an error when nothing replies, which is an answer. Not running at all isn't
+  const out = finishedText(await run("ping", ["-c", String(count), "-i", "0.3", "-W", "1000", ip], 20_000));
+  if (out === null) throw new Error("Couldn’t time how quickly your connection replies. Try again in a moment.");
+  return parsePings(out, count);
 }
 
 /** The middle reply time, so one stray slow reply doesn't change the answer. */

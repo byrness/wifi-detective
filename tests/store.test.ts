@@ -4,7 +4,7 @@ import { closeDb, setDataDir } from "../server/db.ts";
 import { analyze } from "../server/scanner/analyze.ts";
 import { store } from "../server/store.ts";
 import type { Device } from "../shared/types.ts";
-import { device, network, ports, PRINTER, ROUTER, tempDir } from "./helpers.ts";
+import { device, network, ports, PRINTER, ROUTER, tempDir, stayed } from "./helpers.ts";
 
 setDataDir(tempDir());
 after(closeDb);
@@ -18,7 +18,7 @@ function record(n: number, devices: Device[]) {
   const net = network();
   const result = { id: `scan-${n}`, networkId: "", startedAt: at(n), finishedAt: at(n), durationMs: 1, network: net, devices, resolvedFindings: [], nmapUsed: false, ...analyze([], net, devices, n > 0) };
   const known = Object.fromEntries(devices.map((d) => [d.mac, { mac: d.mac, firstSeen: at(n), lastSeen: at(n), lastIp: d.ip, trusted: false, nickname: null }]));
-  store.recordScan(result, known, { routerMac: ROUTER, cidr: net.cidr, wifiName: null, routerName: null });
+  store.recordScan(stayed, result, known, { routerMac: ROUTER, cidr: net.cidr, wifiName: null, routerName: null });
   return store.lastScan!;
 }
 

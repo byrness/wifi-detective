@@ -6,7 +6,7 @@ import { describeNews, scanDue } from "../server/schedule.ts";
 import { analyze } from "../server/scanner/analyze.ts";
 import { store, type NetworkIdentity } from "../server/store.ts";
 import type { DeepScanResult, Device, NetworkInfo } from "../shared/types.ts";
-import { device, finding, network, ports, PRINTER, ROUTER, tempDir } from "./helpers.ts";
+import { device, finding, network, ports, PRINTER, ROUTER, tempDir, stayed, on } from "./helpers.ts";
 
 setDataDir(tempDir());
 after(closeDb);
@@ -33,6 +33,7 @@ function scan(devices: Device[], { hours = 1, net = {} as Partial<NetworkInfo>, 
   });
   const info = network(net);
   store.recordScan(
+    stayed,
     { id: `s-${n}`, networkId: "", startedAt: at(n - 0.01), finishedAt: at(n), durationMs: 1, network: info, devices: seen, resolvedFindings: [], nmapUsed, ...analyze([], info, seen, store.hasPriorScanOn(HOME)) },
     Object.fromEntries(seen.map((d) => [d.mac, { mac: d.mac, firstSeen: d.firstSeen, lastSeen: at(n), lastIp: d.ip, trusted: d.trusted, nickname: d.nickname }])),
     HOME,
@@ -113,7 +114,7 @@ test("new devices, accepted findings and deep scans, in one story", async (t) =>
     const ftp = finding("high", { id: `deep-ftpanon-${PRINTER}-21`, deviceMac: PRINTER });
     const snmp = finding("medium", { id: `snmp-public:${PRINTER}`, deviceMac: PRINTER });
     n += 0.5;
-    store.saveDeepResult(deep(at(n), [adb, ftp, snmp]), store.currentNetworkId!);
+    store.saveDeepResult(on(store.currentNetworkId!), deep(at(n), [adb, ftp, snmp]));
     let s = store.lastScan!;
     assert.deepEqual(new Set(ids(s.findings)), new Set([adb.id, ftp.id, snmp.id, `port:${PRINTER}:21`]));
     assert.equal(s.findings[0]!.from!.scan, "deep");
@@ -126,10 +127,10 @@ test("new devices, accepted findings and deep scans, in one story", async (t) =>
   });
 
   await t.test("an old deep scan stops counting", () => {
-    store.saveDeepResult(deep(at(n + 0.1), []), store.currentNetworkId!);
+    store.saveDeepResult(on(store.currentNetworkId!), deep(at(n + 0.1), []));
     assert.deepEqual(store.lastScan!.findings, []);
     const longAgo = new Date(Date.now() - 31 * 24 * hour).toISOString();
-    store.saveDeepResult({ ...deep(longAgo, [finding("high", { id: `deep-adb-${ROUTER}`, deviceMac: ROUTER })]), mac: ROUTER }, store.currentNetworkId!);
+    store.saveDeepResult(on(store.currentNetworkId!), { ...deep(longAgo, [finding("high", { id: `deep-adb-${ROUTER}`, deviceMac: ROUTER })]), mac: ROUTER });
     assert.deepEqual(store.lastScan!.findings, []);
   });
 

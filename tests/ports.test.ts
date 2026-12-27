@@ -3,6 +3,7 @@ import net from "node:net";
 import { describe, test } from "node:test";
 import { tcpInsights } from "../server/scanner/deep.ts";
 import { identify } from "../server/scanner/nmap.ts";
+import type { Outcome } from "../server/net/command.ts";
 import { probe } from "../server/net/tcp.ts";
 import { askAgain, checkGently, sweep } from "../server/scanner/tcp.ts";
 import { ports } from "./helpers.ts";
@@ -67,9 +68,10 @@ describe("identifying services with nmap", () => {
   const ip = "192.0.2.2";
   const answered = `<nmaprun><host><address addr="${ip}" addrtype="ipv4"/><ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host></nmaprun>`;
   const timedOut = `<nmaprun><host starttime="1" endtime="2" timedout="true"><address addr="${ip}" addrtype="ipv4"/></host></nmaprun>`;
-  const nmap = (...replies: string[]) => {
+  const nmap = (...replies: (string | Outcome)[]) => {
     const calls: string[][] = [];
-    return { calls, ask: async (args: string[]) => (calls.push(args), replies[calls.length - 1]!) };
+    const say = (r: string | Outcome): Outcome => (typeof r === "string" ? { ok: true, text: r } : r);
+    return { calls, ask: async (args: string[]) => (calls.push(args), say(replies[calls.length - 1]!)) };
   };
 
   test("runs once when the full checks finish", async () => {
@@ -92,6 +94,11 @@ describe("identifying services with nmap", () => {
       assert.equal((await identify(ip, nmap(reply).ask)).status, "error", reply);
       assert.equal((await identify(ip, nmap(timedOut, reply).ask)).status, "error", `quicker checks: ${reply}`);
     }
+  });
+
+  test("being stopped is a failure, whatever it had printed by then", async () => {
+    const r = await identify(ip, nmap({ ok: false, error: "It took too long", finished: false, partial: answered }).ask);
+    assert.deepEqual(r, { status: "error", note: "It took too long", services: [] });
   });
 
   test("a finished check that found nothing is still finished", async () => {

@@ -1,6 +1,6 @@
 import os from "node:os";
 import { PORTS } from "./ports.ts";
-import { run } from "../net/command.ts";
+import { printed, run } from "../net/command.ts";
 import { probe } from "../net/tcp.ts";
 import { mapLimit, normalizeMac } from "./util.ts";
 import type { NetworkInfo, OpenPort } from "../../shared/types.ts";
@@ -39,11 +39,11 @@ export interface Ipv6Neighbors {
  * ping sent to everyone on the network, then reads which MAC address each reply came from.
  */
 export async function findIpv6(iface: string): Promise<Ipv6Neighbors> {
-  const replies = await run("ping6", ["-c", "3", "-i", "1", "-I", iface, "ff02::1"], 8000).catch(() => "");
+  const replies = printed(await run("ping6", ["-c", "3", "-i", "1", "-I", iface, "ff02::1"], 8000));
   const live = new Set([...replies.matchAll(/bytes from ([0-9a-f:]+)/gi)].map((m) => m[1]!.toLowerCase()));
   const addresses = new Map<string, string[]>();
   const answered = new Set<string>();
-  for (const { ip, mac } of parseNdp(await run("ndp", ["-an"]).catch(() => ""), iface)) {
+  for (const { ip, mac } of parseNdp(printed(await run("ndp", ["-an"])), iface)) {
     addresses.set(mac, [...new Set([...(addresses.get(mac) ?? []), ip])]);
     if (live.has(ip)) answered.add(mac);
   }

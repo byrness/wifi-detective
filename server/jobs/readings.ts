@@ -1,4 +1,4 @@
-import { stillOn } from "../current-network.ts";
+import { whileOn } from "../current-network.ts";
 import { readUsage } from "../routers/line.ts";
 import { readSignal } from "../scanner/health.ts";
 import { localNetwork } from "../scanner/network.ts";
@@ -17,7 +17,7 @@ export async function recordSignal() {
   const net = await localNetwork().catch(() => null);
   const dbm = net ? await readSignal(net.interface) : null;
   // It may have moved to another network, or that network may have been deleted, in the meantime
-  if (dbm !== null && (await stillOn(networkId))) store.saveSignal(networkId, new Date().toISOString(), dbm);
+  if (dbm !== null) await whileOn(networkId, (on) => store.saveSignal(on, new Date().toISOString(), dbm));
 }
 
 let usageCheck = { networkId: "", checkedAt: 0, failed: false };
@@ -33,9 +33,10 @@ export async function recordUsage() {
   try {
     const net = await localNetwork().catch(() => null);
     const reading = net && (await readUsage(net.gateway));
-    if (!(await stillOn(networkId))) return;
-    usageCheck = { networkId, checkedAt: Date.now(), failed: !reading };
-    if (reading) store.saveUsage(networkId, reading);
+    await whileOn(networkId, (on) => {
+      usageCheck = { networkId, checkedAt: Date.now(), failed: !reading };
+      if (reading) store.saveUsage(on, reading);
+    });
   } finally {
     readingUsage = false;
   }

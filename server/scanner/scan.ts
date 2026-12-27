@@ -18,6 +18,7 @@ import { routerLogins } from "../router-logins.ts";
 import { findQuiet, readLastReplies } from "./quiet.ts";
 import { estimateLinks } from "./replies.ts";
 import { routerName, store, type KnownDevice, type NetworkIdentity } from "../store.ts";
+import type { Stayed } from "../store/on-network.ts";
 import type { Device, OpenPort, NewScan, ScanProgress } from "../../shared/types.ts";
 
 /** The password saved for the router this Mac is connected to now, if there is one. */
@@ -30,7 +31,7 @@ function savedLogin(): LoginSource | undefined {
  * Scans the network this Mac is on, and saves the result. `stayed` throws if the Mac has since left it. Devices left
  * behind look gone and their ports closed, so a scan that's cut short like that isn't saved.
  */
-export async function runScan(progress: (p: ScanProgress) => void, stayed: () => Promise<void>): Promise<NewScan> {
+export async function runScan(progress: (p: ScanProgress) => void, stayed: () => Promise<Stayed>): Promise<NewScan> {
   const started = Date.now();
   const report = (phase: string, percent: number, message: string) => progress({ phase, percent: Math.round(percent), message });
 
@@ -170,7 +171,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
   net.routerPage = await routerPage;
 
   report("analyze", 96, "Analyzing risks…");
-  await stayed(); // nothing after this waits, so it can't move before the result is saved
+  const still = await stayed(); // nothing after this waits, so it can't move before the result is saved
   const now = new Date().toISOString();
   // The router and address range tell networks apart, so new devices and changes are judged against this network only
   const routerMac = [...byMac].find(([, ip]) => ip === net.gateway)?.[0] ?? null;
@@ -262,7 +263,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
     nmapUsed: !!nmap,
     score,
   };
-  store.recordScan(result, known, identity);
+  store.recordScan(still, result, known, identity);
   report("done", 100, `Found ${devices.length} devices and ${findings.length} findings`);
   return result;
 }

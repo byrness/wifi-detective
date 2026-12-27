@@ -5,6 +5,10 @@ import { startServer } from "./app.ts";
 import { analyze, classifyDevice, deviceRiskScore } from "./scanner/analyze.ts";
 import { store, type KnownDevice, type NetworkIdentity } from "./store.ts";
 import type { DeepScanResult, Device, NetworkInfo, OpenPort } from "../shared/types.ts";
+import type { OnNetwork, Stayed } from "./store/on-network.ts";
+
+/** The demo makes its networks up, so there is nothing to check */
+const on = (id: string) => ({ id }) as OnNetwork;
 
 /*
  * The dashboard with a made-up home network, for screenshots and for trying the app without scanning. Nothing here
@@ -142,6 +146,7 @@ function record(specs: Spec[], scan: number, when: string, cidrBase: string, rou
   );
   const started = new Date(Date.parse(when) - 41_000).toISOString();
   store.recordScan(
+    {} as Stayed,
     { id: `demo-${routerMac}-${scan}`, networkId: "", startedAt: started, finishedAt: when, durationMs: 41_000, network: net, devices, findings, resolvedFindings: [], nmapUsed: true, score },
     knownNow,
     identity,
@@ -157,7 +162,7 @@ function recordHealth(networkId: string) {
     const hour = new Date(t).getHours();
     if (hour < 7) continue;
     const awayFromRouter = hour >= 14 && hour < 17 ? 18 : 0;
-    store.saveSignal(networkId, new Date(t).toISOString(), Math.round(-53 - awayFromRouter + 4 * wave(t, 170) + 2 * wave(t, 47)));
+    store.saveSignal(on(networkId), new Date(t).toISOString(), Math.round(-53 - awayFromRouter + 4 * wave(t, 170) + 2 * wave(t, 47)));
   }
   // The router's running totals. It restarted 12 days ago, and the laptop reading them sleeps at night
   const restarted = now - 12 * DAY - 5 * 3_600_000;
@@ -171,7 +176,7 @@ function recordHealth(networkId: string) {
     received += busy * 1e9 * (1 + 0.45 * wave(t, 1700) + 0.3 * wave(t, 410));
     sent += (0.12 + busy * 0.09) * 1e9 * (1 + 0.5 * wave(t, 900));
     if (hour < 2 || hour >= 7 || ago === 0)
-      store.saveUsage(networkId, { at: new Date(t).toISOString(), router: "EX-3000", startedAt: new Date(after ? restarted : now - 60 * DAY).toISOString(), received: Math.round(received), sent: Math.round(sent) });
+      store.saveUsage(on(networkId), { at: new Date(t).toISOString(), router: "EX-3000", startedAt: new Date(after ? restarted : now - 60 * DAY).toISOString(), received: Math.round(received), sent: Math.round(sent) });
   }
   const tests = [
     [150, 118, 11.6, 23, 164, -55],
@@ -185,13 +190,13 @@ function recordHealth(networkId: string) {
     [0.1, 246, 22.1, 18, 88, -52],
   ] as const;
   for (const [daysAgo, downMbps, upMbps, idleMs, busyMs, signalDbm] of tests)
-    store.saveSpeedTest(networkId, { at: at(daysAgo), downMbps, upMbps, idleMs, busyMs, signalDbm, bytesUsed: Math.round(downMbps * 2e6) });
+    store.saveSpeedTest(on(networkId), { at: at(daysAgo), downMbps, upMbps, idleMs, busyMs, signalDbm, bytesUsed: Math.round(downMbps * 2e6) });
   const d = (ms: number, lostPct = 0) => ({ ms, lostPct });
   const line = { provider: "Example Fiber", router: "EX-3000", up: true, newErrors: 0 };
-  store.saveConnectionCheck(networkId, { at: at(8), quiet: { router: d(4), internet: d(17) }, busy: { router: d(9), internet: d(48) }, signalDbm: -54, line });
-  store.saveConnectionCheck(networkId, { at: at(4), quiet: { router: d(38, 13), internet: d(61, 13) }, busy: { router: d(160, 17), internet: d(214, 21) }, signalDbm: -72, line });
-  store.saveConnectionCheck(networkId, { at: at(3.9), quiet: { router: d(5), internet: d(18) }, busy: null, signalDbm: -55, line });
-  store.saveConnectionCheck(networkId, { at: at(0.1), quiet: { router: d(4), internet: d(16) }, busy: { router: d(11), internet: d(138) }, signalDbm: -52, line });
+  store.saveConnectionCheck(on(networkId), { at: at(8), quiet: { router: d(4), internet: d(17) }, busy: { router: d(9), internet: d(48) }, signalDbm: -54, line });
+  store.saveConnectionCheck(on(networkId), { at: at(4), quiet: { router: d(38, 13), internet: d(61, 13) }, busy: { router: d(160, 17), internet: d(214, 21) }, signalDbm: -72, line });
+  store.saveConnectionCheck(on(networkId), { at: at(3.9), quiet: { router: d(5), internet: d(18) }, busy: null, signalDbm: -55, line });
+  store.saveConnectionCheck(on(networkId), { at: at(0.1), quiet: { router: d(4), internet: d(16) }, busy: { router: d(11), internet: d(138) }, signalDbm: -52, line });
 }
 
 function printerDeepScan(): DeepScanResult {
@@ -247,7 +252,7 @@ try {
   for (const [i, d] of [10, 9].entries()) record(UPSTAIRS, i, at(d), "198.51.100", UPSTAIRS_ROUTER, "Mesh point", "Example Upstairs");
   for (const [i, d] of days.entries()) record(HOME, i, at(d), "192.0.2", HOME_ROUTER, "Home router", "Example Home");
   const home = store.lastScan!.networkId;
-  store.saveDeepResult(printerDeepScan(), home);
+  store.saveDeepResult(on(home), printerDeepScan());
   recordHealth(home);
   store.acceptFinding(home, "port:00:00:5e:00:53:0f:554", "Needed to view it from the TV. It has a strong password.");
   store.updateDevice("00:00:5e:00:53:10", { note: "In the hall cupboard. Backs up every night." }, home);

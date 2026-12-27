@@ -147,7 +147,7 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
     if (e.code !== "EADDRINUSE" || !anyPortIfBusy) throw e;
     return listen(0);
   });
-  const importer = setInterval(importPrivilegedResults, 3000);
+  const importer = setInterval(() => void importPrivilegedResults().catch((e: Error) => console.error("Couldn't import a result:", e)), 3000);
   // macOS says when the network changes. The slow check is a backup for a change it doesn't report,
   // such as a router replaced by one at the same address.
   if (!demo) await watchConnection();

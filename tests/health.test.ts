@@ -7,7 +7,7 @@ import { signalDue, usageDue } from "../server/schedule.ts";
 import { store, type NetworkIdentity } from "../server/store.ts";
 import { findSlowdown, lineText, portsText } from "../shared/slowdown.ts";
 import type { Delay, LineCheck } from "../shared/types.ts";
-import { finding, network, ROUTER, tempDir, wifi } from "./helpers.ts";
+import { finding, network, ROUTER, tempDir, wifi, stayed, on } from "./helpers.ts";
 
 setDataDir(tempDir());
 after(closeDb);
@@ -23,7 +23,7 @@ const at = (minutes: number) => new Date(base + minutes * MINUTE).toISOString();
 let n = 0;
 function scan(identity: NetworkIdentity, when: string, signalDbm: number | null, findings = [finding("low")]) {
   const net = network({ cidr: identity.cidr, wifi: signalDbm === null ? null : wifi("WPA3 Personal", { signalDbm }) });
-  store.recordScan({ id: `scan-${++n}`, networkId: "", startedAt: when, finishedAt: when, durationMs: 1, network: net, devices: [], findings, resolvedFindings: [], nmapUsed: false, score: 98 }, {}, identity);
+  store.recordScan(stayed, { id: `scan-${++n}`, networkId: "", startedAt: when, finishedAt: when, durationMs: 1, network: net, devices: [], findings, resolvedFindings: [], nmapUsed: false, score: 98 }, {}, identity);
   return store.networks.find((x) => x.routerMac === identity.routerMac)!.id;
 }
 
@@ -55,9 +55,9 @@ test("signal history", async (t) => {
   });
 
   await t.test("groups readings, and leaves out times with none", () => {
-    store.saveSignal(home, at(2), -60);
-    store.saveSignal(home, at(4), -70);
-    store.saveSignal(home, at(60), -40);
+    store.saveSignal(on(home), at(2), -60);
+    store.saveSignal(on(home), at(4), -70);
+    store.saveSignal(on(home), at(60), -40);
     const h = store.health(home, 24)!;
     assert.deepEqual(h.signal, [
       { at: at(0), average: -60, low: -70, high: -50 },
@@ -73,32 +73,32 @@ test("signal history", async (t) => {
 
   await t.test("older readings show in longer ranges, and go after 30 days", () => {
     const daysAgo = (d: number) => new Date(Date.now() - d * 1440 * MINUTE).toISOString();
-    store.saveSignal(home, daysAgo(3), -55);
+    store.saveSignal(on(home), daysAgo(3), -55);
     assert.equal(store.health(home, 24)!.signal.length, 2);
     assert.equal(store.health(home, 168)!.signal[0]!.average, -55);
-    store.saveSignal(home, daysAgo(31), -55);
+    store.saveSignal(on(home), daysAgo(31), -55);
     assert.equal(getDb().prepare("SELECT COUNT(*) AS n FROM signal_readings WHERE at < ?").get(daysAgo(30))!.n, 0);
   });
 
   await t.test("speed tests are listed latest first, and deleting a network deletes its health", () => {
     const speed = { downMbps: 100, upMbps: 10, idleMs: 20, busyMs: null, bytesUsed: null, signalDbm: -50 };
-    store.saveSpeedTest(home, { ...speed, at: at(5) });
-    store.saveSpeedTest(home, { ...speed, at: at(9), downMbps: 90 });
+    store.saveSpeedTest(on(home), { ...speed, at: at(5) });
+    store.saveSpeedTest(on(home), { ...speed, at: at(9), downMbps: 90 });
     assert.deepEqual(store.health(home, 24)!.speedTests.map((s) => s.downMbps), [90, 100]);
     assert.equal(store.health(other, 24)!.speedTests.length, 0);
     const check = { at: at(9), quiet: { router: { ms: 4, lostPct: 0 }, internet: { ms: 15, lostPct: 0 } }, busy: null, signalDbm: null, line: null };
-    store.saveConnectionCheck(home, check);
+    store.saveConnectionCheck(on(home), check);
     assert.deepEqual(store.health(home, 24)!.checks, [check]);
     const withLine = { ...check, line: { provider: "Example Fiber", router: "EX-3000", up: true, newErrors: 3 } };
-    store.saveConnectionCheck(home, withLine);
+    store.saveConnectionCheck(on(home), withLine);
     assert.deepEqual(store.health(home, 24)!.checks, [withLine]);
     assert.equal(store.usage(home, 24), null);
     assert.equal(store.hasUsage(home), false);
     const ago = (min: number) => new Date(Date.now() - min * MINUTE).toISOString();
     const total = (min: number, received: number) => ({ at: ago(min), router: "EX-3000", startedAt: ago(9999), received, sent: received / 10 });
-    store.saveUsage(home, total(33 * 1440, 1));
-    store.saveUsage(home, total(60, 1000));
-    store.saveUsage(home, total(0, 5000));
+    store.saveUsage(on(home), total(33 * 1440, 1));
+    store.saveUsage(on(home), total(60, 1000));
+    store.saveUsage(on(home), total(0, 5000));
     assert.equal(getDb().prepare("SELECT COUNT(*) AS n FROM usage_readings").get()!.n, 2, "old ones go");
     assert.ok(store.hasUsage(home));
     const used = store.usage(home, 24)!.bars;
