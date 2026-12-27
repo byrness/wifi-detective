@@ -73,18 +73,29 @@ const BASE_ARGS = ["-sT", "-Pn", "-n", "-sV", "-T4"];
 const gaveUp = (xml: string) => /<host\b[^>]*\stimedout="true"/.test(xml);
 
 /**
+ * What nmap found on a device, or null unless it finished and reported on it. Without that, an empty answer means the
+ * check didn't happen, not that there was nothing to find.
+ */
+export function finishedServices(xml: string, ip: string): NmapService[] | null {
+  return xml.includes("</nmaprun>") && !gaveUp(xml) ? (parseNmapXml(xml).get(ip) ?? null) : null;
+}
+
+/**
  * Runs nmap's full checks, then quicker ones if the device was too slow for those. nmap reports nothing at all about a
  * device it gives up on, and some never finish the full checks. `ask` runs nmap with these arguments and time limit.
  */
 export async function identify(ip: string, ask: (args: string[], limitSeconds: number) => Promise<string>): Promise<Pick<NmapResult, "status" | "note" | "services">> {
   const full = await ask(["--script", "default and safe"], 60);
-  if (!gaveUp(full)) return { status: "ok", services: parseNmapXml(full).get(ip) ?? [] };
+  const found = finishedServices(full, ip);
+  if (found) return { status: "ok", services: found };
+  if (!gaveUp(full)) return { status: "error", note: "it stopped before it finished.", services: [] };
   const quick = await ask(["--version-light"], 60);
-  if (gaveUp(quick)) return { status: "error", note: "this device took too long to answer.", services: [] };
+  const foundQuickly = finishedServices(quick, ip);
+  if (!foundQuickly) return { status: "error", note: gaveUp(quick) ? "this device took too long to answer." : "it stopped before it finished.", services: [] };
   return {
     status: "ok",
     note: "This device was too slow for nmap’s full checks, so it ran quicker ones. Its safe security checks, such as spotting anonymous FTP, didn’t finish.",
-    services: parseNmapXml(quick).get(ip) ?? [],
+    services: foundQuickly,
   };
 }
 
@@ -123,8 +134,8 @@ export async function nmapVersionScan(
   await mapLimit(entries, 6, async ([ip, ports]) => {
     const args = [...BASE_ARGS, "--version-light", "--host-timeout", "60s", "-p", ports.join(","), "-oX", "-", ip];
     try {
-      const xml = await run(tools.nmap.path!, args, 90_000);
-      out.set(ip, parseNmapXml(xml).get(ip) ?? []);
+      const services = finishedServices(await run(tools.nmap.path!, args, 90_000), ip);
+      if (services) out.set(ip, services);
     } catch {
       /* leave this device with built-in results only */
     }
