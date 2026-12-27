@@ -5,7 +5,7 @@ import { analyze } from "../server/scanner/analyze.ts";
 import { findQuiet, parseLastReplies, type LastReply, type Suspect } from "../server/scanner/quiet.ts";
 import { store } from "../server/store.ts";
 import type { Device } from "../shared/types.ts";
-import { device, network, ports, PRINTER, ROUTER, tempDir } from "./helpers.ts";
+import { device, network, ports, PRINTER, ROUTER, tempDir, stayed } from "./helpers.ts";
 
 const IP = "192.0.2.2";
 
@@ -82,6 +82,7 @@ test("a device that may be offline keeps its details and when it last answered",
     const devices = seen.map((d) => ({ ...d, lastSeen: d.mayBeOffline ? (known[d.mac]?.lastSeen ?? now) : now }));
     const net = network();
     store.recordScan(
+    stayed,
       { id: `scan-${n}`, networkId: "", startedAt: now, finishedAt: now, durationMs: 1, network: net, devices, resolvedFindings: [], nmapUsed: false, ...analyze([], net, devices, n > 0) },
       Object.fromEntries(devices.map((d) => [d.mac, { mac: d.mac, firstSeen: now, lastSeen: d.lastSeen, lastIp: d.ip, trusted: false, nickname: null }])),
       identity,

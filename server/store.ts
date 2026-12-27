@@ -13,6 +13,7 @@ import { db } from "./store/sql.ts";
 import { annotateFindings, latestNetworkScanId, prune, writeDeepScan, writeNetworkScan } from "./store/write-scans.ts";
 import type { AutoScanHours, ConnectionCheck, ConnectionStatus, DeepScanResult, DeviceKind, DhcpCheck, DhcpStatus, HealthHours, NetworkHealth, NetworkView, NewScan, PrivilegedRequest, PrivilegedScanResult, Settings, SpeedTest, UsageHistory, UsageReading } from "../shared/types.ts";
 import type { Row } from "./store/sql.ts";
+import type { OnNetwork, Stayed } from "./store/on-network.ts";
 import type { KnownDevice, NetworkIdentity } from "./store/types.ts";
 
 export { routerName } from "./store/networks.ts";
@@ -88,7 +89,7 @@ export const store = {
   health(networkId: string, hours: HealthHours): NetworkHealth | null {
     return db().prepare("SELECT 1 FROM networks WHERE id = ?").get(networkId) ? readHealth(networkId, hours) : null;
   },
-  saveSignal(networkId: string, at: string, dbm: number) {
+  saveSignal({ id: networkId }: OnNetwork, at: string, dbm: number) {
     db().prepare("INSERT OR REPLACE INTO signal_readings (network_id, at, signal_dbm) VALUES (?, ?, ?)").run(networkId, at, dbm);
     db().prepare("DELETE FROM signal_readings WHERE at < ?").run(new Date(Date.now() - KEEP_SIGNAL_DAYS * 86_400_000).toISOString());
   },
@@ -99,18 +100,18 @@ export const store = {
     return readings.length ? usageHistory(readings, { now: Date.now(), hours, everyMinutes: settings().usageMinutes }) : null;
   },
   hasUsage: (networkId: string) => !!db().prepare("SELECT 1 FROM usage_readings WHERE network_id = ? LIMIT 1").get(networkId),
-  saveUsage(networkId: string, r: UsageReading) {
+  saveUsage({ id: networkId }: OnNetwork, r: UsageReading) {
     db()
       .prepare("INSERT OR REPLACE INTO usage_readings (network_id, at, router, started_at, received, sent) VALUES (?, ?, ?, ?, ?, ?)")
       .run(networkId, r.at, r.router, r.startedAt, r.received, r.sent);
     db().prepare("DELETE FROM usage_readings WHERE at < ?").run(new Date(Date.now() - KEEP_USAGE_DAYS * 86_400_000).toISOString());
   },
-  saveSpeedTest(networkId: string, t: SpeedTest) {
+  saveSpeedTest({ id: networkId }: OnNetwork, t: SpeedTest) {
     db()
       .prepare("INSERT OR REPLACE INTO speed_tests (network_id, at, down_mbps, up_mbps, idle_ms, busy_ms, bytes_used, signal_dbm) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(networkId, t.at, t.downMbps, t.upMbps, t.idleMs, t.busyMs, t.bytesUsed, t.signalDbm);
   },
-  saveConnectionCheck(networkId: string, c: ConnectionCheck) {
+  saveConnectionCheck({ id: networkId }: OnNetwork, c: ConnectionCheck) {
     db()
       .prepare("INSERT OR REPLACE INTO connection_checks (network_id, at, quiet_json, busy_json, signal_dbm, line_json) VALUES (?, ?, ?, ?, ?, ?)")
       .run(networkId, c.at, JSON.stringify(c.quiet), c.busy && JSON.stringify(c.busy), c.signalDbm, c.line && JSON.stringify(c.line));
@@ -164,7 +165,7 @@ export const store = {
     return scan ? newsIn(scan) : [];
   },
   /** Saves a scan against its network, saving the network first if it's new. */
-  recordScan(result: NewScan, known: Record<string, KnownDevice>, identity: NetworkIdentity) {
+  recordScan(_stayed: Stayed, result: NewScan, known: Record<string, KnownDevice>, identity: NetworkIdentity) {
     tx(db(), () => {
       const networkId = networkFor(identity, result.finishedAt);
       result.networkId = networkId;
@@ -178,7 +179,7 @@ export const store = {
       saveScore(networkId);
     });
   },
-  saveDeepResult(r: DeepScanResult, networkId: string) {
+  saveDeepResult({ id: networkId }: OnNetwork, r: DeepScanResult) {
     tx(db(), () => {
       writeDeepScan(r, networkId);
       prune();
@@ -196,7 +197,7 @@ export const store = {
   get privilegedResults() {
     return readPrivilegedResults(currentNetworkId());
   },
-  savePrivilegedRequest(r: PrivilegedRequest, networkId: string) {
+  savePrivilegedRequest({ id: networkId }: OnNetwork, r: PrivilegedRequest) {
     db()
       .prepare("INSERT OR REPLACE INTO privileged_requests (mac, ip, command, output_path, created_at, network_id) VALUES (?, ?, ?, ?, ?, ?)")
       .run(r.mac, r.ip, r.command, r.outputPath, r.createdAt, networkId);
@@ -213,7 +214,7 @@ export const store = {
       ? { mac: r.mac as string, ip: r.ip as string, command: r.command as string, outputPath: r.output_path as string, createdAt: r.created_at as string }
       : null;
   },
-  saveDhcpCheck(c: DhcpCheck, networkId: string) {
+  saveDhcpCheck({ id: networkId }: OnNetwork, c: DhcpCheck) {
     tx(db(), () => {
       writeDhcpCheck(c, networkId);
       db().prepare("DELETE FROM privileged_requests WHERE mac = ?").run(NETWORK_CHECK_KEY);
@@ -221,7 +222,7 @@ export const store = {
       saveScore(networkId);
     });
   },
-  savePrivilegedResult(r: PrivilegedScanResult, networkId: string, dhcp?: DhcpCheck) {
+  savePrivilegedResult({ id: networkId }: OnNetwork, r: PrivilegedScanResult, dhcp?: DhcpCheck) {
     tx(db(), () => {
       if (dhcp) writeDhcpCheck(dhcp, networkId);
       writePrivilegedScan(r, networkId);

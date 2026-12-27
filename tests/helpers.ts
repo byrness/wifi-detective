@@ -1,3 +1,4 @@
+import type { OnNetwork, Stayed } from "../server/store/on-network.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -76,3 +77,7 @@ export const finding = (severity: Severity, over: Partial<Finding> = {}): Findin
   recommendation: "Example",
   ...over,
 });
+
+/** Stand-ins for the checks that the Mac is on a network, which tests save to directly */
+export const on = (id: string) => ({ id }) as OnNetwork;
+export const stayed = {} as Stayed;

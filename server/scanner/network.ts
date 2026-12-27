@@ -1,5 +1,5 @@
 import os from "node:os";
-import { run } from "../net/command.ts";
+import { printed, run } from "../net/command.ts";
 import { fetchText } from "../net/http.ts";
 import { normalizeMac } from "./util.ts";
 import type { NetworkInfo, WifiInfo } from "../../shared/types.ts";
@@ -17,14 +17,14 @@ function maskToPrefix(mask: string): number {
 }
 
 async function defaultRoute(): Promise<{ gateway: string | null; iface: string | null }> {
-  const out = await run("route", ["-n", "get", "default"]).catch(() => "");
+  const out = printed(await run("route", ["-n", "get", "default"]));
   const gateway = out.match(/gateway:\s+(\S+)/)?.[1] ?? null;
   const iface = out.match(/interface:\s+(\S+)/)?.[1] ?? null;
   return { gateway, iface };
 }
 
 async function dnsServers(): Promise<string[]> {
-  const out = await run("scutil", ["--dns"]).catch(() => "");
+  const out = printed(await run("scutil", ["--dns"]));
   const servers = new Set<string>();
   // Only the first resolver block is the system default; later ones are scoped (mDNS, VPN, etc.)
   const first = out.split(/\nresolver #2/)[0] ?? out;
@@ -33,9 +33,9 @@ async function dnsServers(): Promise<string[]> {
 }
 
 async function wifiInfo(iface: string): Promise<WifiInfo | null> {
-  const out = await run("system_profiler", ["SPAirPortDataType"], 20_000).catch(() => "");
-  if (!out) return null;
-  const ifaceBlock = out.split(new RegExp(`\\n\\s+${iface}:\\n`))[1];
+  const wifi = await run("system_profiler", ["SPAirPortDataType"], 20_000);
+  if (!wifi.ok) return null;
+  const ifaceBlock = wifi.text.split(new RegExp(`\\n\\s+${iface}:\\n`))[1];
   if (!ifaceBlock) return null;
   const status = ifaceBlock.match(/Status:\s*(.+)/)?.[1]?.trim();
   const [currentPart, otherPart = ""] = ifaceBlock.split(/Other Local Wi-Fi Networks:/);

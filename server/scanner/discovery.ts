@@ -1,7 +1,8 @@
 import { Resolver } from "node:dns/promises";
 import { createRequire } from "node:module";
-import { run } from "../net/command.ts";
+import { printed, run } from "../net/command.ts";
 import { normalizeMac, mapLimit } from "./util.ts";
+import type { ConfirmedAddress } from "./confirmed-address.ts";
 
 const require = createRequire(import.meta.url);
 const ouiData: Record<string, string> = require("oui-data");
@@ -33,7 +34,7 @@ export async function pingSweep(hosts: string[], onProgress: (done: number) => v
     hosts,
     48,
     async (ip) => {
-      const out = await run("ping", ["-c", "2", "-i", "0.2", "-W", "700", "-o", ip], 4000).catch(() => "");
+      const out = printed(await run("ping", ["-c", "2", "-i", "0.2", "-W", "700", "-o", ip], 4000));
       const ttl = out.match(/ttl=(\d+)/)?.[1];
       if (ttl) ttls.set(ip, Number(ttl));
     },
@@ -48,9 +49,10 @@ export interface ArpEntry {
 }
 
 export async function readArpTable(iface: string): Promise<ArpEntry[]> {
-  const out = await run("arp", ["-an"]);
+  const arp = await run("arp", ["-an"]);
+  if (!arp.ok) throw new Error("Couldn’t read this Mac’s list of devices");
   const entries: ArpEntry[] = [];
-  for (const line of out.split("\n")) {
+  for (const line of arp.text.split("\n")) {
     const m = line.match(/\((\d+\.\d+\.\d+\.\d+)\) at ([0-9a-f:]+) on (\S+)/i);
     if (!m || m[3] !== iface) continue;
     const mac = normalizeMac(m[2]!);
@@ -65,14 +67,14 @@ export async function readArpTable(iface: string): Promise<ArpEntry[]> {
  * Where a device is now, since routers can give its old address to another device. `lastIp` is where the last scan
  * found it. Throws if it can't be found, because results from whatever is there instead would be put down to it.
  */
-export async function currentAddress(mac: string, lastIp: string, iface: string): Promise<string> {
+export async function currentAddress(mac: string, lastIp: string, iface: string): Promise<ConfirmedAddress> {
   const isAt = async (ip: string) => {
-    await run("ping", ["-c", "1", "-t", "1", ip]).catch(() => ""); // refreshes the ARP table, even if it ignores pings
+    await run("ping", ["-c", "1", "-t", "1", ip]); // refreshes the ARP table, even if it ignores pings
     return (await readArpTable(iface)).some((e) => e.ip === ip && e.mac === mac);
   };
-  if (await isAt(lastIp)) return lastIp;
+  if (await isAt(lastIp)) return lastIp as ConfirmedAddress;
   const moved = (await readArpTable(iface)).find((e) => e.mac === mac && e.ip !== lastIp);
-  if (moved && (await isAt(moved.ip))) return moved.ip;
+  if (moved && (await isAt(moved.ip))) return moved.ip as ConfirmedAddress;
   throw new Error("Couldn’t find this device at its last address. It may be asleep, off or using a new address. Scan the network, then try again.");
 }
 

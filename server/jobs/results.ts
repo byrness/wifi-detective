@@ -1,3 +1,4 @@
+import { whileOn } from "../current-network.ts";
 import { broadcast, publishState } from "../live.ts";
 import {
   archiveResultFile,
@@ -11,12 +12,15 @@ import {
   startedBefore,
 } from "../scanner/privileged.ts";
 import { store } from "../store.ts";
+import type { OnNetwork } from "../store/on-network.ts";
+import type { PrivilegedRequest } from "../../shared/types.ts";
 
+let importing = false;
 /**
  * Every few seconds, imports any finished result file for a pending request. Only our own expected paths are read. A
  * command only counts on the network it was made for, so moving to another one cancels it.
  */
-export function importPrivilegedResults() {
+export async function importPrivilegedResults() {
   const networkId = store.currentNetworkId;
   // Until it's clear which network this is, there's nowhere to save a result, and no reason to cancel anything
   if (store.connection !== "known" && store.connection !== "new") return;
@@ -29,8 +33,18 @@ export function importPrivilegedResults() {
   const networkReq = store.networkCheckRequest;
   const keys = Object.keys(requests);
   if (networkReq) keys.push(NETWORK_CHECK_KEY);
+  if (importing || !pendingResultFiles(keys).length) return;
+  importing = true;
+  try {
+    // The app may not have noticed yet that the Mac moved, so check before using a file
+    await whileOn(networkId, (on) => importFiles(on, keys, requests, networkReq));
+  } finally {
+    importing = false;
+  }
+}
+
+function importFiles(on: OnNetwork, keys: string[], requests: Record<string, PrivilegedRequest>, networkReq: PrivilegedRequest | null) {
   const files = pendingResultFiles(keys);
-  if (!files.length) return;
   const scan = store.lastScan;
   const gateway = scan?.network.gateway ?? null;
   for (const { mac, xml, file } of files) {
@@ -45,7 +59,7 @@ export function importPrivilegedResults() {
         const dhcp = parseDhcp(xml);
         if (!dhcp.checked) throw new Error("The result file has no DHCP check in it");
         const checkedAt = finishedAt(xml);
-        store.saveDhcpCheck({ id: `dhcp-${checkedAt}`, checkedAt, source: "network-check", sourceMac: null, gateway, servers: dhcp.servers }, networkId);
+        store.saveDhcpCheck(on, { id: `dhcp-${checkedAt}`, checkedAt, source: "network-check", sourceMac: null, gateway, servers: dhcp.servers });
         archiveResultFile(file);
         console.log(`  Imported network DHCP check (${dhcp.servers.length} server(s))`);
         continue;
@@ -59,7 +73,7 @@ export function importPrivilegedResults() {
       const dhcp = parsed.dhcpChecked
         ? { id: `dhcp-${parsed.finishedAt}`, checkedAt: parsed.finishedAt, source: "device-scan" as const, sourceMac: mac, gateway, servers: parsed.dhcpServers }
         : undefined;
-      store.savePrivilegedResult(result, networkId, dhcp);
+      store.savePrivilegedResult(on, result, dhcp);
       archiveResultFile(file);
       console.log(`  Imported privileged scan for ${request.ip}`);
     } catch (e) {

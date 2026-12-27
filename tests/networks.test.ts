@@ -7,7 +7,7 @@ import { closeDb, setDataDir } from "../server/db.ts";
 import { analyze } from "../server/scanner/analyze.ts";
 import { store, type NetworkIdentity } from "../server/store.ts";
 import type { Device } from "../shared/types.ts";
-import { device, network, PRINTER, ROUTER, tempDir } from "./helpers.ts";
+import { device, network, PRINTER, ROUTER, tempDir, stayed } from "./helpers.ts";
 
 // Starts from made-up data saved before networks existed, so the upgrade is tested along the way
 const dir = tempDir();
@@ -36,7 +36,7 @@ function scan(identity: NetworkIdentity, macs: string[]) {
   });
   const net = network({ cidr: identity.cidr });
   const result = { id: `net-scan-${i}`, networkId: "", startedAt: at(i), finishedAt: at(i), durationMs: 1, network: net, devices, resolvedFindings: [], nmapUsed: false, ...analyze([], net, devices, store.hasPriorScanOn(identity)) };
-  store.recordScan(result, Object.fromEntries(devices.map((d) => [d.mac, { mac: d.mac, firstSeen: known[d.mac]?.firstSeen ?? at(i), lastSeen: at(i), lastIp: d.ip, trusted: d.trusted, nickname: d.nickname }])), identity);
+  store.recordScan(stayed, result, Object.fromEntries(devices.map((d) => [d.mac, { mac: d.mac, firstSeen: known[d.mac]?.firstSeen ?? at(i), lastSeen: at(i), lastIp: d.ip, trusted: d.trusted, nickname: d.nickname }])), identity);
   return store.lastScan!;
 }
 

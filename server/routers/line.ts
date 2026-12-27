@@ -1,6 +1,6 @@
 import type { LineCheck, UsageReading } from "../../shared/types.ts";
 import { localNetwork } from "../scanner/network.ts";
-import { run } from "../net/command.ts";
+import { printed, run } from "../net/command.ts";
 import type { LineReading, RouterAdapter } from "./adapter.ts";
 import { routerClient } from "../net/router-client.ts";
 import { ADAPTERS } from "./index.ts";
@@ -100,9 +100,9 @@ const OUTSIDE = "1.1.1.1";
 export async function secondRouter(): Promise<string | null> {
   const { interface: iface, gateway } = await localNetwork();
   if (!gateway || !/^en\d+$/.test(iface)) return null;
-  const direct = async (ip: string) => /interface:\s+(\S+)/.exec(await run("route", ["-n", "get", ip]).catch(() => ""))?.[1] === iface;
+  const direct = async (ip: string) => /interface:\s+(\S+)/.exec(printed(await run("route", ["-n", "get", ip])))?.[1] === iface;
   if (!(await direct(OUTSIDE))) return null;
-  const found = parseSecondRouter(await run("traceroute", ["-n", "-f", "2", "-m", "2", "-q", "1", "-w", "1", OUTSIDE], 3000).catch(() => ""));
+  const found = parseSecondRouter(printed(await run("traceroute", ["-n", "-f", "2", "-m", "2", "-q", "1", "-w", "1", OUTSIDE], 3000)));
   return found && (await direct(found)) ? found : null;
 }
 

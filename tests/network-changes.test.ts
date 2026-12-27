@@ -9,7 +9,7 @@ import { currentAddress } from "../server/scanner/discovery.ts";
 import { store } from "../server/store.ts";
 import type { Finding } from "../shared/types.ts";
 import { resetMac } from "./fake-mac.ts";
-import { device, network, PRINTER, ROUTER, tempDir } from "./helpers.ts";
+import { device, network, PRINTER, ROUTER, tempDir, stayed, on } from "./helpers.ts";
 
 const OTHER_ROUTER = "00:00:5e:00:53:99";
 const OTHER = "00:00:5e:00:53:03";
@@ -23,6 +23,7 @@ const scanned = (routerMac: string) => {
   const devices = [device({ mac: PRINTER, ip: "192.0.2.2" })];
   const known = Object.fromEntries(devices.map((d) => [d.mac, { ...d, lastIp: d.ip }]));
   store.recordScan(
+    stayed,
     { id: `scan-${routerMac}`, networkId: "", startedAt: at, finishedAt: at, durationMs: 1, network: network(), devices, findings: [], resolvedFindings: [], nmapUsed: false, score: 100 },
     known,
     { routerMac, cidr: "192.0.2.0/24", wifiName: null, routerName: "Example" },
@@ -77,7 +78,7 @@ describe("a command's result", () => {
   test("counts on the network it was made for", async () => {
     assert.equal((await post("network/dhcp-check")).status, 200);
     result("network.xml", seconds(1), DHCP);
-    importPrivilegedResults();
+    await importPrivilegedResults();
     assert.equal(rogue(home).length, 1);
     assert.equal(rogue(away).length, 0);
     assert.equal(store.networkCheckRequest, null);
@@ -87,7 +88,7 @@ describe("a command's result", () => {
     assert.equal((await post("network/dhcp-check")).status, 200);
     await join(OTHER_ROUTER);
     result("network.xml", seconds(1), DHCP);
-    importPrivilegedResults();
+    await importPrivilegedResults();
     assert.equal(rogue(away).length, 0);
     await join(ROUTER);
     assert.equal(store.networkCheckRequest, null, "canceled");
@@ -97,7 +98,7 @@ describe("a command's result", () => {
     await join(OTHER_ROUTER);
     assert.equal((await post("network/dhcp-check")).status, 200);
     result("network.xml", seconds(-60), DHCP);
-    importPrivilegedResults();
+    await importPrivilegedResults();
     assert.equal(rogue(away).length, 0);
     assert.ok(store.networkCheckRequest, "still waiting for its own result");
     assert.ok(!fs.existsSync(path.join(dir, "privileged", "network.xml")));
@@ -105,15 +106,15 @@ describe("a command's result", () => {
   });
 
   test("is refused if a different device answered", async () => {
-    const answer = (mac: string) => {
-      store.savePrivilegedRequest({ mac: PRINTER, ip: "192.0.2.2", command: "x", outputPath: "x", createdAt: new Date().toISOString() }, home);
+    const answer = async (mac: string) => {
+      store.savePrivilegedRequest(on(home), { mac: PRINTER, ip: "192.0.2.2", command: "x", outputPath: "x", createdAt: new Date().toISOString() });
       result(`${PRINTER.replaceAll(":", "-")}.xml`, seconds(1), `<host><address addr="192.0.2.2" addrtype="ipv4"/><address addr="${mac.toUpperCase()}" addrtype="mac"/></host>`);
-      importPrivilegedResults();
+      await importPrivilegedResults();
       return store.privilegedResults[PRINTER];
     };
-    assert.equal(answer(OTHER), undefined);
+    assert.equal(await answer(OTHER), undefined);
     assert.deepEqual(store.privilegedRequests, {});
-    assert.ok(answer(PRINTER));
+    assert.ok(await answer(PRINTER));
   });
 });
 

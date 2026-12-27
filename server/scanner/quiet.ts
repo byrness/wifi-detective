@@ -76,8 +76,7 @@ export async function findQuiet(
   return new Set(quiet.map((d) => d.mac));
 }
 
-export const readLastReplies = (iface: string) =>
-  run("arp", ["-anl"]).then(
-    (out) => parseLastReplies(out, iface),
-    () => null,
-  );
+export async function readLastReplies(iface: string): Promise<Map<string, LastReply> | null> {
+  const arp = await run("arp", ["-anl"]);
+  return arp.ok ? parseLastReplies(arp.text, iface) : null;
+}

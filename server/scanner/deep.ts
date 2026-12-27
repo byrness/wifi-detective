@@ -1,8 +1,9 @@
 import { Resolver } from "node:dns/promises";
-import { run } from "../net/command.ts";
+import { printed, run } from "../net/command.ts";
 import { greeting, probe } from "../net/tcp.ts";
 import { askAgain, checkGently, sweep } from "./tcp.ts";
 import { mapLimit } from "./util.ts";
+import type { ConfirmedAddress } from "./confirmed-address.ts";
 import { PORTS } from "./ports.ts";
 import { label } from "./analyze.ts";
 import { lookupVendor } from "./discovery.ts";
@@ -16,7 +17,7 @@ type Report = (p: ScanProgress) => void;
 // ---------------------------------------------------------------- ping
 
 async function pingStats(ip: string, count = 20): Promise<PingStats> {
-  const out = await run("ping", ["-c", String(count), "-i", "0.25", "-W", "1000", ip], 30_000).catch(() => "");
+  const out = printed(await run("ping", ["-c", String(count), "-i", "0.25", "-W", "1000", ip], 30_000));
   const replies = [...out.matchAll(/icmp_seq=(\d+) ttl=(\d+) time=([\d.]+) ms( \(DUP!\))?/g)];
   const unique = replies.filter((r) => !r[4]);
   const times = unique.map((r) => Number(r[3]));
@@ -245,7 +246,7 @@ function interpret(
 // ---------------------------------------------------------------- main
 
 /** `previouslyOpen`: ports open over IPv4 in earlier scans, which are checked first and most carefully. */
-export async function deepScan(d: Device, previouslyOpen: number[], gateway: string | null, report: Report): Promise<DeepScanResult> {
+export async function deepScan(d: Device & { ip: ConfirmedAddress }, previouslyOpen: number[], gateway: string | null, report: Report): Promise<DeepScanResult> {
   const started = Date.now();
   const ip = d.ip;
 
