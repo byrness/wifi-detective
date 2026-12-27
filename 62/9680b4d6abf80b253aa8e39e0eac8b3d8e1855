@@ -1,0 +1,91 @@
+tests/quiet.test.ts
+  s_905330bed1930c::t_402e75d0bda661 8,85
+tests/networks.test.ts
+  s_905330bed1930c::t_402e75d0bda661 10,39
+tests/routers.test.ts
+  s_905330bed1930c::t_402e75d0bda661 16,271
+tests/network-changes.test.ts
+  s_905330bed1930c::t_402e75d0bda661 12,26,81,91,101,109-110,112,115,117
+tests/ports.test.ts
+  s_905330bed1930c::t_402e75d0bda661 6,71,73-74,99-101
+  s_905330bed1930c::t_daf788bf4bc4ca 102-103
+tests/health.test.ts
+  s_905330bed1930c::t_402e75d0bda661 10,26,58-60,76,79,85-86,90,93,99-101
+tests/health-routes.test.ts
+  s_905330bed1930c::t_402e75d0bda661 12,58
+server/demo.ts
+  s_905330bed1930c::t_402e75d0bda661 8-11,149,165,179,193,196-199,255
+tests/review.test.ts
+  s_905330bed1930c::t_402e75d0bda661 9,36,117,130,133
+tests/helpers.ts
+  s_905330bed1930c::t_402e75d0bda661 1,80-83
+tests/guards.test.ts
+  s_905330bed1930c::t_402e75d0bda661 1-54
+server/routes/health.ts
+  s_905330bed1930c::t_402e75d0bda661 56
+  s_905330bed1930c::t_53fe59df07478c 2,63,65-66,78
+tests/store.test.ts
+  s_905330bed1930c::t_402e75d0bda661 7,21
+CONTRIBUTING.md
+  s_905330bed1930c::t_691df694970577 180
+server/app.ts
+  s_905330bed1930c::t_d0b6df8aa40ca3 150
+server/current-network.ts
+  s_905330bed1930c::t_5671ad9b8750dd 5,39,48-62,67,78
+server/jobs/readings.ts
+  s_905330bed1930c::t_978b890dc253d7 1,20,36-39
+server/jobs/results.ts
+  s_905330bed1930c::t_65fdc1ebdccad5 1,15-16,18,23,36-46,62,76
+server/jobs/scans.ts
+  s_905330bed1930c::t_715ff1616b172a 1,85
+server/net/command.ts
+  s_905330bed1930c::t_5527ef39c8201b 12-29,32-34,40-45
+server/routers/line.ts
+  s_905330bed1930c::t_bd45e20b7c34c5 3,103,105
+server/routes/scans.ts
+  s_905330bed1930c::t_fe41d5906f7a96 8,52,76-77
+server/scanner/confirmed-address.ts
+  s_905330bed1930c::t_7b91df29d1c92b 1-7
+server/scanner/connection.ts
+  s_905330bed1930c::t_5e2718ef0632e8 23
+server/scanner/deep.ts
+  s_905330bed1930c::t_ce62f57d36cd27 2,6,20,249
+server/scanner/discovery.ts
+  s_905330bed1930c::t_c80ad0cd4d4a22 3,5,37,52-53,55,70,72,75,77
+server/scanner/health.ts
+  s_905330bed1930c::t_1e098ab905d910 1,19-20,31,61-64
+server/scanner/ipv6.ts
+  s_905330bed1930c::t_548009e4a6aa56 3,42,46
+server/scanner/network.ts
+  s_905330bed1930c::t_15c39f1831ce66 2,20,27,36-38
+server/scanner/nmap.ts
+  s_905330bed1930c::t_fe29551d0d746e 2,14,16,84-85,90-92,95-97,99,116-119,138
+server/scanner/privileged.ts
+  s_905330bed1930c::t_19d796ffbb4a42 8,23
+server/scanner/quiet.ts
+  s_905330bed1930c::t_4c6545b2b1a5ba 79-82
+server/scanner/scan.ts
+  s_905330bed1930c::t_810efd203df396 21,34,174,266
+server/scanner/wifi-name.ts
+  s_905330bed1930c::t_4718e9de00027f 4,31,43
+server/store.ts
+  s_905330bed1930c::t_b62b9e59e7b13f 16,92,103,109,114,168,182,200,217,225
+server/store/on-network.ts
+  s_905330bed1930c::t_bd3d333b4a3b58 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "629680b4d6abf80b253aa8e39e0eac8b3d8e1855",
+  "prompts": {},
+  "sessions": {
+    "s_905330bed1930c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0e339c1-7a34-4e75-bb91-10975bb69728",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
