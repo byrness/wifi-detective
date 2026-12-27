@@ -1,0 +1,34 @@
+shared/channel.ts
+  s_1c960a30587998::t_d94288f3561439 1-68
+client/src/components/ChannelSection.tsx
+  s_1c960a30587998::t_f1fbe14de5f295 36-37,47-48
+  s_1c960a30587998::t_d94288f3561439 1-35,38-46,49
+client/src/views.ts
+  s_1c960a30587998::t_d94288f3561439 41
+README.md
+  s_1c960a30587998::t_d94288f3561439 173,343
+tests/channel.test.ts
+  s_1c960a30587998::t_d94288f3561439 1-64
+server/demo.ts
+  s_1c960a30587998::t_f1fbe14de5f295 101
+  s_1c960a30587998::t_d94288f3561439 30-31
+client/src/components/HealthPanel.tsx
+  s_1c960a30587998::t_d94288f3561439 7,104
+  s_1c960a30587998::t_a24407333581eb 105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bcd01de7400c644b080c085f91f94a5f4179dadf",
+  "prompts": {},
+  "sessions": {
+    "s_1c960a30587998": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "72b2dfc3-5cf2-4947-bff9-b22aa1c211b2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
