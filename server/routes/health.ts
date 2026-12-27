@@ -2,9 +2,10 @@ import { Router, type Response } from "express";
 import { requireSameNetwork, saveOn } from "../current-network.ts";
 import { BUSY, busy, live, publishState } from "../live.ts";
 import { watchLine } from "../routers/line.ts";
-import { measureDelays, readSignal, runSpeedTest } from "../scanner/health.ts";
+import { measureDelays, readSignal, runSpeedTest, summarizeRadio, watchRadio } from "../scanner/health.ts";
 import { localNetwork } from "../scanner/network.ts";
 import { store } from "../store.ts";
+import { ROOM_NAME_MAX } from "../../shared/rooms.ts";
 import { HEALTH_HOURS, type HealthHours } from "../../shared/types.ts";
 
 export const routes = Router();
@@ -25,7 +26,7 @@ routes.get("/api/networks/:id/health", (req, res) => {
 });
 
 /** Runs one of the Health page's tests, alone, and answers once it's done. Only ever started by the user. */
-async function runHealthTest(kind: "speed" | "connection", res: Response, test: (networkId: string) => Promise<void>) {
+async function runHealthTest(kind: "speed" | "connection" | "room", res: Response, test: (networkId: string) => Promise<void>) {
   if (busy()) return res.status(409).json(BUSY);
   const networkId = store.connection === "known" ? store.currentNetworkId : null;
   if (!networkId) return res.status(400).json({ error: "Scan this network first, so there’s somewhere to keep the result" });
@@ -78,3 +79,33 @@ routes.post("/api/connection-check", (_req, res) =>
     await saveOn(networkId, (on) => store.saveConnectionCheck(on, { at: new Date().toISOString(), quiet, busy: null, signalDbm, line }));
   }),
 );
+
+const NOT_ON_WIFI = "Your Mac isn’t connected by Wi-Fi, so there’s no signal to measure. Unplug any network cable, join your Wi-Fi and try again.";
+
+// The Wi-Fi where the Mac is now. Speed is only tested if it's asked for, because it uses a lot of data
+routes.post("/api/room-check", (req, res) => {
+  const { room: raw, speed: withSpeed } = req.body ?? {};
+  const room = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+  if (!room || room.length > ROOM_NAME_MAX) return res.status(400).json({ error: `Give the room a name of up to ${ROOM_NAME_MAX} characters` });
+  if (withSpeed !== undefined && typeof withSpeed !== "boolean") return res.status(400).json({ error: "speed must be true or false" });
+  return runHealthTest("room", res, async (networkId) => {
+    const net = await localNetwork();
+    if ((await readSignal(net.interface)) === null) throw new Error(NOT_ON_WIFI);
+    const { result, readings } = await watchRadio(net.interface, measureDelays(net.gateway));
+    const radio = summarizeRadio(readings);
+    if (!radio) throw new Error(NOT_ON_WIFI);
+    // A speed test that fails still leaves the rest, which may show why
+    const speed = withSpeed ? await runSpeedTest().catch((e: Error) => e) : null;
+    const failed = speed instanceof Error;
+    await saveOn(networkId, (on) =>
+      store.saveRoomCheck(on, { at: new Date().toISOString(), room, ...radio, quiet: result.delays, speed: failed || !speed ? null : { downMbps: speed.downMbps, upMbps: speed.upMbps } }),
+    );
+    if (failed) throw new Error(`The room was saved without its speed. ${speed.message}`);
+  });
+});
+
+routes.delete("/api/networks/:id/rooms/:room", (req, res) => {
+  if (!store.deleteRoom(req.params.id, req.params.room)) return res.status(404).json({ error: "There are no checks of that room" });
+  publishState();
+  res.json({ ok: true });
+});

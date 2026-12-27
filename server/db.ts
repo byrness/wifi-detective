@@ -304,6 +304,22 @@ const MIGRATIONS: (string | Migration)[] = [
   /* 13: devices a scan listed that gave no sign of being there */ `
   ALTER TABLE observations ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
   `,
+
+  /* 14: the Wi-Fi in each room, measured by carrying the Mac there */ `
+  CREATE TABLE room_checks (
+    network_id  TEXT NOT NULL REFERENCES networks (id) ON DELETE CASCADE,
+    at          TEXT NOT NULL,
+    room        TEXT NOT NULL COLLATE NOCASE,
+    signal_dbm  INTEGER NOT NULL,   -- the average during the check
+    lowest_dbm  INTEGER NOT NULL,
+    noise_dbm   INTEGER,
+    band        TEXT,
+    quiet_json  TEXT NOT NULL,
+    down_mbps   REAL,               -- NULL when speed wasn't tested
+    up_mbps     REAL,
+    PRIMARY KEY (network_id, at)
+  );
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

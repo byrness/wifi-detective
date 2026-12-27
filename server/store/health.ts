@@ -1,5 +1,5 @@
 import { db, json } from "./sql.ts";
-import type { DeviceLink, HealthHours, NetworkHealth } from "../../shared/types.ts";
+import type { DeviceLink, HealthHours, NetworkHealth, WifiBand } from "../../shared/types.ts";
 import type { Row } from "./sql.ts";
 
 /** How long each point on the signal chart covers, for each length of time it can show */
@@ -48,8 +48,19 @@ export function readHealth(networkId: string, hours: HealthHours): NetworkHealth
   const latest = db().prepare(`${SIGNALS} SELECT at, dbm FROM signals WHERE dbm < 0 ORDER BY at DESC LIMIT 1`).get({ id: networkId }) as Row | undefined;
   const tests = db().prepare("SELECT * FROM speed_tests WHERE network_id = ? ORDER BY at DESC LIMIT 500").all(networkId) as Row[];
   const checks = db().prepare("SELECT * FROM connection_checks WHERE network_id = ? ORDER BY at DESC LIMIT 100").all(networkId) as Row[];
+  const rooms = db().prepare("SELECT * FROM room_checks WHERE network_id = ? ORDER BY at DESC").all(networkId) as Row[];
   return {
     weakSignals: weakSignals(networkId),
+    rooms: rooms.map((r) => ({
+      at: r.at as string,
+      room: r.room as string,
+      signalDbm: r.signal_dbm as number,
+      lowestDbm: r.lowest_dbm as number,
+      noiseDbm: r.noise_dbm as number | null,
+      band: r.band as WifiBand | null,
+      quiet: JSON.parse(r.quiet_json as string),
+      speed: r.down_mbps === null ? null : { downMbps: r.down_mbps as number, upMbps: r.up_mbps as number },
+    })),
     checks: checks.map((r) => ({
       at: r.at as string,
       quiet: JSON.parse(r.quiet_json as string),

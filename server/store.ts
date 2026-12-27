@@ -11,7 +11,7 @@ import { basisOf, deviceTimeline, newsIn, readDeepResults, readHistory, readLast
 import { saveSetting, setTrustScope, settings } from "./store/settings.ts";
 import { db } from "./store/sql.ts";
 import { annotateFindings, latestNetworkScanId, prune, writeDeepScan, writeNetworkScan } from "./store/write-scans.ts";
-import type { AutoScanHours, ConnectionCheck, ConnectionStatus, DeepScanResult, DeviceKind, DhcpCheck, DhcpStatus, HealthHours, NetworkHealth, NetworkView, NewScan, PrivilegedRequest, PrivilegedScanResult, Settings, SpeedTest, UsageHistory, UsageReading } from "../shared/types.ts";
+import type { AutoScanHours, ConnectionCheck, ConnectionStatus, DeepScanResult, DeviceKind, DhcpCheck, DhcpStatus, HealthHours, NetworkHealth, NetworkView, NewScan, PrivilegedRequest, PrivilegedScanResult, RoomCheck, Settings, SpeedTest, UsageHistory, UsageReading } from "../shared/types.ts";
 import type { Row } from "./store/sql.ts";
 import type { OnNetwork, Stayed } from "./store/on-network.ts";
 import type { KnownDevice, NetworkIdentity } from "./store/types.ts";
@@ -21,6 +21,8 @@ export type { KnownDevice, NetworkIdentity } from "./store/types.ts";
 
 const KEEP_USAGE_DAYS = 32; // the longest chart, and the part day before it
 const KEEP_SIGNAL_DAYS = 30; // readings can be taken every minute, so they're kept for less time than scans
+
+const KEEP_ROOM_CHECKS = 10; // for each room, to compare with after moving something
 
 export interface DevicePatch {
   trusted?: boolean;
@@ -116,6 +118,19 @@ export const store = {
       .prepare("INSERT OR REPLACE INTO connection_checks (network_id, at, quiet_json, busy_json, signal_dbm, line_json) VALUES (?, ?, ?, ?, ?, ?)")
       .run(networkId, c.at, JSON.stringify(c.quiet), c.busy && JSON.stringify(c.busy), c.signalDbm, c.line && JSON.stringify(c.line));
   },
+  saveRoomCheck({ id: networkId }: OnNetwork, c: RoomCheck) {
+    db()
+      .prepare("INSERT OR REPLACE INTO room_checks (network_id, at, room, signal_dbm, lowest_dbm, noise_dbm, band, quiet_json, down_mbps, up_mbps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(networkId, c.at, c.room, c.signalDbm, c.lowestDbm, c.noiseDbm, c.band, JSON.stringify(c.quiet), c.speed?.downMbps ?? null, c.speed?.upMbps ?? null);
+    db()
+      .prepare(
+        `DELETE FROM room_checks WHERE network_id = :id AND room = :room
+           AND at NOT IN (SELECT at FROM room_checks WHERE network_id = :id AND room = :room ORDER BY at DESC LIMIT ${KEEP_ROOM_CHECKS})`,
+      )
+      .run({ id: networkId, room: c.room });
+  },
+  /** Deletes a room's checks. False if there were none */
+  deleteRoom: (networkId: string, room: string) => db().prepare("DELETE FROM room_checks WHERE network_id = ? AND room = ?").run(networkId, room).changes > 0,
   renameNetwork(networkId: string, name: string | null) {
     return renameNetwork(networkId, name);
   },

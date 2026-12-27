@@ -1,5 +1,5 @@
 import { finishedText, run } from "../net/command.ts";
-import type { Delay, Delays, SpeedResult } from "../../shared/types.ts";
+import type { Delay, Delays, SpeedResult, WifiBand } from "../../shared/types.ts";
 
 /**
  * How well the connection works, as opposed to how safe it is. Nothing here affects findings or the score.
@@ -24,6 +24,67 @@ export async function readSignal(iface: string): Promise<number | null> {
 export function parseSignal(out: string): number | null {
   const dbm = Number(out.trim());
   return dbm < 0 ? dbm : null;
+}
+
+/** The signal with the noise behind it and the band in use, which need no Location access either. */
+const RADIO_SCRIPT = `
+ObjC.import("CoreWLAN");
+function run([name]) {
+  const wifi = $.CWWiFiClient.sharedWiFiClient.interfaceWithName(name);
+  if (wifi.isNil()) return "";
+  const channel = wifi.wlanChannel;
+  return [wifi.rssiValue, wifi.noiseMeasurement, channel.isNil() ? 0 : channel.channelBand].join(" ");
+}`;
+
+export interface Radio {
+  dbm: number;
+  noiseDbm: number | null;
+  band: WifiBand | null;
+}
+
+const BANDS: Record<string, WifiBand> = { 1: "2.4 GHz", 2: "5 GHz", 3: "6 GHz" };
+
+/** Null when that interface isn't on Wi-Fi. macOS answers 0 for anything it doesn't know. */
+export function parseRadio(out: string): Radio | null {
+  const [signal = "", noise = "", band = ""] = out.trim().split(/\s+/);
+  const dbm = parseSignal(signal);
+  return dbm === null ? null : { dbm, noiseDbm: parseSignal(noise), band: BANDS[band] ?? null };
+}
+
+const readRadio = async (iface: string) => {
+  const radio = await run("osascript", ["-l", "JavaScript", "-e", RADIO_SCRIPT, iface]);
+  return radio.ok ? parseRadio(radio.text) : null;
+};
+
+const BETWEEN_READINGS_MS = 1000;
+
+/** Reads the signal over and over while something else is measured, because one reading can be several dBm out. */
+export async function watchRadio<T>(iface: string, work: Promise<T>): Promise<{ result: T; readings: Radio[] }> {
+  let done = false;
+  const finished = work.finally(() => (done = true));
+  const watch = async () => {
+    const readings: Radio[] = [];
+    do {
+      const radio = await readRadio(iface);
+      if (radio) readings.push(radio);
+      if (!done) await Promise.race([finished.catch(() => {}), new Promise((r) => setTimeout(r, BETWEEN_READINGS_MS))]);
+    } while (!done);
+    return readings;
+  };
+  const [result, readings] = await Promise.all([finished, watch()]);
+  return { result, readings };
+}
+
+/** One answer from several readings. Null if there weren't any. The noise and band are the latest ones known. */
+export function summarizeRadio(readings: Radio[]) {
+  if (!readings.length) return null;
+  const latest = [...readings].reverse();
+  return {
+    signalDbm: Math.round(readings.reduce((sum, r) => sum + r.dbm, 0) / readings.length),
+    lowestDbm: Math.min(...readings.map((r) => r.dbm)),
+    noiseDbm: latest.find((r) => r.noiseDbm !== null)?.noiseDbm ?? null,
+    band: latest.find((r) => r.band !== null)?.band ?? null,
+  };
 }
 
 /** Runs the speed test that comes with macOS, which uses Apple's servers. Takes about 20 seconds. */

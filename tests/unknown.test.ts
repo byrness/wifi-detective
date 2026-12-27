@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { analyze } from "../server/scanner/analyze.ts";
-import { parsePings, parseSignal, parseSpeedTest } from "../server/scanner/health.ts";
+import { parsePings, parseRadio, parseSignal, parseSpeedTest } from "../server/scanner/health.ts";
 import { findSlowdown } from "../shared/slowdown.ts";
+import { roomAnswer } from "../shared/rooms.ts";
 import type { Delay, NetworkInfo } from "../shared/types.ts";
 import { device, network, wifi } from "./helpers.ts";
 
@@ -55,10 +56,21 @@ test("a connection is only called good if every reading was", () => {
         assert.notEqual(findSlowdown({ ...readings, signalDbm: -50, line: null }).tone, "good", JSON.stringify(readings));
 });
 
+test("a room is only called good if its signal and every reading were", () => {
+  const good: Delay = { ms: 5, lostPct: 0 };
+  const bad: Delay[] = [{ ms: 20, lostPct: 40 }, { ms: 400, lostPct: 0 }, { ms: null, lostPct: 100 }];
+  const answer = (signalDbm: number, router: Delay | null, internet: Delay) => roomAnswer({ signalDbm, band: null, quiet: { router, internet } }).tone;
+  for (const internet of bad) for (const router of [good, ...bad, null]) assert.notEqual(answer(-45, router, internet), "good", JSON.stringify({ router, internet }));
+  assert.notEqual(answer(-70, good, good), "good");
+  assert.equal(answer(-80, good, good), "bad");
+  assert.equal(answer(-60, good, good), "good");
+});
+
 describe("a command that said nothing useful", () => {
   for (const out of ["", "\n", "command failed", "{", "{}", "null"])
     test(JSON.stringify(out), () => {
       assert.equal(parseSignal(out), null);
+      assert.equal(parseRadio(out), null);
       assert.throws(() => parseSpeedTest(out));
       assert.deepEqual(parsePings(out, 10), { ms: null, lostPct: 100 });
     });

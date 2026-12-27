@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Device, DeviceKind } from "../../../shared/types.ts";
-import { VIEWS, type View } from "../views.ts";
+import { VIEWS, jumpTo, useHealthSections, type View } from "../views.ts";
 import { KIND_LABEL } from "./icons.tsx";
 import { cx, rule } from "./ui.tsx";
 
@@ -40,6 +40,7 @@ export function Sidebar({
       </button>
     </li>
   );
+  const sections = useHealthSections();
   return (
     <nav aria-label="Dashboard" className="sticky top-16 hidden max-h-[calc(100vh-4rem)] w-56 shrink-0 overflow-y-auto py-10 pl-1 lg:block">
       <ul className={cx("border-l", rule)}>
@@ -60,6 +61,17 @@ export function Sidebar({
               <ul aria-label="Device types" className="mb-2">
                 {type(null, "All devices", devices.length)}
                 {kindCounts(devices, kind).map(({ k, count }) => type(k, KIND_LABEL[k], count))}
+              </ul>
+            )}
+            {id === "health" && view === id && sections.length > 0 && (
+              <ul aria-label="On this page" className="mb-2">
+                {sections.map(([section, title]) => (
+                  <li key={section}>
+                    <button type="button" onClick={() => jumpTo(section)} className={cx("w-full py-1.5 pl-8 text-left", OFF)}>
+                      {title}
+                    </button>
+                  </li>
+                ))}
               </ul>
             )}
           </li>

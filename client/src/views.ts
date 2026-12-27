@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 export const VIEWS = [
   ["overview", "Overview"],
@@ -31,4 +31,45 @@ export function useView(): View {
     window.scrollTo(0, 0); // braces matter: newer browsers return a promise here
   }, [view]);
   return view;
+}
+
+/** The Health page's sections in order, for its menu. Some only appear when there's something to show in them. */
+const HEALTH_SECTIONS = [
+  ["signal", "Wi-Fi signal"],
+  ["rooms", "Rooms"],
+  ["device-signals", "Other devices"],
+  ["speed", "Internet speed"],
+  ["slowdown", "Slowdown"],
+  ["data-usage", "Data usage"],
+] as const;
+
+let onPage: readonly string[] = [];
+const listeners = new Set<() => void>();
+const setOnPage = (ids: readonly string[]) => {
+  onPage = ids;
+  for (const l of listeners) l();
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+
+/** Lets the menu know a section is on the page, for as long as it is */
+export function useOnPage(id: string) {
+  useEffect(() => {
+    setOnPage([...onPage, id]);
+    return () => setOnPage(onPage.filter((x) => x !== id));
+  }, [id]);
+}
+
+export function useHealthSections() {
+  const ids = useSyncExternalStore(subscribe, () => onPage);
+  return HEALTH_SECTIONS.filter(([id]) => ids.includes(id));
+}
+
+/** Scrolls to a section, and moves the keyboard and screen readers there too */
+export function jumpTo(id: string) {
+  const title = document.getElementById(`${id}-title`);
+  title?.closest("section")?.scrollIntoView();
+  title?.focus({ preventScroll: true });
 }

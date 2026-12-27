@@ -20,7 +20,7 @@ interface Status {
   offline?: boolean;
 }
 
-const TEST_NAME = { speed: "speed test", connection: "connection check" };
+export const TEST_NAME = { speed: "speed test", connection: "connection check", room: "room check" };
 
 const lastScan = ({ scan, busy, scanning, healthTest }: Status) =>
   busy && !scanning ? `Waiting for the ${healthTest ? TEST_NAME[healthTest] : "deep scan"} to finish` : scan && `Scanned ${timeAgo(scan.finishedAt)}, took ${Math.round(scan.durationMs / 1000)}s`;
