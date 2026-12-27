@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import net from "node:net";
 import { describe, test } from "node:test";
-import { tcpInsights } from "../server/scanner/deep.ts";
+import { describePort, tcpInsights } from "../server/scanner/deep.ts";
 import { identify } from "../server/scanner/nmap.ts";
 import type { Outcome } from "../server/net/command.ts";
-import { probe } from "../server/net/tcp.ts";
+import { probe, RAW_PRINTING_PORTS } from "../server/net/tcp.ts";
 import { askAgain, checkGently, sweep } from "../server/scanner/tcp.ts";
 import { ports } from "./helpers.ts";
 
@@ -39,6 +39,58 @@ describe("checking a short list of ports", () => {
     assert.equal(await probe("127.0.0.1", port, 1000), true);
     await new Promise((r) => server.close(r));
     assert.equal(await probe("127.0.0.1", port, 1000), false);
+  });
+});
+
+describe("asking an open port what it is", () => {
+  /** A stand-in service that says nothing until it's sent something. Uses the first of these ports that's free. */
+  async function quietService(candidates: Iterable<number>) {
+    let received = "";
+    const server = net.createServer((sock) => {
+      sock.on("error", () => {});
+      sock.on("data", (chunk) => {
+        received += chunk.toString();
+        sock.end("HTTP/1.0 200 OK\r\nServer: Example\r\n\r\n");
+      });
+    });
+    for (const port of candidates) {
+      const listening = await new Promise<boolean>((resolve) => {
+        const failed = () => resolve(false);
+        server.once("error", failed);
+        server.listen(port, "127.0.0.1", () => (server.off("error", failed), resolve(true)));
+      });
+      if (listening) {
+        return {
+          port: (server.address() as net.AddressInfo).port,
+          received: () => received,
+          close: () => new Promise((r) => server.close(r)), // waits for open connections, so nothing arrives later
+        };
+      }
+    }
+    return assert.fail("no free port to listen on");
+  }
+
+  test("sends nothing to a raw printing port", async () => {
+    const printer = await quietService(RAW_PRINTING_PORTS);
+    const found = await describePort("127.0.0.1", printer.port);
+    await printer.close();
+    assert.equal(printer.received(), "");
+    assert.deepEqual(found, { port: printer.port, service: "JetDirect (printer)", banner: undefined });
+  });
+
+  test("names every raw printing port without a banner", async () => {
+    assert.deepEqual([...RAW_PRINTING_PORTS], [9100, 9101, 9102, 9103, 9104, 9105, 9106, 9107]);
+    for (const port of RAW_PRINTING_PORTS) {
+      assert.deepEqual(await describePort("127.0.0.1", port), { port, service: "JetDirect (printer)", banner: undefined });
+    }
+  });
+
+  test("still nudges a quiet service on an ordinary port", async () => {
+    const web = await quietService([0]);
+    const found = await describePort("127.0.0.1", web.port);
+    await web.close();
+    assert.match(web.received(), /^GET \/ HTTP\/1\.0\r\n/);
+    assert.equal(found.banner, "HTTP · 200 OK · Example");
   });
 });
 

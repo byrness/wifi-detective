@@ -69,6 +69,7 @@ export function parseNmapXml(xml: string): Map<string, NmapService[]> {
   return hosts;
 }
 
+// Never add --allports: without it, -sV sends nothing to ports 9100-9107, where printers print whatever arrives
 const BASE_ARGS = ["-sT", "-Pn", "-n", "-sV", "-T4"];
 
 const gaveUp = (xml: string) => /<host\b[^>]*\stimedout="true"/.test(xml);

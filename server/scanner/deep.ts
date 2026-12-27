@@ -1,6 +1,6 @@
 import { Resolver } from "node:dns/promises";
 import { printed, run } from "../net/command.ts";
-import { greeting, probe } from "../net/tcp.ts";
+import { greeting, probe, RAW_PRINTING_PORTS } from "../net/tcp.ts";
 import { askAgain, checkGently, sweep } from "./tcp.ts";
 import { mapLimit } from "./util.ts";
 import type { ConfirmedAddress } from "./confirmed-address.ts";
@@ -58,6 +58,11 @@ function describeBanner(buf: Buffer): string | undefined {
   return printable.length >= 4 ? printable : `binary protocol (${buf.length} bytes)`;
 }
 
+/** What an open port is, and what it says about itself. */
+export async function describePort(ip: string, port: number): Promise<OpenPort> {
+  return { port, service: PORTS[port] ?? guessService(port), banner: describeBanner(await greeting(ip, port)) };
+}
+
 interface TcpResult {
   open: OpenPort[];
   answerRate: number | null;
@@ -65,8 +70,7 @@ interface TcpResult {
 
 /** Checks the likely ports gently while the device is undisturbed, then sweeps all of them. */
 async function tcpScan(ip: string, previouslyOpen: number[], report: Report, from: number, to: number): Promise<TcpResult> {
-  const describe = (ports: number[]) =>
-    mapLimit(ports, 4, async (port): Promise<OpenPort> => ({ port, service: PORTS[port] ?? guessService(port), banner: await greeting(ip, port).then(describeBanner) }));
+  const describe = (ports: number[]) => mapLimit(ports, 4, (port) => describePort(ip, port));
 
   report({ phase: "tcp", percent: from, message: "Checking known and common TCP ports…" });
   const likely = [...previouslyOpen, ...Object.keys(PORTS).map(Number), ...Object.keys(EXTRA_SERVICES).map(Number)];
@@ -91,6 +95,7 @@ async function tcpScan(ip: string, previouslyOpen: number[], report: Report, fro
 }
 
 const EXTRA_SERVICES: Record<number, string> = {
+  ...Object.fromEntries([...RAW_PRINTING_PORTS].map((port) => [port, "JetDirect (printer)"])),
   111: "RPC portmapper (NFS)",
   135: "Windows RPC",
   1080: "SOCKS proxy",
