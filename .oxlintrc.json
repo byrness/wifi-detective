@@ -8,8 +8,31 @@
     "typescript/no-base-to-string": "off",
     "typescript/restrict-template-expressions": "off",
     "typescript/unbound-method": "off",
+    "typescript/switch-exhaustiveness-check": "error",
+    "eslint/no-restricted-properties": ["error", { "object": "AbortSignal", "property": "any", "message": "Older versions of Node 22 can lose its timeout. Use within() from server/net/within.ts." }],
     "import/no-cycle": "error"
   },
-  "overrides": [{ "files": ["client/**"], "plugins": ["typescript", "oxc", "import", "react"], "rules": { "react/rules-of-hooks": "error", "react/exhaustive-deps": "error", "react/jsx-key": "off", "react/purity": "off", "react/set-state-in-effect": "off" } }],
+  "overrides": [
+    {
+      "files": ["server/**", "electron/*.ts"],
+      "rules": {
+        "eslint/no-restricted-globals": ["error", { "name": "fetch", "message": "Use fetchText from server/net/http.ts, which limits the time and size." }],
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(node:)?(https?|http2|tls|net|dgram|child_process)$|^(undici|multicast-dns)$",
+                "message": "Reach the network and run commands through server/net/, where everything has a time limit and commands stop with the app.",
+                "allowTypeImports": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    { "files": ["server/net/**"], "rules": { "eslint/no-restricted-globals": "off", "eslint/no-restricted-imports": "off" } },
+    { "files": ["client/**"], "plugins": ["typescript", "oxc", "import", "react"], "rules": { "react/rules-of-hooks": "error", "react/exhaustive-deps": "error", "react/jsx-key": "off", "react/purity": "off", "react/set-state-in-effect": "off" } }
+  ],
   "ignorePatterns": ["dist", "dist-electron", "dist-site", "release"]
 }

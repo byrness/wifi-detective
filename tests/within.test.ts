@@ -4,8 +4,8 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { routerClient } from "../server/routers/client.ts";
-import { within } from "../server/routers/within.ts";
+import { routerClient } from "../server/net/router-client.ts";
+import { within } from "../server/net/within.ts";
 
 test("a page that never finishes is stopped in time, even if memory is freed while waiting", async () => {
   setFlagsFromString("--expose-gc");

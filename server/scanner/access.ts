@@ -1,5 +1,5 @@
-import dgram from "node:dgram";
-import net from "node:net";
+import { connectError } from "../net/tcp.ts";
+import { multicastError } from "../net/udp.ts";
 
 /**
  * macOS asks people to allow each app onto the local network. Until they do, every connection to a device fails
@@ -13,36 +13,6 @@ export class LocalNetworkBlockedError extends Error {
 }
 
 const NO_ROUTE = "EHOSTUNREACH";
-
-/** Error code from a TCP connection attempt, or null if it connected or got no reply in time. */
-function connectError(ip: string, port: number): Promise<string | null> {
-  return new Promise((resolve) => {
-    const sock = net.connect({ host: ip, port });
-    const done = (code: string | null) => {
-      sock.destroy();
-      resolve(code);
-    };
-    sock.setTimeout(700, () => done(null));
-    sock.once("connect", () => done(null));
-    sock.once("error", (e: NodeJS.ErrnoException) => done(e.code ?? null));
-  });
-}
-
-/** Error code from sending an ordinary Bonjour query, or null if it was sent. */
-function multicastError(): Promise<string | null> {
-  return new Promise((resolve) => {
-    const sock = dgram.createSocket("udp4");
-    const done = (code: string | null) => {
-      sock.close();
-      resolve(code);
-    };
-    sock.once("error", (e: NodeJS.ErrnoException) => done(e.code ?? null));
-    // DNS question: PTR _services._dns-sd._udp.local
-    const labels = ["_services", "_dns-sd", "_udp", "local"].map((l) => Buffer.concat([Buffer.from([l.length]), Buffer.from(l)]));
-    const query = Buffer.concat([Buffer.from([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]), ...labels, Buffer.from([0, 0, 12, 0, 1])]);
-    sock.send(query, 5353, "224.0.0.251", (e) => done(e ? ((e as NodeJS.ErrnoException).code ?? null) : null));
-  });
-}
 
 /**
  * True when macOS is refusing local network access. `ips` are devices from the ARP table, leaving out this computer

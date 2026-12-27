@@ -3,7 +3,8 @@ import net from "node:net";
 import { describe, test } from "node:test";
 import { tcpInsights } from "../server/scanner/deep.ts";
 import { identify } from "../server/scanner/nmap.ts";
-import { askAgain, checkGently, probe, sweep } from "../server/scanner/tcp.ts";
+import { probe } from "../server/net/tcp.ts";
+import { askAgain, checkGently, sweep } from "../server/scanner/tcp.ts";
 import { ports } from "./helpers.ts";
 
 const quiet = () => {};

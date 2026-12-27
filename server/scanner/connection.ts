@@ -1,7 +1,6 @@
-import { spawn, type ChildProcess } from "node:child_process";
 import { localNetwork } from "./network.ts";
 import { readArpTable } from "./discovery.ts";
-import { run } from "./util.ts";
+import { run, startCommand, type Started } from "../net/command.ts";
 
 /** Which network this Mac is on, in the terms networks are saved by: its router and address range. */
 export interface Connection {
@@ -46,14 +45,14 @@ export function watchNetworkChanges(
   onChange: () => void,
   { command = "scutil", args = [] as string[], input = SCUTIL_COMMANDS, quietMs = 1000, restartMs = 5000 } = {},
 ): Watcher {
-  let child: ChildProcess | null = null;
+  let child: Started | null = null;
   let timer: NodeJS.Timeout | undefined;
   let restart: NodeJS.Timeout | undefined;
   let stopped = false;
 
   const start = () => {
     if (stopped) return;
-    child = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"] });
+    child = startCommand(command, args);
     child.stdin!.write(input); // left open: scutil stops watching when its input ends
     child.stdout!.on("data", () => {
       clearTimeout(timer);

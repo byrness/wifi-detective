@@ -1,7 +1,7 @@
 import type { RouterAdapter, RouterLogin, RouterSignIn } from "./adapter.ts";
-import type { PageReader } from "./client.ts";
+import type { PageReader } from "../net/router-client.ts";
 import { CertificateChangedError, readCertificate, secureRequest, type SecureRouter } from "./secure.ts";
-import { within } from "./within.ts";
+import { within } from "../net/within.ts";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 

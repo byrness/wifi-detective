@@ -1,5 +1,5 @@
 import type { LineReading, RouterAdapter } from "./adapter.ts";
-import type { RouterClient } from "./client.ts";
+import type { RouterClient } from "../net/router-client.ts";
 
 /**
  * Cisco Meraki's MX security gateways. Their status page needs no password, but it has no list of devices: that's only

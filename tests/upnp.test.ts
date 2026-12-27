@@ -3,7 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, test } from "node:test";
 import { mergeIpv6Ports, parseNdp } from "../server/scanner/ipv6.ts";
-import { readText } from "../server/scanner/util.ts";
+import { readText } from "../server/net/http.ts";
 import { controlUrls, parseReply, readList, readPortForwards } from "../server/scanner/upnp.ts";
 
 const ROUTER = "192.0.2.1";

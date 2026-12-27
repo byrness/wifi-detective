@@ -1,5 +1,5 @@
 import type { DeviceLink, InternetPort, RouterNote } from "../../shared/types.ts";
-import type { PageReader, RouterClient } from "./client.ts";
+import type { PageReader, RouterClient } from "../net/router-client.ts";
 
 /**
  * Support for one kind of router. Everything specific to it (its pages, wording and quirks) stays in its adapter, and

@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from "express";
 import fs from "node:fs";
+// oxlint-disable-next-line no-restricted-imports -- this is the server itself, which only listens on this Mac
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { watchConnection } from "./current-network.ts";
@@ -18,7 +19,7 @@ import { routes as settingsRoutes } from "./routes/settings.ts";
 import { routes as updateRoutes } from "./routes/updates.ts";
 import { watchNetworkChanges } from "./scanner/connection.ts";
 import { detectTools } from "./scanner/nmap.ts";
-import { stopCommands } from "./scanner/util.ts";
+import { stopCommands } from "./net/command.ts";
 import { readWifiName, setWifiHelper } from "./scanner/wifi-name.ts";
 import { store } from "./store.ts";
 import { checkForUpdate, checkForUpdateIfDue, downloadUpdate, restartToUpdate } from "./updates.ts";

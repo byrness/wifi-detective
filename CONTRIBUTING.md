@@ -173,6 +173,7 @@ These protect the people who use the app, so changes that break them won't be me
 - **Never run as root.** If a check needs `sudo`, give the user a command to run themselves.
 - **Listen on `127.0.0.1` only,** and keep the `Host` and `Origin` header checks. An action must never be a `GET` request, because those aren't checked for `Origin`.
 - **Keep scan data on the computer.** Don't add internet requests, analytics or online lookups without discussing it in an issue first.
+- **Reach the network through `server/net/`,** so every request has a time limit and every command stops with the app. The linter checks this. If a rule is ever loosened, `tests/lint.test.ts` fails.
 - **Look, don't attack.** No password guessing, exploits or tests that could disrupt a device.
 - **Keep nmap optional,** and don't bundle it or copy its data files.
 - **Never show a clean result for a check that couldn't run.** `tests/unknown.test.ts` tries missing details and bad readings, so add to it when a check depends on something new.

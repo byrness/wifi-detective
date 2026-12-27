@@ -1,7 +1,8 @@
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { getNetworkInfo, hostsToScan } from "./network.ts";
-import { pingSweep, readArpTable, reverseLookup, mdnsBrowse, ssdpDiscover, lookupVendor, type ArpEntry } from "./discovery.ts";
+import { pingSweep, readArpTable, reverseLookup, lookupVendor, type ArpEntry } from "./discovery.ts";
+import { mdnsBrowse, ssdpDiscover } from "../net/multicast.ts";
 import { scanPorts } from "./ports.ts";
 import { requireLocalNetwork } from "./access.ts";
 import { netbios, snmpPublic, guessOs } from "./probes.ts";

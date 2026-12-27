@@ -332,6 +332,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/updates.ts` | Finding, downloading and installing a new version of the Mac app |
 | `server/schedule.ts` | When an automatic scan or update check is due, and what a notification says |
 | `server/report.ts` | The saved report, with or without names and addresses |
+| `server/net/` | How the app reaches the network and runs commands. Everything has a time limit, and the linter stops the rest of the server from going around it |
 | `server/scanner/scan.ts` | Runs the steps above in order |
 | `server/scanner/network.ts`, `discovery.ts` | Network details and finding devices |
 | `server/scanner/ipv6.ts`, `upnp.ts` | IPv6 neighbors, and the router's list of forwarded ports |

@@ -1,4 +1,4 @@
-import { run } from "./util.ts";
+import { run } from "../net/command.ts";
 import type { Delay, Delays, SpeedResult } from "../../shared/types.ts";
 
 /**

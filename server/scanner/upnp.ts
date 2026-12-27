@@ -1,4 +1,4 @@
-import { readText } from "./util.ts";
+import { fetchText } from "../net/http.ts";
 import type { PortForward } from "../../shared/types.ts";
 
 /**
@@ -80,21 +80,18 @@ export async function readPortForwards(router: string, locations: string[]): Pro
   let found: PortForward[] | null = null;
   const tried = new Set<string>();
   for (const location of locations) {
-    const xml = await fetch(location, { signal: AbortSignal.timeout(3000), redirect: "error" })
-      .then((r) => readText(r))
-      .catch(() => "");
+    const xml = await fetchText(location, { timeoutMs: 3000 }).then((r) => r.text, () => "");
     for (const { url, service } of controlUrls(xml, location, router)) {
       if (tried.has(url + service)) continue;
       tried.add(url + service);
       const list = await readList(async (i) => {
-        const res = await fetch(url, {
+        const res = await fetchText(url, {
           method: "POST",
           headers: { "Content-Type": 'text/xml; charset="utf-8"', SOAPAction: `"${service}#GetGenericPortMappingEntry"` },
           body: request(service, i),
-          signal: AbortSignal.timeout(3000),
-          redirect: "error",
+          timeoutMs: 3000,
         });
-        return readText(res); // errors arrive as status 500 with the reason in the body
+        return res.text; // errors arrive as status 500 with the reason in the body
       });
       if (list?.length) return list;
       found ??= list;

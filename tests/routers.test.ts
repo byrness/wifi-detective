@@ -8,7 +8,7 @@ import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { setDataDir } from "../server/db.ts";
 import type { RouterAdapter } from "../server/routers/adapter.ts";
-import { routerClient, type NamedOverrides } from "../server/routers/client.ts";
+import { routerClient, type NamedOverrides } from "../server/net/router-client.ts";
 import { ADAPTERS, readRouter } from "../server/routers/index.ts";
 import { store } from "../server/store.ts";
 import { hasWeakSignal, linkText } from "../shared/signal.ts";
