@@ -1,0 +1,82 @@
+tests/rooms.test.ts
+  s_1c960a30587998::t_0a4af187305a52 1-76
+shared/types.ts
+  s_1c960a30587998::t_94a5cb05087f7d 357-374,442-443,451
+server/app.ts
+  s_1c960a30587998::t_94a5cb05087f7d 65
+site/index.html
+  s_1c960a30587998::t_71e9775f9b0437 237-238
+client/src/components/Sidebar.tsx
+  s_1c960a30587998::t_b2d47069d93ea8 3,43,66-74
+  s_1c960a30587998::t_e860129f794a23 75-76
+shared/rooms.ts
+  s_1c960a30587998::t_8d8b7d0ae81596 1-50
+client/src/components/HealthPanel.tsx
+  s_1c960a30587998::t_447076d0713eb0 2,5,7,10,12,49,52,108-109,131,152
+  s_1c960a30587998::t_eca43361b0ebe1 11,42,66-73
+client/src/format.ts
+  s_1c960a30587998::t_0a4af187305a52 1
+  s_1c960a30587998::t_94a5cb05087f7d 28
+  s_1c960a30587998::t_447076d0713eb0 39-42
+server/routes/health.ts
+  s_1c960a30587998::t_94a5cb05087f7d 5,8,29,82-111
+server/store.ts
+  s_1c960a30587998::t_94a5cb05087f7d 14,25-26,121-133
+client/src/views.ts
+  s_1c960a30587998::t_b2d47069d93ea8 1,35-75
+shared/signal.ts
+  s_1c960a30587998::t_447076d0713eb0 9,16-17
+  s_1c960a30587998::t_8d8b7d0ae81596 10-15
+README.md
+  s_1c960a30587998::t_0a4af187305a52 172,342,359,366
+client/src/components/ui.tsx
+  s_1c960a30587998::t_b2d47069d93ea8 5,70,72-73,75
+  s_1c960a30587998::t_447076d0713eb0 14-16
+server/demo.ts
+  s_1c960a30587998::t_447076d0713eb0 7,200-215
+server/store/health.ts
+  s_1c960a30587998::t_94a5cb05087f7d 2,51,54-63
+tests/fake-mac.ts
+  s_1c960a30587998::t_0a4af187305a52 20-21,34
+server/scanner/health.ts
+  s_1c960a30587998::t_94a5cb05087f7d 2,29-80,82-84,87-88
+  s_1c960a30587998::t_447076d0713eb0 81,85-86
+  s_1c960a30587998::t_05a9d6bee3a401 89
+tests/fixtures/v13.sql
+  s_1c960a30587998::t_447076d0713eb0 1-205
+tests/database.test.ts
+  s_1c960a30587998::t_0a4af187305a52 54
+  s_1c960a30587998::t_447076d0713eb0 8
+shared/slowdown.ts
+  s_1c960a30587998::t_94a5cb05087f7d 42-52
+client/src/api.ts
+  s_1c960a30587998::t_94a5cb05087f7d 123-124
+client/src/components/Rooms.tsx
+  s_1c960a30587998::t_447076d0713eb0 1-117,125-143,145-193
+  s_1c960a30587998::t_0a4af187305a52 118-124,144
+tests/health-routes.test.ts
+  s_1c960a30587998::t_0a4af187305a52 140-183,185-200
+  s_1c960a30587998::t_71e9775f9b0437 184
+server/db.ts
+  s_1c960a30587998::t_94a5cb05087f7d 307-322
+client/src/components/Summary.tsx
+  s_1c960a30587998::t_447076d0713eb0 23
+tests/unknown.test.ts
+  s_1c960a30587998::t_0a4af187305a52 4,6,59-68,73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6241ed988bcb95f8f8b912b09175bfeaea41df65",
+  "prompts": {},
+  "sessions": {
+    "s_1c960a30587998": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "72b2dfc3-5cf2-4947-bff9-b22aa1c211b2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
