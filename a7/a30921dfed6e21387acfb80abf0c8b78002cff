@@ -1,0 +1,32 @@
+package.json
+  s_905330bed1930c::t_3dc44294086c57 20
+electron/check-quit.sh
+  s_905330bed1930c::t_3cc4fe65e449ef 1-42
+.github/workflows/checks.yml
+  s_905330bed1930c::t_3dc44294086c57 59-62
+server/demo.ts
+  s_905330bed1930c::t_3dc44294086c57 225,227
+scripts/check-dashboard.mjs
+  s_905330bed1930c::t_3dc44294086c57 1-71,73-75,80-110,112-134
+  s_905330bed1930c::t_ef757587512d98 72,76-79,111
+electron/check-package.sh
+  s_905330bed1930c::t_3cc4fe65e449ef 116-120
+CONTRIBUTING.md
+  s_905330bed1930c::t_18760a400f310c 188,195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a7a30921dfed6e21387acfb80abf0c8b78002cff",
+  "prompts": {},
+  "sessions": {
+    "s_905330bed1930c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0e339c1-7a34-4e75-bb91-10975bb69728",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
