@@ -1,4 +1,5 @@
-import { normalizeMac, run } from "./util.ts";
+import { run } from "../net/command.ts";
+import { normalizeMac } from "./util.ts";
 
 /** Long enough apart to catch a device between naps */
 const TRIES = 3;

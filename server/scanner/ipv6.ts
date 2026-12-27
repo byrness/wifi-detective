@@ -1,7 +1,8 @@
 import os from "node:os";
 import { PORTS } from "./ports.ts";
-import { probe } from "./tcp.ts";
-import { mapLimit, normalizeMac, run } from "./util.ts";
+import { run } from "../net/command.ts";
+import { probe } from "../net/tcp.ts";
+import { mapLimit, normalizeMac } from "./util.ts";
 import type { NetworkInfo, OpenPort } from "../../shared/types.ts";
 
 const isLinkLocal = (ip: string) => /^fe[89ab]/i.test(ip);

@@ -1,21 +1,4 @@
-import net from "node:net";
 import { mapLimit } from "./util.ts";
-
-/** True if the port accepts a connection within the time limit. */
-export function probe(ip: string, port: number, timeoutMs: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const sock = new net.Socket();
-    const done = (open: boolean) => {
-      sock.destroy();
-      resolve(open);
-    };
-    sock.setTimeout(timeoutMs);
-    sock.once("connect", () => done(true));
-    sock.once("timeout", () => done(false));
-    sock.once("error", () => done(false));
-    sock.connect(port, ip);
-  });
-}
 
 type Attempt = (port: number) => Promise<boolean>;
 

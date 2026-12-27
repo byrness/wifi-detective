@@ -1,6 +1,8 @@
+// oxlint-disable-next-line no-restricted-imports -- accepts any certificate, so it stays in this one function
 import http from "node:http";
+// oxlint-disable-next-line no-restricted-imports -- as above
 import https from "node:https";
-import { probe } from "./tcp.ts";
+import { probe } from "../net/tcp.ts";
 import { mapLimit } from "./util.ts";
 import type { OpenPort } from "../../shared/types.ts";
 

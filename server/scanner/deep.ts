@@ -1,7 +1,8 @@
-import net from "node:net";
 import { Resolver } from "node:dns/promises";
-import { askAgain, checkGently, probe, sweep } from "./tcp.ts";
-import { run, mapLimit } from "./util.ts";
+import { run } from "../net/command.ts";
+import { greeting, probe } from "../net/tcp.ts";
+import { askAgain, checkGently, sweep } from "./tcp.ts";
+import { mapLimit } from "./util.ts";
 import { PORTS } from "./ports.ts";
 import { label } from "./analyze.ts";
 import { lookupVendor } from "./discovery.ts";
@@ -37,34 +38,6 @@ async function pingStats(ip: string, count = 20): Promise<PingStats> {
 
 // ---------------------------------------------------------------- TCP
 
-/** Connect, listen for a greeting, and if the service stays quiet, nudge it with an HTTP request. */
-function grabBanner(ip: string, port: number): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    const sock = new net.Socket();
-    let data = Buffer.alloc(0);
-    let nudged = false;
-    const finish = () => {
-      sock.destroy();
-      resolve(describeBanner(data));
-    };
-    sock.setTimeout(1500);
-    sock.on("data", (chunk: Buffer) => {
-      data = Buffer.concat([data, chunk]);
-      if (data.length > 4096) finish();
-    });
-    sock.on("timeout", () => {
-      if (!nudged && data.length === 0) {
-        nudged = true;
-        sock.write(`GET / HTTP/1.0\r\nHost: ${ip}\r\n\r\n`);
-        sock.setTimeout(1500);
-      } else finish();
-    });
-    sock.on("end", finish);
-    sock.on("error", finish);
-    sock.connect(port, ip);
-  });
-}
-
 function describeBanner(buf: Buffer): string | undefined {
   if (!buf.length) return undefined;
   const text = buf.toString("latin1");
@@ -92,7 +65,7 @@ interface TcpResult {
 /** Checks the likely ports gently while the device is undisturbed, then sweeps all of them. */
 async function tcpScan(ip: string, previouslyOpen: number[], report: Report, from: number, to: number): Promise<TcpResult> {
   const describe = (ports: number[]) =>
-    mapLimit(ports, 4, async (port): Promise<OpenPort> => ({ port, service: PORTS[port] ?? guessService(port), banner: await grabBanner(ip, port) }));
+    mapLimit(ports, 4, async (port): Promise<OpenPort> => ({ port, service: PORTS[port] ?? guessService(port), banner: await greeting(ip, port).then(describeBanner) }));
 
   report({ phase: "tcp", percent: from, message: "Checking known and common TCP ports…" });
   const likely = [...previouslyOpen, ...Object.keys(PORTS).map(Number), ...Object.keys(EXTRA_SERVICES).map(Number)];

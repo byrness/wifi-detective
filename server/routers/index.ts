@@ -2,7 +2,7 @@ import type { DeviceLink, RouterNote } from "../../shared/types.ts";
 import type { RouterAdapter, RouterLogin } from "./adapter.ts";
 import { asus } from "./asus.ts";
 import { attBgw320 } from "./att-bgw320.ts";
-import { routerClient, type NamedOverrides } from "./client.ts";
+import { routerClient, type NamedOverrides } from "../net/router-client.ts";
 import { merakiMx } from "./meraki-mx.ts";
 import { SignInError, withSession, type SigningIn } from "./session.ts";
 import { tplinkDeco } from "./tplink-deco.ts";

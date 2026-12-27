@@ -1,32 +1,10 @@
-import dgram from "node:dgram";
 import dnsPacket from "dns-packet";
+import { udpQuery } from "../net/udp.ts";
 import type { OpenPort } from "../../shared/types.ts";
 
 /** Single-packet UDP probes and OS heuristics, shared by the regular scan and deep scan. */
 
 // ---------------------------------------------------------------- UDP
-
-export function udpQuery(ip: string, port: number, payload: Buffer, timeoutMs = 2000): Promise<Buffer | null> {
-  return new Promise((resolve) => {
-    const sock = dgram.createSocket("udp4");
-    const timer = setTimeout(() => {
-      sock.close();
-      resolve(null);
-    }, timeoutMs);
-    sock.on("message", (msg, rinfo) => {
-      if (rinfo.address !== ip) return;
-      clearTimeout(timer);
-      sock.close();
-      resolve(msg);
-    });
-    sock.on("error", () => {
-      clearTimeout(timer);
-      sock.close();
-      resolve(null);
-    });
-    sock.send(payload, port, ip);
-  });
-}
 
 export async function mdnsUnicast(ip: string): Promise<{ hostname?: string; services: string[] }> {
   const reverse = ip.split(".").reverse().join(".") + ".in-addr.arpa";

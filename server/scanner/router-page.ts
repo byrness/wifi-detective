@@ -1,6 +1,5 @@
 import dns from "node:dns/promises";
-import http from "node:http";
-import https from "node:https";
+import { peek } from "../net/http.ts";
 import type { OpenPort } from "../../shared/types.ts";
 
 const TIMEOUT_MS = 4000;
@@ -19,7 +18,7 @@ export async function readRouterPage(ip: string, openPorts: OpenPort[], lookup: 
     // The same choice as the link in shared/router.ts
     const start = open(ports.https) ? `https://${ip}:${ports.https}/` : open(ports.http) ? `http://${ip}:${ports.http}/` : null;
     if (!start) return null;
-    const { location } = await ask(start);
+    const { location } = await peek(start, TIMEOUT_MS);
     if (!location) return null;
     const page = new URL(location, start);
     if (!/^https?:$/.test(page.protocol) || page.hostname === ip) return null;
@@ -29,28 +28,11 @@ export async function readRouterPage(ip: string, openPorts: OpenPort[], lookup: 
     const name = page.hostname;
     page.hostname = ip;
     page.username = page.password = "";
-    const { status } = await ask(page.href, name);
+    const { status } = await peek(page.href, TIMEOUT_MS, name);
     return (status >= 200 && status < 300) || status === 401 ? page.href : null;
   } catch {
     return null;
   }
-}
-
-/**
- * Only looks at how the router answers. Over HTTPS its certificate has to be valid for `name`, so a router that made its
- * own keeps the ordinary link.
- */
-function ask(url: string, name?: string): Promise<{ status: number; location?: string }> {
-  return new Promise((resolve, reject) => {
-    const options = { agent: false as const, signal: AbortSignal.timeout(TIMEOUT_MS) };
-    const answered = (res: http.IncomingMessage) => {
-      const status = res.statusCode ?? 0;
-      resolve({ status, location: status >= 300 && status < 400 ? res.headers.location : undefined });
-      res.destroy();
-    };
-    const req = url.startsWith("https:") ? https.get(url, { ...options, servername: name }, answered) : http.get(url, options, answered);
-    req.on("error", reject);
-  });
 }
 
 function withTimeout<T>(promise: Promise<T>): Promise<T> {

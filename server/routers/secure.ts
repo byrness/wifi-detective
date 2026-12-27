@@ -1,4 +1,6 @@
+// oxlint-disable-next-line no-restricted-imports -- recognizes a router by its certificate, so it has to make its own connection
 import http from "node:http";
+// oxlint-disable-next-line no-restricted-imports -- as above
 import tls from "node:tls";
 import type { RouterCertificate } from "../../shared/types.ts";
 

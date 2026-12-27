@@ -1,8 +1,8 @@
 import type { LineCheck, UsageReading } from "../../shared/types.ts";
 import { localNetwork } from "../scanner/network.ts";
-import { run } from "../scanner/util.ts";
+import { run } from "../net/command.ts";
 import type { LineReading, RouterAdapter } from "./adapter.ts";
-import { routerClient } from "./client.ts";
+import { routerClient } from "../net/router-client.ts";
 import { ADAPTERS } from "./index.ts";
 
 /** The slowdown check waits for this, before and after it times replies, so it can't take long */

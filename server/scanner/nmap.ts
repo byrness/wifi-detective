@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import { run, mapLimit } from "./util.ts";
+import { run } from "../net/command.ts";
+import { mapLimit } from "./util.ts";
 import type { NmapResult, NmapService, OpenPort, ToolStatus } from "../../shared/types.ts";
 
 // GUI-launched servers often lack Homebrew on PATH, so check the usual install locations too
