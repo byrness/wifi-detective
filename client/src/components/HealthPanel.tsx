@@ -4,6 +4,7 @@ import { findSlowdown, lineName, lineText, portsText, providerName } from "../..
 import { runConnectionCheck, runSpeedTest, useHealth } from "../api.ts";
 import { SIGNAL_LEVELS, mbps, reply, signalQuality, size, timeAgo } from "../format.ts";
 import { DeviceSignals } from "./DeviceSignals.tsx";
+import { ChannelSection } from "./ChannelSection.tsx";
 import { Rooms } from "./Rooms.tsx";
 import { DataUsage } from "./DataUsage.tsx";
 import { Ranges, HISTORY_RANGES, TableView, TimeChart, moment, roundLines } from "./TimeChart.tsx";
@@ -99,6 +100,8 @@ export function HealthPanel({
       </Section>
 
       <Rooms networkId={networkId} checks={rooms} running={running} busy={busy} offline={offline} waiting={waitingFor("room")} elsewhere={elsewhere} />
+
+      <ChannelSection scan={scan} />
 
       <DeviceSignals scan={scan} history={health.data.weakSignals} onSelect={onSelect} onShowWeak={onShowWeak} />
 

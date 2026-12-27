@@ -27,6 +27,8 @@ const DAY = 86_400_000;
 const now = Date.now();
 const at = (daysAgo: number) => new Date(now - daysAgo * DAY).toISOString();
 
+const NEARBY = ["149 (5GHz, 80MHz)", "36 (5GHz, 80MHz)", "44 (5GHz, 80MHz)", "1 (2GHz, 20MHz)", "6 (2GHz, 20MHz)", "11 (2GHz, 20MHz)"].map((channel) => ({ security: "WPA2 Personal", channel, signalDbm: null }));
+
 const p = (port: number, service: string, extra: Partial<OpenPort> = {}): OpenPort => ({ port, service, ...extra });
 
 interface Spec {
@@ -96,7 +98,7 @@ function network(cidrBase: string, gateway: string, ssid: string, home: boolean)
           { protocol: "TCP", externalPort: 5001, ip: "192.0.2.40", internalPort: 443, enabled: true, description: "Photo storage remote access" },
         ]
       : null,
-    wifi: { connected: true, ssid, security: "WPA2/WPA3 Personal", phyMode: "802.11ax", channel: "149 (5GHz, 80MHz)", signalDbm: -52, noiseDbm: -94, txRate: 864, nearbyNetworks: [] },
+    wifi: { connected: true, ssid, security: "WPA2/WPA3 Personal", phyMode: "802.11ax", channel: ssid === "Example Upstairs" ? "4 (2GHz, 40MHz)" : "149 (5GHz, 80MHz)", signalDbm: -52, noiseDbm: -94, txRate: 864, nearbyNetworks: NEARBY },
   };
 }
 

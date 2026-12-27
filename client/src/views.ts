@@ -38,6 +38,7 @@ const SECTIONS: Partial<Record<View, [id: string, label: string][]>> = {
   health: [
     ["signal", "Wi-Fi signal"],
     ["rooms", "Rooms"],
+    ["channel", "Channel"],
     ["device-signals", "Other devices"],
     ["speed", "Internet speed"],
     ["slowdown", "Slowdown"],
