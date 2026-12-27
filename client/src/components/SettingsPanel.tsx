@@ -3,12 +3,15 @@ import type { AppState, AutoScanHours, NetworkSummary, RouterCertificate, Signal
 import { readRouterCertificate, removeRouterLogin, renameNetwork, requestWifiAccess, saveRouterLogin, setAutoScan, updateSettings } from "../api.ts";
 import { timeAgo } from "../format.ts";
 import { DeleteScans } from "./DeleteScans.tsx";
+import { SectionLinks } from "./Sidebar.tsx";
 import { UpdateSetting } from "./Updates.tsx";
 import { Button, ErrorText, Section, Switch, cx, linkCls, muted, rule, strong } from "./ui.tsx";
 
 export function SettingsPanel({ state, busy, onForgot }: { state: AppState; busy: boolean; onForgot: (id: string) => void }) {
   return (
     <div className="space-y-14">
+      <SectionLinks view="settings" />
+
       <Section id="networks" title="Networks">
         <p className="mb-6 max-w-2xl leading-7">
           Each network keeps its own scans, history and findings. A network is its router and address range: scans from them always go to it,

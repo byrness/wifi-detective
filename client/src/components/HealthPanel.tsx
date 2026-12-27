@@ -8,7 +8,7 @@ import { Rooms } from "./Rooms.tsx";
 import { DataUsage } from "./DataUsage.tsx";
 import { Ranges, HISTORY_RANGES, TableView, TimeChart, moment, roundLines } from "./TimeChart.tsx";
 import { TEST_NAME } from "./Summary.tsx";
-import { jumpTo, useHealthSections } from "../views.ts";
+import { SectionLinks } from "./Sidebar.tsx";
 import { Button, ErrorText, Section, TONE, cx, linkCls, muted, strong } from "./ui.tsx";
 
 /** Speed tests are kept for longer than signal readings, and there are far fewer of them */
@@ -39,7 +39,6 @@ export function HealthPanel({
   const [speedHours, setSpeedHours] = useState(720);
   const [err, setErr] = useState<string | null>(null);
   const [checkErr, setCheckErr] = useState<string | null>(null);
-  const sections = useHealthSections();
   const { loaded: health, failed } = useHealth(networkId, hours, state);
   const every = state.settings.signalMinutes;
   const running = elsewhere ? null : state.healthTest;
@@ -63,13 +62,7 @@ export function HealthPanel({
 
   return (
     <div className="space-y-14">
-      <nav aria-label="On this page" className="mb-8 flex flex-wrap gap-x-5 gap-y-2 lg:hidden">
-        {sections.map(([id, title]) => (
-          <button key={id} type="button" onClick={() => jumpTo(id)} className={linkCls}>
-            {title}
-          </button>
-        ))}
-      </nav>
+      <SectionLinks view="health" />
 
       <Section id="signal" title="Wi-Fi signal" aside={<Ranges ranges={HISTORY_RANGES} value={hours} onChange={setHours} label="Signal history shown" />}>
         {latestSignal && (

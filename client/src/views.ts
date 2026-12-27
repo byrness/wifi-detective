@@ -33,15 +33,27 @@ export function useView(): View {
   return view;
 }
 
-/** The Health page's sections in order, for its menu. Some only appear when there's something to show in them. */
-const HEALTH_SECTIONS = [
-  ["signal", "Wi-Fi signal"],
-  ["rooms", "Rooms"],
-  ["device-signals", "Other devices"],
-  ["speed", "Internet speed"],
-  ["slowdown", "Slowdown"],
-  ["data-usage", "Data usage"],
-] as const;
+/** The sections of the longer pages in order, for their menus. Some only appear when there's something to show in them. */
+const SECTIONS: Partial<Record<View, [id: string, label: string][]>> = {
+  health: [
+    ["signal", "Wi-Fi signal"],
+    ["rooms", "Rooms"],
+    ["device-signals", "Other devices"],
+    ["speed", "Internet speed"],
+    ["slowdown", "Slowdown"],
+    ["data-usage", "Data usage"],
+  ],
+  settings: [
+    ["networks", "Networks"],
+    ["auto-scan", "Automatic scans"],
+    ["signal-checks", "Wi-Fi signal"],
+    ["data-usage-checks", "Data usage"],
+    ["router-details", "Router details"],
+    ["trust", "Trusted devices"],
+    ["wifi-names", "Wi-Fi names"],
+    ["updates", "App updates"],
+  ],
+};
 
 let onPage: readonly string[] = [];
 const listeners = new Set<() => void>();
@@ -62,9 +74,10 @@ export function useOnPage(id: string) {
   }, [id]);
 }
 
-export function useHealthSections() {
+/** The sections of a page that are there now. Empty for a page without a menu */
+export function useSections(view: View) {
   const ids = useSyncExternalStore(subscribe, () => onPage);
-  return HEALTH_SECTIONS.filter(([id]) => ids.includes(id));
+  return (SECTIONS[view] ?? []).filter(([id]) => ids.includes(id));
 }
 
 /** Scrolls to a section, and moves the keyboard and screen readers there too */
