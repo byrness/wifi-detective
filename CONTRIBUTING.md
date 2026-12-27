@@ -66,7 +66,7 @@ The [architecture section](README.md#architecture) of the README explains how a 
 | Improve how devices are identified | `classifyDevice` in `server/scanner/analyze.ts` |
 | Support another router's device list | `server/routers/`. See [Add support for a router](#add-support-for-a-router) |
 | Change the database structure | Add a new entry at the end of `MIGRATIONS` in `server/db.ts`. Never edit one that has been released |
-| Change the API | `server/routes/`. Anything that runs in the background goes in `server/jobs/` |
+| Change the API | `server/routes/`. Anything that runs in the background goes in `server/jobs/`. `tests/contract.test.ts` checks every route, including new ones |
 | Change the dashboard | `client/src/components/` |
 | Add a test | `tests/`, using the made-up devices in `tests/helpers.ts` |
 
@@ -175,7 +175,7 @@ These protect the people who use the app, so changes that break them won't be me
 - **Keep scan data on the computer.** Don't add internet requests, analytics or online lookups without discussing it in an issue first.
 - **Look, don't attack.** No password guessing, exploits or tests that could disrupt a device.
 - **Keep nmap optional,** and don't bundle it or copy its data files.
-- **Never show a clean result for a check that couldn't run.**
+- **Never show a clean result for a check that couldn't run.** `tests/unknown.test.ts` tries missing details and bad readings, so add to it when a check depends on something new.
 - **Never save a result to the wrong network.** Work that takes a while has to check the Mac is still on the network it started on, with `holdNetwork` or `requireSameNetwork` from `server/current-network.ts`.
 
 ## Before you open a pull request

@@ -64,8 +64,8 @@ describe("asking again about ports that were open before", () => {
 
 describe("identifying services with nmap", () => {
   const ip = "192.0.2.2";
-  const answered = `<host><address addr="${ip}" addrtype="ipv4"/><ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host>`;
-  const timedOut = `<host starttime="1" endtime="2" timedout="true"><address addr="${ip}" addrtype="ipv4"/></host>`;
+  const answered = `<nmaprun><host><address addr="${ip}" addrtype="ipv4"/><ports><port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host></nmaprun>`;
+  const timedOut = `<nmaprun><host starttime="1" endtime="2" timedout="true"><address addr="${ip}" addrtype="ipv4"/></host></nmaprun>`;
   const nmap = (...replies: string[]) => {
     const calls: string[][] = [];
     return { calls, ask: async (args: string[]) => (calls.push(args), replies[calls.length - 1]!) };
@@ -83,6 +83,19 @@ describe("identifying services with nmap", () => {
     assert.deepEqual([r.status, r.services.map((s) => s.port)], ["ok", [80]]);
     assert.match(r.note!, /didn’t finish/);
     assert.deepEqual(calls[1], ["--version-light"]);
+  });
+
+  test("an answer that's empty, cut off or about something else isn't a finished check", async () => {
+    const cutOff = answered.replace("</nmaprun>", "");
+    for (const reply of ["", "nmap: error", "<nmaprun>", cutOff, "<nmaprun></nmaprun>", answered.replace(ip, "192.0.2.3")]) {
+      assert.equal((await identify(ip, nmap(reply).ask)).status, "error", reply);
+      assert.equal((await identify(ip, nmap(timedOut, reply).ask)).status, "error", `quicker checks: ${reply}`);
+    }
+  });
+
+  test("a finished check that found nothing is still finished", async () => {
+    const nothing = `<nmaprun><host><address addr="${ip}" addrtype="ipv4"/></host></nmaprun>`;
+    assert.deepEqual(await identify(ip, nmap(nothing).ask), { status: "ok", services: [] });
   });
 
   test("reports a failure if both time out", async () => assert.equal((await identify(ip, nmap(timedOut, timedOut).ask)).status, "error"));

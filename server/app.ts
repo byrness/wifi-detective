@@ -26,7 +26,8 @@ import type { AppState } from "../shared/types.ts";
 
 const HOST = "127.0.0.1"; // localhost only — never exposed to the LAN
 
-const app = express();
+/** Exported so tests can check every route it has, including ones added later */
+export const app = express();
 app.disable("x-powered-by");
 
 // Other sites can't put the dashboard inside their own page, where they could trick someone into pressing its buttons
