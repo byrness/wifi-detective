@@ -120,6 +120,8 @@ export const reportUrl = (networkId: string, hideNames: boolean) =>
 
 export const runSpeedTest = () => send("/api/speed-test", "POST");
 export const runConnectionCheck = () => send("/api/connection-check", "POST");
+export const runRoomCheck = (room: string, speed: boolean) => send("/api/room-check", "POST", { room, speed });
+export const deleteRoom = (networkId: string, room: string) => send(`/api/networks/${encodeURIComponent(networkId)}/rooms/${encodeURIComponent(room)}`, "DELETE");
 
 /** How a network has been working. Fetched again when anything changes, and each minute for new signal readings. */
 export const useHealth = (networkId: string, hours: HealthHours, state: AppState) => useHistory<NetworkHealth>("health", networkId, hours, state);

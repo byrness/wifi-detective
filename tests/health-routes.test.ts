@@ -137,6 +137,67 @@ describe("tests on the Health page", () => {
   });
 });
 
+describe("a room check", () => {
+  const measure = async (body: object) => {
+    const r = await fetch(`${server.url}/api/room-check`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: r.status, error: ((await r.json()) as { error?: string }).error };
+  };
+  const remove = async (room: string) => (await fetch(`${server.url}/api/networks/${home}/rooms/${encodeURIComponent(room)}`, { method: "DELETE" })).status;
+  const rooms = async () => (await health()).rooms;
+
+  test("needs a sensible name", async () => {
+    for (const body of [{}, { room: "  " }, { room: 5 }, { room: "x".repeat(41) }, { room: "Office", speed: "yes" }]) assert.equal((await measure(body)).status, 400, JSON.stringify(body));
+    assert.deepEqual(await rooms(), []);
+  });
+
+  test("saves the signal and reply times, without a speed test unless it's asked for", async () => {
+    assert.equal((await measure({ room: "  Living   room " })).status, 200);
+    const [{ at, ...check }] = (await rooms()) as [NetworkHealth["rooms"][number]];
+    assert.ok(at);
+    const good = { ms: 5, lostPct: 0 };
+    assert.deepEqual(check, { room: "Living room", signalDbm: -55, lowestDbm: -55, noiseDbm: -92, band: "5 GHz", quiet: { router: good, internet: good }, speed: null });
+    assert.equal(server.running(), null);
+  });
+
+  test("runs alone, and can test speed", async () => {
+    const running = measure({ room: "Office", speed: true });
+    while (!server.running()) await new Promise((r) => setTimeout(r, 10));
+    assert.equal((await measure({ room: "Kitchen" })).status, 409);
+    assert.equal((await running).status, 200);
+    assert.deepEqual((await rooms())[0]!.speed, { downMbps: 250, upMbps: 20 });
+  });
+
+  test("keeps the rest if the speed test fails, and says so", async () => {
+    process.env.FAKE_OFFLINE = "1";
+    const { status, error } = await measure({ room: "Attic", speed: true });
+    assert.equal(status, 502);
+    assert.match(error!, /saved without its speed/);
+    assert.equal((await rooms())[0]!.room, "Attic");
+    assert.equal((await rooms())[0]!.speed, null);
+  });
+
+  test("isn't saved on a cable, or if the Mac changed networks", async () => {
+    const earlier = await rooms();
+    process.env.FAKE_CABLE = "1";
+    assert.match((await measure({ room: "Garage" })).error!, /isn’t connected by Wi-Fi/);
+    process.env.FAKE_CABLE = "";
+    const running = measure({ room: "Garage", speed: true }); // long enough to move during it
+    while (!pinged().includes("1.1.1.1")) await new Promise((r) => setTimeout(r, 10));
+    process.env.FAKE_ROUTER = "00:00:5e:00:53:99";
+    assert.match((await running).error!, /network changed/);
+    assert.deepEqual(await rooms(), earlier);
+  });
+
+  test("keeps the last ten of each room, and deletes a room whatever its capitals", async () => {
+    for (let i = 0; i < 12; i++) assert.equal((await measure({ room: i % 2 ? "office" : "Office" })).status, 200);
+    const names = (await rooms()).map((r) => r.room.toLowerCase());
+    assert.equal(names.filter((n) => n === "office").length, 10);
+    assert.equal(await remove("OFFICE"), 200);
+    assert.deepEqual((await rooms()).map((r) => r.room), ["Attic", "Living room"]);
+    assert.equal(await remove("Office"), 404);
+  });
+});
+
 describe("the data usage timer", () => {
   const readings = () => (getDb().prepare("SELECT COUNT(*) AS n FROM usage_readings").get() as { n: number }).n;
   const wait = (minutes: number) => mock.timers.tick(minutes * 60_000);

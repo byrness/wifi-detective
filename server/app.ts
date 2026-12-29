@@ -62,7 +62,7 @@ app.use((req, res, next) => {
 
 // The demo shows made-up data, so it must never scan or read the real network into it
 app.use((req, res, next) => {
-  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|speed-test|connection-check|settings\/wifi-access|networks\/[^/]+\/router-(login|certificate))$/;
+  const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|speed-test|connection-check|room-check|settings\/wifi-access|networks\/[^/]+\/router-(login|certificate))$/;
   if (live.demo && req.method === "POST" && scans.test(req.path)) res.status(403).json({ error: "This is a demo with made-up data, so it doesn't scan or test anything." });
   else next();
 });

@@ -4,7 +4,7 @@ import path from "node:path";
 import { startServer } from "./app.ts";
 import { analyze, classifyDevice, deviceRiskScore } from "./scanner/analyze.ts";
 import { store, type KnownDevice, type NetworkIdentity } from "./store.ts";
-import type { DeepScanResult, Device, NetworkInfo, OpenPort } from "../shared/types.ts";
+import type { DeepScanResult, Delay, Device, NetworkInfo, OpenPort, WifiBand } from "../shared/types.ts";
 import type { OnNetwork, Stayed } from "./store/on-network.ts";
 
 /** The demo makes its networks up, so there is nothing to check */
@@ -26,6 +26,8 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "wifi-detective-demo-"));
 const DAY = 86_400_000;
 const now = Date.now();
 const at = (daysAgo: number) => new Date(now - daysAgo * DAY).toISOString();
+
+const NEARBY = ["149 (5GHz, 80MHz)", "36 (5GHz, 80MHz)", "44 (5GHz, 80MHz)", "1 (2GHz, 20MHz)", "6 (2GHz, 20MHz)", "11 (2GHz, 20MHz)"].map((channel) => ({ security: "WPA2 Personal", channel, signalDbm: null }));
 
 const p = (port: number, service: string, extra: Partial<OpenPort> = {}): OpenPort => ({ port, service, ...extra });
 
@@ -96,7 +98,7 @@ function network(cidrBase: string, gateway: string, ssid: string, home: boolean)
           { protocol: "TCP", externalPort: 5001, ip: "192.0.2.40", internalPort: 443, enabled: true, description: "Photo storage remote access" },
         ]
       : null,
-    wifi: { connected: true, ssid, security: "WPA2/WPA3 Personal", phyMode: "802.11ax", channel: "149 (5GHz, 80MHz)", signalDbm: -52, noiseDbm: -94, txRate: 864, nearbyNetworks: [] },
+    wifi: { connected: true, ssid, security: "WPA2/WPA3 Personal", phyMode: "802.11ax", channel: ssid === "Example Upstairs" ? "4 (2GHz, 40MHz)" : "149 (5GHz, 80MHz)", signalDbm: -52, noiseDbm: -94, txRate: 864, nearbyNetworks: NEARBY },
   };
 }
 
@@ -197,6 +199,22 @@ function recordHealth(networkId: string) {
   store.saveConnectionCheck(on(networkId), { at: at(4), quiet: { router: d(38, 13), internet: d(61, 13) }, busy: { router: d(160, 17), internet: d(214, 21) }, signalDbm: -72, line });
   store.saveConnectionCheck(on(networkId), { at: at(3.9), quiet: { router: d(5), internet: d(18) }, busy: null, signalDbm: -55, line });
   store.saveConnectionCheck(on(networkId), { at: at(0.1), quiet: { router: d(4), internet: d(16) }, busy: { router: d(11), internet: d(138) }, signalDbm: -52, line });
+  const room = (daysAgo: number, name: string, signalDbm: number, router: Delay, internet: Delay, band: WifiBand, speed: [number, number] | null) =>
+    store.saveRoomCheck(on(networkId), {
+      at: at(daysAgo),
+      room: name,
+      signalDbm,
+      lowestDbm: signalDbm - 3,
+      noiseDbm: -94,
+      band,
+      quiet: { router, internet },
+      speed: speed && { downMbps: speed[0], upMbps: speed[1] },
+    });
+  room(6, "Bedroom", -79, d(31, 13), d(52, 13), "5 GHz", null);
+  room(1.02, "Living room", -48, d(4), d(16), "5 GHz", [243, 21.9]);
+  room(1.01, "Kitchen", -61, d(5), d(18), "5 GHz", null);
+  room(1, "Bedroom", -69, d(8), d(21), "5 GHz", [96, 18.4]);
+  room(0.99, "Garage", -81, d(44, 17), d(63, 21), "2.4 GHz", [14, 6.2]);
 }
 
 function printerDeepScan(): DeepScanResult {

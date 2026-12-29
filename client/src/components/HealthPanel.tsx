@@ -1,12 +1,16 @@
 import { useState } from "react";
-import type { AppState, ConnectionCheck, Delay, HealthHours, ScanResult, SignalPoint, SpeedTest } from "../../../shared/types.ts";
+import type { AppState, ConnectionCheck, HealthHours, ScanResult, SignalPoint, SpeedTest } from "../../../shared/types.ts";
 import { findSlowdown, lineName, lineText, portsText, providerName } from "../../../shared/slowdown.ts";
 import { runConnectionCheck, runSpeedTest, useHealth } from "../api.ts";
-import { SIGNAL_LEVELS, signalQuality, size, timeAgo } from "../format.ts";
+import { SIGNAL_LEVELS, mbps, reply, signalQuality, size, timeAgo } from "../format.ts";
 import { DeviceSignals } from "./DeviceSignals.tsx";
+import { ChannelSection } from "./ChannelSection.tsx";
+import { Rooms } from "./Rooms.tsx";
 import { DataUsage } from "./DataUsage.tsx";
 import { Ranges, HISTORY_RANGES, TableView, TimeChart, moment, roundLines } from "./TimeChart.tsx";
-import { Button, ErrorText, Section, cx, linkCls, muted, strong } from "./ui.tsx";
+import { TEST_NAME } from "./Summary.tsx";
+import { SectionLinks } from "./Sidebar.tsx";
+import { Button, ErrorText, Section, TONE, cx, linkCls, muted, strong } from "./ui.tsx";
 
 /** Speed tests are kept for longer than signal readings, and there are far fewer of them */
 const SPEED_RANGES: [number, string][] = [...HISTORY_RANGES, [8760, "1 year"]];
@@ -42,9 +46,10 @@ export function HealthPanel({
   const testing = running === "speed";
   // The buttons are off while a scan runs, so say why
   const waiting = state.scanning ? "Waiting for the network scan to finish" : state.deepScan ? "Waiting for the deep scan to finish" : null;
+  const waitingFor = (own: keyof typeof TEST_NAME) => waiting ?? (running && running !== own ? `Waiting for the ${TEST_NAME[running]} to finish` : null);
 
   if (!health) return failed ? <ErrorText>Couldn’t load this page’s history.</ErrorText> : <p role="status">Loading…</p>;
-  const { latestSignal, speedTests, checks } = health.data;
+  const { latestSignal, speedTests, checks, rooms } = health.data;
   const shownTests = speedTests.filter((t) => Date.parse(t.at) >= Date.now() - speedHours * 3_600_000);
 
   const test = () => {
@@ -58,6 +63,8 @@ export function HealthPanel({
 
   return (
     <div className="space-y-14">
+      <SectionLinks view="health" />
+
       <Section id="signal" title="Wi-Fi signal" aside={<Ranges ranges={HISTORY_RANGES} value={hours} onChange={setHours} label="Signal history shown" />}>
         {latestSignal && (
           <p className="mb-4">
@@ -92,6 +99,10 @@ export function HealthPanel({
         </p>
       </Section>
 
+      <Rooms networkId={networkId} checks={rooms} running={running} busy={busy} offline={offline} waiting={waitingFor("room")} elsewhere={elsewhere} />
+
+      <ChannelSection scan={scan} />
+
       <DeviceSignals scan={scan} history={health.data.weakSignals} onSelect={onSelect} onShowWeak={onShowWeak} />
 
       <Section
@@ -113,7 +124,7 @@ export function HealthPanel({
               <Button onClick={test} disabled={busy || offline}>
                 {testing ? "Testing…" : speedTests.length ? "Test again" : "Run speed test"}
               </Button>
-              <span role="status">{waiting ?? (running === "connection" && "Waiting for the connection check to finish")}</span>
+              <span role="status">{waitingFor("speed")}</span>
             </div>
           )}
           <p className={cx("max-w-2xl leading-6", muted)}>
@@ -134,7 +145,7 @@ export function HealthPanel({
               <Button onClick={check} disabled={busy || offline}>
                 {running === "connection" ? "Checking…" : checks.length ? "Check again" : "Quick check"}
               </Button>
-              <span role="status">{waiting ?? (testing && "Checking as part of the speed test")}</span>
+              <span role="status">{testing ? "Checking as part of the speed test" : waitingFor("connection")}</span>
             </div>
           )}
           <p className={cx("max-w-2xl leading-6", muted)}>
@@ -149,10 +160,6 @@ export function HealthPanel({
     </div>
   );
 }
-
-const TONE = { good: "text-emerald-700 dark:text-emerald-400", bad: "text-amber-700 dark:text-amber-400", unknown: strong };
-
-const reply = (d: Delay | null | undefined) => (!d || d.ms === null ? "No reply" : `${Math.round(d.ms)} ms${d.lostPct ? `, ${d.lostPct}% lost` : ""}`);
 
 function Slowdown({ check: c }: { check: ConnectionCheck }) {
   const answer = findSlowdown(c);
@@ -251,7 +258,6 @@ function SignalChart({ points, hours, stepMinutes }: { points: SignalPoint[]; ho
   );
 }
 
-const mbps = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)} Mbps`;
 const ms = (n: number | null) => (n === null ? "Unknown" : `${Math.round(n)} ms`);
 
 /** Takes tests latest first, as they're listed */

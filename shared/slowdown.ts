@@ -39,6 +39,17 @@ function whenBusy(quiet: Delays, busy: Delays): "link" | "beyond" | "unknown" | 
   return nearRise >= beyond(nearBusy, internet) - beyond(near, quiet.internet) ? "link" : "beyond";
 }
 
+/**
+ * What's wrong with a connection that isn't busy: the part up to the router, the part past it, or something that can't be
+ * placed. Null if nothing is.
+ */
+export function quietProblem({ router, internet }: Delays): "link" | "beyond" | "unknown" | null {
+  if (router?.ms == null) return internet.ms !== null && internet.ms < SLOW_BEYOND_MS && !lossy(internet) ? null : "unknown";
+  const near = upToRouter(router, internet);
+  if (near.ms! > SLOW_ROUTER_MS || lossy(near)) return "link";
+  return internet.ms === null || lossy(internet) || beyond(near, internet) > SLOW_BEYOND_MS ? "beyond" : null;
+}
+
 const BUSY_UNKNOWN: Answer = {
   tone: "unknown",
   title: "It slows down when it’s busy, but couldn’t tell where",

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import type { Finding, OpenPort, Severity } from "../../../shared/types.ts";
 import { SEVERITY_LABEL, portSoftware, timeAgo } from "../format.ts";
+import { useOnPage } from "../views.ts";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -9,6 +10,9 @@ export const strong = "text-slate-900 dark:text-white";
 export const muted = "text-slate-500 dark:text-slate-400";
 export const rule = "border-slate-200 dark:border-slate-800";
 export const linkCls = "font-medium text-sky-700 hover:text-sky-900 dark:text-sky-400 dark:hover:text-sky-300";
+
+/** For an answer about how well something works */
+export const TONE = { good: "text-emerald-700 dark:text-emerald-400", bad: "text-amber-700 dark:text-amber-400", unknown: strong };
 
 const BUTTON = {
   primary: "bg-sky-300 text-slate-900 hover:bg-sky-200 active:bg-sky-400",
@@ -63,10 +67,12 @@ export function Section({
   aside?: ReactNode;
   children: ReactNode;
 }) {
+  useOnPage(id);
   return (
-    <section aria-labelledby={`${id}-title`}>
+    // Stops below the header, and the tabs in a narrow window
+    <section aria-labelledby={`${id}-title`} className="scroll-mt-36 lg:scroll-mt-26">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h2 id={`${id}-title`} className={cx("font-display text-2xl tracking-tight", strong)}>
+        <h2 id={`${id}-title`} tabIndex={-1} className={cx("outline-none font-display text-2xl tracking-tight", strong)}>
           {title}
         </h2>
         {aside}
