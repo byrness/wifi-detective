@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { Device, DeviceKind } from "../../../shared/types.ts";
-import { VIEWS, type View } from "../views.ts";
+import { VIEWS, jumpTo, useSections, type View } from "../views.ts";
 import { KIND_LABEL } from "./icons.tsx";
-import { cx, rule } from "./ui.tsx";
+import { cx, linkCls, rule } from "./ui.tsx";
 
 interface NavProps {
   view: View;
@@ -40,6 +40,7 @@ export function Sidebar({
       </button>
     </li>
   );
+  const sections = useSections(view);
   return (
     <nav aria-label="Dashboard" className="sticky top-16 hidden max-h-[calc(100vh-4rem)] w-56 shrink-0 overflow-y-auto py-10 pl-1 lg:block">
       <ul className={cx("border-l", rule)}>
@@ -62,9 +63,33 @@ export function Sidebar({
                 {kindCounts(devices, kind).map(({ k, count }) => type(k, KIND_LABEL[k], count))}
               </ul>
             )}
+            {view === id && sections.length > 0 && (
+              <ul aria-label="On this page" className="mb-2">
+                {sections.map(([section, title]) => (
+                  <li key={section}>
+                    <button type="button" onClick={() => jumpTo(section)} className={cx("w-full py-1.5 pl-8 text-left", OFF)}>
+                      {title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </li>
         ))}
       </ul>
+    </nav>
+  );
+}
+
+/** The links to a page's sections, for when the window is too narrow for the sidebar */
+export function SectionLinks({ view }: { view: View }) {
+  return (
+    <nav aria-label="On this page" className="mb-8 flex flex-wrap gap-x-5 gap-y-2 lg:hidden">
+      {useSections(view).map(([id, label]) => (
+        <button key={id} type="button" onClick={() => jumpTo(id)} className={linkCls}>
+          {label}
+        </button>
+      ))}
     </nav>
   );
 }

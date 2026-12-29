@@ -17,7 +17,8 @@ for d in $FAKE_ARP; do echo "? (\${d%%=*}) at \${d#*=} on en0 ifscope [ethernet]
   which: `[ -x "${bin}/$1" ] && echo "${bin}/$1"`,
   nmap: `echo "Nmap version 7.95"`,
   traceroute: `[ -z "$FAKE_SECOND" ] || echo " 2  $FAKE_SECOND  5.0 ms"`,
-  osascript: "echo -55",
+  // The signal, then the noise and the band when they're asked for too
+  osascript: `[ -n "$FAKE_CABLE" ] || case "$*" in *channelBand*) echo "-55 -92 2";; *) echo -55;; esac`,
   networkQuality: `sleep 3.5; [ -n "$FAKE_OFFLINE" ] || echo '{"dl_throughput":250000000,"ul_throughput":20000000}'`,
   // The address is the last argument
   ping: `for ip; do :; done; echo "$ip" >> "${pings}"
@@ -30,6 +31,6 @@ os.networkInterfaces = () => ({ en0: [{ address: "192.0.2.10", netmask: "255.255
 
 /** Back to an ordinary home network with nothing wrong */
 export function resetMac() {
-  Object.assign(process.env, { FAKE_ROUTER: ROUTER, FAKE_SILENT: "", FAKE_OFFLINE: "", FAKE_SECOND: "", FAKE_VPN: "", FAKE_ARP: "" });
+  Object.assign(process.env, { FAKE_ROUTER: ROUTER, FAKE_SILENT: "", FAKE_OFFLINE: "", FAKE_SECOND: "", FAKE_VPN: "", FAKE_ARP: "", FAKE_CABLE: "" });
   fs.writeFileSync(pings, "");
 }

@@ -354,6 +354,24 @@ export interface ConnectionCheck {
   line: LineCheck | null;
 }
 
+/** The Wi-Fi as this Mac found it in one room */
+export interface RoomCheck {
+  at: string;
+  /** What the user calls it */
+  room: string;
+  /** The average over the check, and the weakest reading in it */
+  signalDbm: number;
+  lowestDbm: number;
+  /** Background noise in dBm. Null if macOS didn't say */
+  noiseDbm: number | null;
+  band: WifiBand | null;
+  quiet: Delays;
+  /** Null when speed wasn't tested, or the test didn't finish */
+  speed: { downMbps: number; upMbps: number } | null;
+}
+
+export type WifiBand = "2.4 GHz" | "5 GHz" | "6 GHz";
+
 /** What a router says about its line to the internet provider */
 export interface LineCheck {
   /** Such as "AT&T". Null if the router doesn't say */
@@ -421,6 +439,8 @@ export interface NetworkHealth {
   speedTests: SpeedTest[];
   /** Latest first */
   checks: ConnectionCheck[];
+  /** Latest first, with a few for each room */
+  rooms: RoomCheck[];
   /** Devices whose signal was weak in any of the last few scans that read it, by MAC address */
   weakSignals: Record<string, { weak: number; readings: number }>;
 }
@@ -428,7 +448,7 @@ export interface NetworkHealth {
 export interface AppState {
   scanning: boolean;
   /** The test running from the Health page, if any */
-  healthTest: "speed" | "connection" | null;
+  healthTest: "speed" | "connection" | "room" | null;
   /** The last scan stopped because macOS refused access to the local network */
   networkBlocked: boolean;
   progress: ScanProgress | null;

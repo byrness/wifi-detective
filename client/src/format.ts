@@ -1,4 +1,4 @@
-import type { Device, OpenPort } from "../../shared/types.ts";
+import type { Delay, Device, OpenPort } from "../../shared/types.ts";
 
 export function timeAgo(iso: string): string {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
@@ -25,15 +25,7 @@ export function portSoftware(p: OpenPort): string {
   return s || p.banner || "";
 }
 
-/** What a Wi-Fi signal in dBm is like to use. Each starts at its `from`. */
-export const SIGNAL_LEVELS = [
-  { label: "Excellent", from: -55 },
-  { label: "Good", from: -65 },
-  { label: "Fair", from: -75 },
-  { label: "Weak", from: -Infinity },
-];
-export const signalQuality = (dbm: number) => SIGNAL_LEVELS.find((l) => dbm >= l.from)!.label;
-
+export { SIGNAL_LEVELS, signalQuality } from "../../shared/signal.ts";
 export { SEVERITY_LABEL } from "../../shared/labels.ts";
 
 export function shortVendor(v: string | null): string | null {
@@ -43,6 +35,10 @@ export function shortVendor(v: string | null): string | null {
     .trim();
   return short || v;
 }
+
+export const mbps = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)} Mbps`;
+
+export const reply = (d: Delay | null | undefined) => (!d || d.ms === null ? "No reply" : `${Math.round(d.ms)} ms${d.lostPct ? `, ${d.lostPct}% lost` : ""}`);
 
 /** Bytes, the way providers count them: 1 GB is 1,000 MB */
 export function size(bytes: number): string {
