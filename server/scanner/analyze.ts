@@ -4,6 +4,21 @@ import { versionFindings } from "./versions.ts";
 
 const has = (s: string | null | undefined, re: RegExp) => !!s && re.test(s);
 
+/**
+ * Makers of cameras, and names cameras give themselves. Short names can't have a letter on either side: "ring" is
+ * also in "Manufacturing". Tapo is on plugs and bulbs too, so only its camera and doorbell models count.
+ */
+const CAMERA = new RegExp(
+  [
+    "hikvision|dahua|reolink|amcrest|wyze|eufy|lorex|foscam|vivotek|mobotix|uniview|hanwha vision|wisenet|zmodo|night owl|ezviz|tiandy|avigilon|verkada",
+    "axis communications|_axis-video",
+    "(?<![a-z])(arlo|swann|annke|imou|pelco|ring(?! access)|blink(?! services))(?![a-z])", // Ring Access and Blink Services are other companies
+    "(?<![a-z])tapo[ _-]*t?[cd]\\d",
+    "camera|ipcam|doorbell",
+  ].join("|"),
+  "i",
+);
+
 export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKind {
   if (d.isGateway) return "router";
   if (d.isSelf) return "computer";
@@ -19,7 +34,7 @@ export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKin
 
   if (has(text, /nordic ?track|\bifit\b|\bpeloton\b|technogym|life fitness|wahoo fitness|concept2|\bprecor\b|\btonal\b|\bhydrow\b|withings|fitbit|resmed|omron healthcare|oura health|polar electro/i))
     return "fitness";
-  if (has(text, /hikvision|dahua|reolink|amcrest|wyze|arlo|ring|blink|eufy|camera|ipcam/i) || ports.has(37777))
+  if (has(text, CAMERA) || ports.has(37777))
     return "camera";
   if (has(text, /_ipp|_printer|_pdl-datastream|printer|epson|brother|canon|hewlett|lexmark|xerox/i) || ports.has(9100))
     return "printer";
@@ -28,11 +43,13 @@ export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKin
     return "tv";
   if (has(text, /sonos|bose|_raop|echo|amazon technologies|google home|nest audio|homepod/i)) return "speaker";
   if (has(text, /nintendo|sony interactive|playstation|\bps[45]\b|xbox|valve/i)) return "console";
-  if (has(text, /espressif|irobot|roomba|tuya|shelly|tp-link.*kasa|lifx|philips lighting|signify|ecobee|nest labs|ezviz|broadlink|sonoff|_hap\b|_matter|wemo|belkin|ihome|govee|_hue/i))
+  if (has(text, /espressif|irobot|roomba|tuya|shelly|tp-link.*kasa|lifx|philips lighting|signify|ecobee|nest labs|(?<![a-z])tapo|broadlink|sonoff|_hap\b|_matter|wemo|belkin|ihome|govee|_hue/i))
     return "iot";
   if (ports.has(62078) || has(text, /iphone|ipad|android|galaxy|pixel|oneplus|xiaomi|_companion-link/i)) return "phone";
   if (ports.has(445) || ports.has(22) || ports.has(3389) || has(text, /macbook|imac|mac mini|\bmac\b|_workstation|raspberry|-pi\b|desktop|laptop|_ssh|_sftp|_rfb|_smb|intel|dell|lenovo|asustek|microsoft|apple/i))
     return "computer";
+  // Other things stream video this way too, so it only counts when nothing else says what this is
+  if (ports.has(554) || has(text, /_rtsp\b/i)) return "camera";
   if (d.randomizedMac) return "phone";
   return "unknown";
 }
