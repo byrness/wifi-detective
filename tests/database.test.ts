@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { tempDir } from "./helpers.ts";
 
-const LATEST = 14;
+const LATEST = 15;
 const TABLES = ["devices", "scans", "observations", "services", "script_results", "findings"];
 
 /** The module keeps one database open, so every test loads its own copy. */
@@ -51,7 +51,7 @@ async function open(dir: string) {
 }
 
 describe("upgrading", () => {
-  for (const from of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
+  for (const from of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]) {
     test(`version ${from} keeps every row and backs up the original`, async () => {
       const dir = oldData(from);
       const file = path.join(dir, "wifi-detective.db");
@@ -136,6 +136,18 @@ describe("upgrading", () => {
     assert.equal(left.length, 4);
     assert.ok(!left.includes(old[0]!) && left.includes(old[1]!) && left.includes(old[2]!) && left.includes("my-own-copy.db"));
   });
+});
+
+test("the database page describes every table, and only real columns", async () => {
+  const page = fs.readFileSync(new URL("../docs/database.md", import.meta.url), "utf8");
+  const diagram = new Map([...page.matchAll(/^    (\w+) \{\n([\s\S]*?)^    \}/gm)].map((m) => [m[1]!, [...m[2]!.matchAll(/^ +(text|integer|real) (\w+)/gm)].map((c) => `${c[2]} ${c[1]!.toUpperCase()}`)]));
+  const real = new Map<string, string[]>();
+  for (const c of read(await open(tempDir()), columns) as { tbl: string; name: string; type: string }[]) real.set(c.tbl, [...(real.get(c.tbl) ?? []), `${c.name} ${c.type}`]);
+  assert.deepEqual([...diagram.keys()].sort(), [...real.keys()].sort());
+  for (const [table, listed] of diagram) {
+    assert.deepEqual(listed.filter((c) => !real.get(table)!.includes(c)), [], table);
+    assert.match(page.split("## What each table holds")[1]!, new RegExp(`\`${table}\``), table);
+  }
 });
 
 describe("opening", () => {

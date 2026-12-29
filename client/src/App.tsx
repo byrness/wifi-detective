@@ -15,7 +15,7 @@ import { Sidebar, ViewTabs } from "./components/Sidebar.tsx";
 import { StatusBar, Summary } from "./components/Summary.tsx";
 import { UpdateBanner } from "./components/Updates.tsx";
 import { cx, muted, rule } from "./components/ui.tsx";
-import { goTo, useView } from "./views.ts";
+import { goTo, useLinkedDevice, useView } from "./views.ts";
 import { routerPage } from "../../shared/router.ts";
 
 export function App() {
@@ -51,6 +51,11 @@ export function App() {
   const actionable = useMemo(() => (scan?.findings ?? []).filter((f) => ["critical", "high", "medium"].includes(f.severity)), [scan]);
   const risky = useMemo(() => new Set(actionable.map((f) => f.deviceMac).filter(Boolean)), [actionable]);
   const selected = scan && [...scan.devices, ...scan.offlineDevices].find((d) => d.mac === selectedMac);
+
+  useLinkedDevice((mac) => {
+    setShownId(null); // alerts are always about the network this Mac is on
+    setSelectedMac(mac);
+  });
 
   const onScan = () => {
     setError(null);
@@ -208,6 +213,7 @@ export function App() {
           privResult={shown.privilegedResults[selected.mac] ?? null}
           networkId={scan.networkId}
           elsewhere={joinName}
+          presence={state.desktop ? state.networks.find((n) => n.id === scan.networkId)?.presence : undefined}
           onClose={() => setSelectedMac(null)}
           onGoToDhcp={() => {
             setSelectedMac(null);

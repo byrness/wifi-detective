@@ -82,6 +82,8 @@ async function publicIp(): Promise<string | null> {
   }
 }
 
+export type LocalNetwork = Awaited<ReturnType<typeof localNetwork>>;
+
 /** The interface, address and range this Mac is using, and its router's address. Quick, and needs no permission. */
 export async function localNetwork() {
   const route = await defaultRoute();
@@ -125,7 +127,7 @@ export async function getNetworkInfo(): Promise<NetworkInfo> {
 }
 
 /** Host addresses to sweep. Large subnets are capped to the /24 around our own address. */
-export function hostsToScan(net: NetworkInfo): string[] {
+export function hostsToScan(net: Pick<NetworkInfo, "cidr" | "ip">): string[] {
   const [base, prefixStr] = net.cidr.split("/");
   let prefix = Number(prefixStr);
   let start = ipToInt(base!);

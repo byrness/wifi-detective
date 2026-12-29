@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { watchConnection } from "./current-network.ts";
 import { closeDb, setDataDir } from "./db.ts";
 import { recordSignal, recordUsage } from "./jobs/readings.ts";
+import { checkPresence } from "./jobs/presence.ts";
 import { importPrivilegedResults } from "./jobs/results.ts";
 import { scanIfDue, startScan } from "./jobs/scans.ts";
 import { appState, clients, live, publishState, type DesktopHooks } from "./live.ts";
@@ -154,11 +155,12 @@ export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiH
   const watcher = demo ? { stop() {} } : watchNetworkChanges(() => void watchConnection());
   const noteSignal = () => recordSignal().catch((e: Error) => console.error("Couldn't record the Wi-Fi signal:", e));
   const noteUsage = () => recordUsage().catch((e: Error) => console.error("Couldn't record data usage:", e));
+  const notePresence = () => checkPresence().catch((e: Error) => !live.closing && console.error("Couldn't check who's here:", e.message));
   const eachMinute = async () => {
     checkForUpdateIfDue();
     await watchConnection();
     scanIfDue();
-    await Promise.all([noteSignal(), noteUsage()]);
+    await Promise.all([noteSignal(), noteUsage(), notePresence()]);
   };
   const backup = demo ? undefined : setInterval(() => void eachMinute().catch((e: Error) => console.error("Couldn't check the network:", e)), 60_000);
   if (!demo) void noteSignal();

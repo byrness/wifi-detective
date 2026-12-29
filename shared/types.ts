@@ -114,6 +114,8 @@ export interface Device {
   trusted: boolean;
   nickname: string | null;
   note?: string | null;
+  /** Your choice of alerts for this device on this network. Null follows the network's setting */
+  notify?: PresenceNotify | null;
   /** Not trusted or reviewed yet, and joined since the network's first scan (or this is its first scan) */
   isNew: boolean;
   /** It didn't answer the latest scan. What's shown is from the last scan that found it */
@@ -220,10 +222,43 @@ export interface NetworkSummary {
   scanCount: number;
   /** Hours between automatic scans while this Mac is on it, or 0 for none */
   autoScanHours: AutoScanHours;
+  presence: PresenceSettings;
 }
 
 export const AUTO_SCAN_HOURS = [0, 1, 6, 24] as const;
 export type AutoScanHours = (typeof AUTO_SCAN_HOURS)[number];
+
+/** Minutes between quick checks of who's on a network, or 0 for none */
+export const PRESENCE_MINUTES = [0, 1, 2, 5] as const;
+export type PresenceMinutes = (typeof PRESENCE_MINUTES)[number];
+/** Used when alerts are turned on while checks are off */
+export const DEFAULT_PRESENCE_MINUTES = 2 satisfies PresenceMinutes;
+
+/** How long a device has to be silent to count as gone. At least three times the longest wait between checks */
+export const GONE_MINUTES = [15, 30, 60] as const;
+export type GoneMinutes = (typeof GONE_MINUTES)[number];
+
+export const PRESENCE_NOTIFY = ["off", "joins", "leaves", "both"] as const;
+export type PresenceNotify = (typeof PRESENCE_NOTIFY)[number];
+
+/** Noticing devices as they come and go, set for each network */
+export interface PresenceSettings {
+  minutes: PresenceMinutes;
+  /** For devices you haven't trusted, unless a device has its own setting */
+  notify: PresenceNotify;
+  goneMinutes: GoneMinutes;
+}
+
+/** One stretch of time a device was on a network, as far as the quick checks could tell */
+export interface Visit {
+  startedAt: string;
+  /** False when it was already there as checking began, so it may have come earlier */
+  sawArrival: boolean;
+  /** When it last answered */
+  lastAt: string;
+  /** "unknown" means it went while nothing was checking, such as when the Mac was asleep */
+  state: "here" | "left" | "unknown";
+}
 
 /** What happened to one device over this network's scans */
 export interface DeviceTimeline {
@@ -231,6 +266,8 @@ export interface DeviceTimeline {
   scans: { at: string; seen: boolean }[];
   /** Latest first */
   events: { at: string; text: string }[];
+  /** Latest first. Empty if the quick checks have never seen it */
+  visits: Visit[];
 }
 
 /** known: on a saved network. new: on a network not scanned yet. offline: on none. checking: not looked yet */

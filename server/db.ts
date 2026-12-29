@@ -320,6 +320,28 @@ const MIGRATIONS: (string | Migration)[] = [
     PRIMARY KEY (network_id, at)
   );
   `,
+
+  /* 15: who's here: quick checks between scans, and when each device came and went */ `
+  ALTER TABLE networks ADD COLUMN presence_minutes INTEGER NOT NULL DEFAULT 0;      -- between checks, or 0 for none
+  ALTER TABLE networks ADD COLUMN presence_notify TEXT NOT NULL DEFAULT 'off';      -- for devices that aren't trusted
+  ALTER TABLE networks ADD COLUMN presence_gone_minutes INTEGER NOT NULL DEFAULT 15;
+  ALTER TABLE networks ADD COLUMN presence_started_at TEXT;   -- the first check since it was turned on
+  ALTER TABLE networks ADD COLUMN presence_since TEXT;        -- the first check since the last long gap, such as the Mac sleeping
+  ALTER TABLE networks ADD COLUMN presence_checked_at TEXT;   -- the latest check
+  ALTER TABLE network_devices ADD COLUMN notify TEXT;         -- NULL follows the network's setting
+
+  CREATE TABLE visits (
+    network_id   TEXT NOT NULL REFERENCES networks (id) ON DELETE CASCADE,
+    mac          TEXT NOT NULL,
+    started_at   TEXT NOT NULL,                -- when it first answered
+    saw_arrival  INTEGER NOT NULL,             -- 0 when it was already there as checking began
+    last_at      TEXT NOT NULL,                -- when it last answered
+    ended        TEXT CHECK (ended IN ('left', 'unknown')),  -- NULL while it's here. 'unknown': it went while nothing was checking
+    misses       INTEGER NOT NULL DEFAULT 0,   -- checks in a row it hasn't answered
+    announced    INTEGER NOT NULL DEFAULT 0,   -- a notification said it joined
+    PRIMARY KEY (network_id, mac, started_at)
+  );
+  `,
 ];
 
 const KEEP_BACKUPS = 3;
