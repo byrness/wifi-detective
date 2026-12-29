@@ -23,40 +23,41 @@ const CAMERA = new RegExp(
  * Matches names with no letter before them, except an owner or a room that runs into them, as in "alexsdell" or
  * "kitchenecho". "jonas" isn't a "nas", because "jo" is neither.
  */
-const start = (names: string) => `(?<![a-z])(?:my|the|home|family|office|kitchen|bedroom|livingroom|[a-z]+s)?(?:${names})`;
+const start = (names: string) => `(?<![a-z])(?:my|the|home|family|office|kitchen|garage|basement|[a-z]*room|[a-z]+s)?(?:${names})`;
 /** The same, with no letter after them either: "intel" is also in "Intelligent". */
 const alone = (names: string) => `${start(names)}(?![a-z])`;
 const anyOf = (...parts: string[]) => new RegExp(parts.join("|"), "i");
 
 /**
- * Names for the other types. Short ones go in `alone`, along with the longer words devices are really called, such
- * as "EchoDot" or "mynas". The rest are distinctive enough to match anywhere, or only need care on one side.
+ * Names for the other types. Ordinary words and syllables go in `alone`, along with the longer words devices are really
+ * called, such as "EchoDot" or "mynas". A brand that models run on from, such as "SonosFive", goes in `start` instead,
+ * leaving out the few other companies that begin the same way: a model missing from a list would go unrecognized.
  */
 const PHONE_HOST = anyOf("iphone|ipad|android|galaxy", "(?<!mega)pixel(?:xl|pro|fold|watch|tablet)?(?![a-z])", "watch(?![a-z])");
 const ROUTER = anyOf(
   "eero|meraki|ubiquiti|netgear|linksys|extender",
-  start("unifi(?!ed|c)"), // Not "Unified"
-  alone("deco(?:[a-z]{1,2}(?=\\d))?|orbi(?:router|satellite|login|pro)?|(?:wifi)?mesh(?:router|node|point|ap)?|arris"),
+  start("unifi(?!ed|cat)|arris|orbi(?!t|c|wise|s(?!atellite))"), // Not "Unified" or "Orbit"
+  alone("(?:tp-?link)?deco(?:[a-z]{1,2}(?=\\d))?|(?:wifi)?mesh(?:router|node|point|ap|wifi)?"),
 );
 const PRINTER = anyOf(
   "_ipp|_printer|_pdl-datastream|printer|hewlett|lexmark|xerox",
-  start("epson|canon(?!ical)"), // Often run on into a model or serial number
-  alone("brother(?:hl|mfc|dcp)?"),
+  start("epson|canon(?!ical)|brother(?!s|hood)"), // Often run on into a model or serial number
 );
 const NAS = anyOf(
-  "synology|diskstation|qnap|western digital|_smb.*_afpovertcp",
+  "synology|diskstation|qnap|truenas|freenas|western digital|_smb.*_afpovertcp",
   // QNAP's own names are "NAS" and six characters of the address
-  alone("(?:media|plex|file|storage|backup|open|free|true|ready|t)?nas(?:box|server|drive|[0-9a-f]{6})?"),
+  alone("(?:media|plex|file|storage|backup|open|ready|t|wd|ugreen|buffalo|asustor|zyxel)?nas(?:box|server|drive|backup|storage|[0-9a-f]{6})?"),
 );
 const TV = anyOf(
   "roku|samsung|_display|lg electronics|vizio(?!n)|hisense|_googlecast|chromecast|_airplay.*appletv|apple ?tv|fire ?tv|_androidtvremote",
-  alone("tcl(?:tv)?"),
+  alone("tcl(?:smart|google|android)?(?:tv)?"),
 );
 const SPEAKER = anyOf(
   "_raop|amazon technologies|google home|nest audio|homepod",
-  alone("sonos(?:zp|one|play|beam|arc|move|roam|era)?|bose(?:soundtouch|soundbar|home|qc)?|(?:amazon)?echo(?:dot|show|studio|plus|pop|spot|flex|input)?"),
+  start("sonos(?!ite|cape|ound|ystem)|bose(?!r)"),
+  alone("(?:amazon)?echo(?:dot|show|studio|plus|pop|spot|flex|input|auto|sub|link|glow)?"),
 );
-const CONSOLE = anyOf("nintendo|sony interactive|playstation|\\bps[45]\\b|(?<!le)xbox", alone("valve"));
+const CONSOLE = anyOf("nintendo|sony interactive|playstation|\\bps[45]\\b|(?<!le)xbox", alone("valve(?:index)?"));
 const IOT = anyOf(
   "espressif|roomba|tuya|shelly|tp-link.*kasa|lifx|philips lighting|signify|ecobee|nest labs|broadlink|sonoff|_hap\\b|_matter|wemo|belkin|govee|_hue",
   start("irobot|tapo|m?ihome"),
@@ -64,8 +65,8 @@ const IOT = anyOf(
 const PHONE = anyOf("android|galaxy|oneplus|xiaomi|_companion-link", start("iphone|ipad"), alone("pixel(?:xl|pro|fold|watch|tablet)?"));
 const COMPUTER = anyOf(
   "macbook|mac mini|\\bmac\\b|_workstation|raspberry|-pi\\b|laptop|_ssh|_sftp|_rfb|_smb|lenovo|asustek|microsoft",
-  start("desktop|apple"),
-  alone("imac|intel(?:nuc)?|dell(?:xps|inspiron|latitude|optiplex)?(?!['’][a-z])"), // Not the Italian "dell'Idea"
+  start("desktop|apple|dell(?!king|a(?![a-z])|['’][a-z])"), // Not the Italian "della" or "dell'Idea"
+  alone("imac|intel(?:nuc)?"),
 );
 
 export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKind {
