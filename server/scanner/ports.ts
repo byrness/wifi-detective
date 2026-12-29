@@ -29,13 +29,16 @@ export const PORTS: Record<number, string> = {
   5900: "VNC",
   6379: "Redis",
   7547: "TR-069 (ISP remote mgmt)",
+  8000: "HTTP alt (some cameras)",
   8008: "HTTP alt (Chromecast)",
   8080: "HTTP alt",
   8443: "HTTPS alt",
+  8554: "RTSP alt (video stream)",
   8888: "HTTP alt",
   9100: "JetDirect (printer)",
   9200: "Elasticsearch",
   27017: "MongoDB",
+  34567: "DVR service (Xiongmai)",
   37777: "Dahua DVR",
   62078: "iPhone sync (lockdownd)",
 };
@@ -88,7 +91,7 @@ export async function scanPorts(
   );
 
   const webJobs = [...result].flatMap(([ip, open]) =>
-    open.filter((p) => [80, 443, 8080, 8443, 8888, 5000].includes(p.port)).map((p) => ({ ip, p })),
+    open.filter((p) => [80, 443, 8000, 8080, 8443, 8888, 5000].includes(p.port)).map((p) => ({ ip, p })),
   );
   await mapLimit(webJobs, 16, async ({ ip, p }) => {
     p.banner = await httpBanner(ip, p.port);

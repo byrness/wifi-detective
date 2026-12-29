@@ -133,8 +133,8 @@ Both versions run a small server that binds to `127.0.0.1` only and rejects requ
 
 | Area | How |
 | --- | --- |
-| **Device discovery** | Ping sweep of your subnet + ARP table, Bonjour/mDNS browsing, UPnP/SSDP discovery, reverse DNS via your router, and IPv6 neighbors |
-| **Identification** | MAC manufacturer lookup (IEEE OUI database), hostnames, advertised services, UPnP model info, HTTP page titles |
+| **Device discovery** | Ping sweep of your subnet + ARP table, Bonjour/mDNS browsing, UPnP/SSDP discovery, ONVIF camera discovery, reverse DNS via your router, and IPv6 neighbors |
+| **Identification** | MAC manufacturer lookup (IEEE OUI database), hostnames, advertised services, UPnP and ONVIF model info, HTTP page titles |
 | **Risky services** | SNMP with the default `public` community, NetBIOS names, and TCP probes of ~30 common ports: Telnet, FTP, RDP, VNC, exposed databases, Docker API, TR-069, camera/DVR ports… |
 | **Wi-Fi security** | Encryption mode (open / WEP / WPA / WPA2 / WPA3), nearby open networks |
 | **Network anomalies** | One MAC claiming several IPs (possible ARP spoofing), DNS pointing at an unexpected local server, UPnP port-forwarding on the router, router admin over plain HTTP |
@@ -247,7 +247,7 @@ Open any device and press **Run deep scan** (usually two to three minutes) to di
 A deep scan:
 
 - Tries **all 65,535 TCP ports**, checking known and common ones more carefully, and grabs each service's greeting, which often reveals software and OS versions (for example `OpenSSH … Debian`). Raw printing ports (9100 to 9107) are listed but never sent anything, because printers print whatever arrives there.
-- Queries **UDP discovery services** directly: Bonjour, NetBIOS machine name, SNMP with the default `public` password, UPnP.
+- Queries **UDP discovery services** directly: Bonjour, NetBIOS machine name, SNMP with the default `public` password, UPnP, ONVIF.
 - Measures **ping patterns**: TTL for an OS guess, plus response-time swings that suggest a power-saving IoT radio.
 - **Optional nmap integration:** if [nmap](https://nmap.org) is installed (`brew install nmap`), the open ports are also fingerprinted with nmap's version detection and its "default and safe" scripts, which give exact software versions and checks like anonymous FTP. If a device is too slow for those, nmap runs quicker checks instead, and the results say so. It runs without root (TCP connect scan), so OS fingerprinting and UDP scans aren't used. The app detects nmap automatically, and the device panel shows install instructions when it's missing.
 - **Privileged scan (optional, needs nmap):** some checks need root: scanning the top 100 UDP ports, OS fingerprinting, and finding every DHCP server on the network (a second one is a classic man-in-the-middle setup). The app never runs as root. Instead, **Prepare command** gives you a `sudo nmap …` command to run yourself in Terminal. When nmap finishes writing its result file, the app imports it automatically and shows the OS fingerprint, open UDP services and any findings (TFTP, IPMI, outdated software). Its DHCP result goes to the dashboard (below). A command only counts on the network it was made for, so if your Mac joins another one, it's canceled.
@@ -313,7 +313,7 @@ flowchart TB
 ### What happens in a network scan
 
 1. **Read the network:** find the router, subnet, DNS servers and Wi-Fi settings using macOS commands. Then confirm macOS allows access to the local network, and stop if it doesn't.
-2. **Listen:** collect Bonjour and UPnP announcements. This comes first because replies are easy to miss once the ping sweep starts.
+2. **Listen:** collect Bonjour, UPnP and ONVIF (camera) announcements. This comes first because replies are easy to miss once the ping sweep starts.
 3. **Sweep:** ping every address (at most a /24, so 254 hosts), then read the ARP table to match IP addresses to MAC addresses. Then ask IPv6 devices to answer, and match their addresses the same way. macOS remembers a device for a few minutes after it leaves, so any that nothing was heard from are tried up to three more times, a couple of seconds apart. Many devices ignore pings, but they all have to answer ARP, so that's what decides. One that stays silent is kept in the list, marked “may be offline”, because it could just be asleep.
 4. **Identify:** look up names, manufacturers and NetBIOS and SNMP replies.
 5. **Check ports:** try about 30 common TCP ports on each device. Devices with an IPv6 address are tried over that too. If nmap is installed, it then identifies the software on the open ones.

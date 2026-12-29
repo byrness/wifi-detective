@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getNetworkInfo, hostsToScan } from "./network.ts";
 import { pingSweep, readArpTable, reverseLookup, lookupVendor, type ArpEntry } from "./discovery.ts";
 import { mdnsBrowse, ssdpDiscover } from "../net/multicast.ts";
+import { onvifDiscover } from "../net/onvif.ts";
 import { scanPorts } from "./ports.ts";
 import { requireLocalNetwork } from "./access.ts";
 import { netbios, snmpPublic, guessOs } from "./probes.ts";
@@ -48,9 +49,9 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
   // Slow, so it runs alongside everything else. It never fails the scan
   const routerDetails = store.settings.routerDetails && net.gateway ? readRouter(net.gateway, { logins: savedLogin() }) : null;
 
-  // Passive discovery first: Bonjour/UPnP replies are easy to miss while the sweep saturates the network
-  report("discover", 4, "Listening for Bonjour and UPnP announcements…");
-  const [mdns, ssdp] = await Promise.all([mdnsBrowse(5000), ssdpDiscover(4000)]);
+  // Passive discovery first: Bonjour, UPnP and ONVIF replies are easy to miss while the sweep saturates the network
+  report("discover", 4, "Listening for Bonjour, UPnP and camera announcements…");
+  const [mdns, ssdp, onvif] = await Promise.all([mdnsBrowse(5000), ssdpDiscover(4000), onvifDiscover(4000)]);
 
   const routerUpnp = net.gateway ? ssdp.get(net.gateway) : undefined;
   if (routerUpnp) {
@@ -69,7 +70,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
   // Re-probe anything that announced itself but didn't make it into the ARP cache (sleepy devices)
   const inArp = new Set(arp.map((e) => e.ip));
   const hostSet = new Set(hosts);
-  const missing = [...new Set([...mdns.keys(), ...ssdp.keys()])].filter((ip) => hostSet.has(ip) && !inArp.has(ip) && ip !== net.ip);
+  const missing = [...new Set([...mdns.keys(), ...ssdp.keys(), ...onvif.keys()])].filter((ip) => hostSet.has(ip) && !inArp.has(ip) && ip !== net.ip);
   if (missing.length) {
     report("arp", 42, `Re-probing ${missing.length} quiet device(s)…`);
     const extra = await pingSweep([...missing, ...missing], () => {});
@@ -78,7 +79,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
   }
 
   const others = neighbors(arp);
-  if (!others.some((ip) => ttls.has(ip) || mdns.has(ip) || ssdp.has(ip))) await requireLocalNetwork(others, waiting, 0);
+  if (!others.some((ip) => ttls.has(ip) || mdns.has(ip) || ssdp.has(ip) || onvif.has(ip))) await requireLocalNetwork(others, waiting, 0);
 
   // Merge ARP entries into a device list keyed by MAC (first IP wins; duplicates are flagged separately)
   const byMac = new Map<string, string>();
@@ -128,7 +129,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
         mac !== net.mac &&
         !neighbors6?.answered.has(mac) &&
         !openPorts6.get(mac)?.length &&
-        !ips.some((ip) => ip === net.gateway || ttls.has(ip) || mdns.has(ip) || ssdp.has(ip) || nb.has(ip) || snmp.has(ip) || openPorts.get(ip)?.length),
+        !ips.some((ip) => ip === net.gateway || ttls.has(ip) || mdns.has(ip) || ssdp.has(ip) || onvif.has(ip) || nb.has(ip) || snmp.has(ip) || openPorts.get(ip)?.length),
     );
   if (suspects.length) report("quiet", 80, `Checking again for ${suspects.length} quiet device(s)…`);
   const pingAgain = async (ips: string[]) => {
@@ -216,6 +217,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
         : k?.upnpName
           ? { friendlyName: k.upnpName }
           : undefined,
+      onvif: onvif.get(ip),
       mdnsServices: [...(m?.services ?? [])].sort(),
       link: details?.links?.get(mac),
       ttl,

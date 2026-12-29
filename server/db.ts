@@ -342,6 +342,10 @@ const MIGRATIONS: (string | Migration)[] = [
     PRIMARY KEY (network_id, mac, started_at)
   );
   `,
+
+  /* 16: what cameras say about themselves over ONVIF */ `
+  ALTER TABLE observations ADD COLUMN onvif_json TEXT;
+  `,
 ];
 
 const KEEP_BACKUPS = 3;

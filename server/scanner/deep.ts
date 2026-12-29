@@ -10,6 +10,7 @@ import { lookupVendor } from "./discovery.ts";
 import { nmapServices, applyNmap } from "./nmap.ts";
 import { versionFindings } from "./versions.ts";
 import { mdnsUnicast, netbios, snmpPublic, ssdpUnicast, guessOs } from "./probes.ts";
+import { onvifUnicast } from "../net/onvif.ts";
 import type { DeepScanResult, Device, Finding, Insight, OpenPort, PingStats, ScanProgress, UdpService } from "../../shared/types.ts";
 
 type Report = (p: ScanProgress) => void;
@@ -258,14 +259,15 @@ export async function deepScan(d: Device & { ip: ConfirmedAddress }, previouslyO
   report({ phase: "ping", percent: 2, message: "Measuring latency and TTL (20 pings)…" });
   const ping = await pingStats(ip);
 
-  report({ phase: "udp", percent: 12, message: "Querying UDP services (mDNS, NetBIOS, SNMP, UPnP)…" });
+  report({ phase: "udp", percent: 12, message: "Querying UDP services (mDNS, NetBIOS, SNMP, UPnP, ONVIF)…" });
   const resolver = new Resolver({ timeout: 1500, tries: 1 });
   if (gateway) resolver.setServers([gateway]);
-  const [mdns, nb, snmp, ssdp, rdns] = await Promise.all([
+  const [mdns, nb, snmp, ssdp, onvif, rdns] = await Promise.all([
     mdnsUnicast(ip),
     netbios(ip),
     snmpPublic(ip),
     ssdpUnicast(ip),
+    onvifUnicast(ip),
     resolver.reverse(ip).catch(() => [] as string[]),
   ]);
 
@@ -275,6 +277,7 @@ export async function deepScan(d: Device & { ip: ConfirmedAddress }, previouslyO
   if (nb) udp.push({ port: 137, service: "NetBIOS", detail: `Machine name ${nb}` });
   if (snmp) udp.push({ port: 161, service: "SNMP (community “public”)", detail: snmp });
   if (ssdp) udp.push({ port: 1900, service: "UPnP / SSDP", detail: ssdp });
+  if (onvif) udp.push({ port: 3702, service: onvif.video ? "ONVIF (camera)" : "ONVIF", detail: [onvif.name, onvif.model].filter(Boolean).join(", ") || "responds" });
 
   const names: DeepScanResult["names"] = [];
   for (const n of rdns) names.push({ source: "Router DNS", name: n.replace(/\.$/, "") });

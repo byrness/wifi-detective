@@ -94,8 +94,8 @@ export function writeNetworkScan(result: NewScan, summary?: ScanHistoryEntry) {
     );
   const obs = db().prepare(
     `INSERT INTO observations (scan_id, mac, ip, hostname, vendor, kind, randomized_mac, is_gateway, is_self, is_new,
-       ttl, os_guess, netbios_name, snmp, upnp_json, mdns_json, ipv6_json, link_json, quiet)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ttl, os_guess, netbios_name, snmp, upnp_json, mdns_json, ipv6_json, link_json, quiet, onvif_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const d of result.devices) {
     obs.run(
@@ -118,6 +118,7 @@ export function writeNetworkScan(result: NewScan, summary?: ScanHistoryEntry) {
       d.ipv6?.length ? JSON.stringify(d.ipv6) : null,
       d.link ? JSON.stringify(d.link) : null,
       d.mayBeOffline ? 1 : 0,
+      d.onvif ? JSON.stringify(d.onvif) : null,
     );
     insertServices(result.id, d.mac, d.openPorts);
   }

@@ -70,6 +70,7 @@ function rowToDevice(o: Row, seenAt: string, k: KnownDevice | undefined, openPor
     isSelf: !!o.is_self,
     openPorts,
     upnp: json(o.upnp_json),
+    onvif: json(o.onvif_json),
     mdnsServices: json<string[]>(o.mdns_json) ?? [],
     link: json(o.link_json),
     kind: k?.kind ?? autoKind,

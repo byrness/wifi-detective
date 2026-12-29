@@ -95,6 +95,8 @@ export function DeviceDrawer({
   if (other6.length) facts.splice(1, 0, ["IPv6", mono(other6.map((ip) => <span key={ip} className="block break-all">{ip}</span>))]);
   if (d.upnp?.friendlyName) facts.push(["UPnP name", d.upnp.friendlyName]);
   if (model) facts.push(["Model", model]);
+  if (d.onvif?.name) facts.push(["ONVIF name", d.onvif.name]);
+  if (d.onvif?.model) facts.push(["ONVIF model", d.onvif.model]);
   if (d.osGuess) facts.push(["Likely system", `${d.osGuess}${d.ttl != null && !d.osGuess.includes("TTL") ? ` (TTL ${d.ttl})` : ""}`]);
   if (d.netbiosName) facts.push(["NetBIOS name", d.netbiosName]);
   if (d.snmp) facts.push(["SNMP", d.snmp]);

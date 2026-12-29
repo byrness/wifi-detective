@@ -94,3 +94,36 @@ test("short names are recognized next to numbers and underscores, and run into a
   for (const [expected, names] of Object.entries(hostnames)) for (const hostname of names) assert.equal(kind({ hostname }), expected, hostname);
   for (const service of ["_smb._tcp", "_ssh._tcp", "_sftp-ssh._tcp"]) assert.equal(kind({ mdnsServices: [service] }), "computer", service);
 });
+
+test("a camera that answers over ONVIF is recognized whatever its maker", () => {
+  assert.equal(kind({ onvif: { video: true } }), "camera");
+  assert.equal(kind({ onvif: { video: true }, vendor: "Espressif Inc.", openPorts: ports(22) }), "camera");
+  assert.equal(kind({ onvif: { video: false, name: "Example Door Controller" } }), "unknown");
+  assert.equal(kind({ onvif: { video: true }, isGateway: true }), "router");
+});
+
+test("a camera's web page gives it away", () => {
+  const page = (banner: string, over: Parameters<typeof device>[0] = {}) => kind({ openPorts: [{ port: 80, service: "HTTP", banner }], ...over });
+  for (const banner of ["IP Camera", "IPCamera Login", "Network Camera · Example", "NETSurveillance WEB", "index · DNVRS-Webs", "Hipcam", "NVR"]) {
+    assert.equal(page(banner), "camera", banner);
+    assert.equal(page(banner, { vendor: "Espressif Inc." }), "camera", banner);
+  }
+  assert.equal(page("Camera"), "camera");
+});
+
+test("a camera app on something else doesn't make it a camera", () => {
+  const page = (banner: string, over: Parameters<typeof device>[0] = {}) => kind({ openPorts: [{ port: 80, service: "HTTP", banner }, ...ports(445)], ...over });
+  assert.equal(page("Camera Station"), "computer");
+  assert.equal(page("Network Camera", { vendor: "Synology Incorporated" }), "nas");
+  assert.equal(page("NVR", { isGateway: true }), "router");
+  assert.equal(page("Ring Manufacturing · nginx"), "computer");
+  assert.equal(kind({ openPorts: [{ port: 80, service: "HTTP", banner: "Welcome to nginx!" }] }), "unknown");
+});
+
+test("the other camera ports count only when nothing else says what it is", () => {
+  for (const port of [8554, 34567]) {
+    assert.equal(kind({ openPorts: ports(port) }), "camera");
+    assert.equal(kind({ openPorts: ports(22, port) }), "computer");
+  }
+  assert.equal(kind({ openPorts: ports(8000) }), "unknown"); // Plenty of other things use it
+});
