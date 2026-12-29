@@ -240,7 +240,9 @@ function printerDeepScan(): DeepScanResult {
       { port: 5353, service: "mDNS", detail: "Announces itself as a printer" },
     ],
     names: [
+      // Two from one source, as real devices often have
       { source: "mDNS", name: "office-printer.local" },
+      { source: "mDNS", name: "office-printer-2.local" },
       { source: "SNMP", name: "Example Printers LaserJet 400" },
     ],
     insights: [

@@ -185,13 +185,13 @@ Automated tests cover scoring, tracking and accepting findings, reviewing new de
 
 1. Run `pnpm typecheck`, `pnpm lint` and `pnpm test`. If you change how something is scored or stored, add or update a test.
 2. Run the kind of scan your change affects, and compare the result with what you know about your network.
-3. For dashboard changes, check light and dark themes and a narrow window. For changes to how networks are told apart or followed, switch Wi-Fi networks with the app open, including to one you haven't scanned.
+3. For dashboard changes, run `pnpm check:dashboard`. It opens every page and device in the demo and fails on any browser error. Then check light and dark themes and a narrow window yourself. For changes to how networks are told apart or followed, switch Wi-Fi networks with the app open, including to one you haven't scanned.
 4. For database changes, add a made-up database in the current structure to `tests/fixtures/` before you change it, and test the upgrade from it. Never edit the existing ones.
 5. For changes to the Mac app or its packaging, quit Wi-Fi Detective, then run `pnpm app:build` and `./electron/check-package.sh`. If you change the window, menu bar or quitting, also try closing the window with the menu bar setting on and off.
 6. Read through your changes for network details. Wi-Fi names count: use made-up ones in tests and examples.
 
 Keep each pull request to one change, and explain why it's needed. New dependencies need a good reason and a license that allows them to be included in the app. If your change affects how people use the app, update the README too.
 
-GitHub runs the type check, the linter, the tests, the Mac app build and a security scan on every pull request. They need to pass before it's merged.
+GitHub runs the type check, the linter, the tests, the dashboard check, the Mac app build and a security scan on every pull request. It also quits the built app at several moments while it opens. They need to pass before it's merged.
 
 By contributing, you agree that your work is released under the project's [MIT license](LICENSE).

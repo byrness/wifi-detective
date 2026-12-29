@@ -1,7 +1,7 @@
 {
   "name": "wifi-detective",
   "productName": "Wi-Fi Detective",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Scan your home network for unknown devices and risky services. Runs as a Mac app or in your browser.",
   "license": "MIT",
@@ -17,6 +17,7 @@
     "app:build": "pnpm app:compile && electron-builder --mac --publish never",
     "demo": "vite build && NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/demo.ts",
     "screenshots": "electron scripts/screenshots.mjs",
+    "check:dashboard": "NODE_ENV=development vite build --mode development && electron scripts/check-dashboard.mjs",
     "site:dev": "vite -c vite.site.config.ts",
     "site:build": "vite build -c vite.site.config.ts",
     "test": "node --disable-warning=ExperimentalWarning --import tsx --test tests/*.test.ts",

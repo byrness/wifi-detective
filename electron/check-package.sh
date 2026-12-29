@@ -113,3 +113,8 @@ done
 curl -sf http://127.0.0.1:4546/api/state | grep -q '"lastScan":null' || { cat "$work/log"; fail "the app didn't start with an empty database"; }
 curl -sf http://127.0.0.1:4546/ | grep -q "<title>Wi-Fi Detective</title>" || fail "the dashboard didn't load"
 echo "ok: the app opens and shows the dashboard"
+
+kill "$pid"
+wait "$pid" || true
+pid=""
+./electron/check-quit.sh "$app/Contents/MacOS/Wi-Fi Detective"

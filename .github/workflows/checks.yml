@@ -56,6 +56,10 @@ jobs:
       - name: Install pnpm
         run: npm install -g "$(node -p "require('./package.json').packageManager")"
       - run: pnpm install --frozen-lockfile
+      # Before the app is built, because it leaves a development copy of the dashboard behind
+      - name: Open every page of the dashboard
+        run: pnpm check:dashboard
+        timeout-minutes: 3
       - run: pnpm app:build
         env:
           # electron-builder skips signing on pull requests, to protect certificates from forks. There's no
