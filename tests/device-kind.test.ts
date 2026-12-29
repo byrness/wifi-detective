@@ -37,3 +37,60 @@ test("a video stream means a camera only when nothing else says what it is", () 
   assert.equal(kind({ openPorts, isGateway: true }), "router");
   assert.equal(kind({ openPorts: ports(80) }), "unknown");
 });
+
+test("a short name inside another word doesn't decide what something is", () => {
+  const vendors = {
+    nas: ["Panasonic Corporation", "High-Gain Antennas LLC", "Micronas GmbH"],
+    intel: ["Shenzhen Qihu Intelligent Technology Company Limited", "Intelbras"],
+    dell: ["Modelleisenbahn GmbH", "DellKing Industrial Co., Ltd", "Italdata Ingegneria dell'Idea S.p.A."],
+    imac: ["Simac Techniek NV"],
+    echo: ["Techology, LLC", "EchoStar Mobile"],
+    sonos: ["SonoSite, Inc."],
+    bose: ["BOSER TECHNOLOGY CO., LTD."],
+    mesh: ["Gremesh.com"],
+    deco: ["VIDECOM LIMITED"],
+    orbi: ["Orbit Irrigation"],
+    unifi: ["Unified Packet Systems Crop"],
+    arris: ["Harris Corporation"],
+    pixel: ["Pixelworks, Inc.", "Megapixel VR"],
+    iphone: ["Aiphone co.,Ltd"],
+    tcl: ["NETCLEUS Systems Corporation"],
+    vizio: ["Viziontech UK"],
+    valve: ["SCANIVALVE CORP."],
+    xbox: ["LexBox"],
+    irobot: ["Unirobot Corporation"],
+    ihome: ["ambiHome GmbH"],
+    brother: ["McKay Brothers LLC"],
+  };
+  for (const [name, makers] of Object.entries(vendors)) for (const vendor of makers) assert.equal(kind({ vendor }), "unknown", `${name} in ${vendor}`);
+  for (const hostname of ["jonas-pc", "harris-pc", "jepson-pc", "watchtower", "meshtastic", "canonical"]) assert.equal(kind({ hostname }), "unknown", hostname);
+});
+
+test("makers with short names are still recognized", () => {
+  const vendors = {
+    computer: ["Intel Corporate", "Dell Inc.", "LENOVO(BEIJING)CO., LTD.", "Apple, Inc."],
+    router: ["eero inc.", "Arris", "Open Mesh, Inc.", "Ubiquiti Inc"],
+    printer: ["Brother Industries, LTD.", "Seiko Epson Corporation", "CANON INC."],
+    tv: ["TCL King Electrical Appliances(Huizhou)Co.,Ltd", "Vizio, Inc"],
+    speaker: ["Bose Corporation", "Sonos, Inc."],
+    console: ["Valve Corporation"],
+    iot: ["iRobot Corporation"],
+  };
+  for (const [expected, makers] of Object.entries(vendors)) for (const vendor of makers) assert.equal(kind({ vendor }), expected, vendor);
+});
+
+test("short names are recognized next to numbers and underscores, and run into an owner, room or model", () => {
+  const hostnames = {
+    nas: ["mynas", "homenas", "alexsnas", "AlexNAS", "my_nas", "nas01", "NAS1A2B3C", "NASABCDEF", "TNAS-01", "truenas", "DiskStation"],
+    speaker: ["echo_show", "EchoDot", "kitchenecho", "SonosZP", "Bose-SoundTouch"],
+    router: ["deco_m5", "DecoX55", "Orbi-RBR50", "UniFi-AP", "wifimesh", "ARRIS-1234"],
+    computer: ["DELL-1234", "alexsdell", "dellxps13", "intelnuc", "intel_nuc", "alexsimac", "iMacPro"],
+    phone: ["Pixel-7", "Pixel7Pro", "pixel_8a", "alexspixel", "alexsapplewatch"],
+    printer: ["EPSON1A2B3C", "EPSONABCDEF", "mycanon", "BrotherHL-L2350"],
+    tv: ["TCL-TV", "tcl_55"],
+    console: ["XboxOne", "alexsxbox"],
+    iot: ["irobot-123", "myirobot"],
+  };
+  for (const [expected, names] of Object.entries(hostnames)) for (const hostname of names) assert.equal(kind({ hostname }), expected, hostname);
+  for (const service of ["_smb._tcp", "_ssh._tcp", "_sftp-ssh._tcp"]) assert.equal(kind({ mdnsServices: [service] }), "computer", service);
+});
