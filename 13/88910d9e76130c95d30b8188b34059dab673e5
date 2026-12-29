@@ -1,0 +1,208 @@
+tests/names.test.ts
+  s_68a198e3e61dfd::t_22dbb34bd4d926 1-40
+tests/router-sign-in.test.ts
+  s_68a198e3e61dfd::t_22dbb34bd4d926 55,144,146,149,151,155-163
+  s_68a198e3e61dfd::t_dcbe2e7bc6a86d 164-165
+electron/tray.ts
+  s_68a198e3e61dfd::t_63d135445f9972 26,54
+server/jobs/results.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 2,4,29,56,64,78,83,88
+  s_68a198e3e61dfd::t_2927a77b6358a2 16,71
+tests/ports.test.ts
+  s_68a198e3e61dfd::t_c854b2a1e58806 7-8
+  s_68a198e3e61dfd::t_22dbb34bd4d926 98,100-105,108-115,119-120,124-127,131-132,137-139
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 76,85,91
+  s_68a198e3e61dfd::t_efe51e2e078328 3,99,106-107,116-118,121-123,128-130,133-136
+client/src/components/settings/Networks.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-114
+client/src/components/settings/RouterDetails.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-34
+server/scanner/ports.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 1,40-44,47,50,70-71,73-75
+tests/updates.test.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 39
+client/src/components/settings/Choice.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-34
+server/routes/networks.ts
+  s_68a198e3e61dfd::t_45bb510ef4ca8d 56-61
+electron/check-package.sh
+  s_68a198e3e61dfd::t_63d135445f9972 109,113-114
+server/routes/settings.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 5,10,19-20,27
+server/net/http.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 3,45-53,55,57-58,60-69
+  s_68a198e3e61dfd::t_45bb510ef4ca8d 59
+  s_68a198e3e61dfd::t_efe51e2e078328 54,56,70-73
+  s_68a198e3e61dfd::t_95a2c389caeb3f 74-75
+electron/main.ts
+  s_68a198e3e61dfd::t_63d135445f9972 3,140,145,154-158
+server/scanner/connection.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 1,9-10,20,33
+client/src/components/settings/AutoScan.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-64
+tests/private-data.test.ts
+  s_68a198e3e61dfd::t_c854b2a1e58806 1-61,63-75
+  s_68a198e3e61dfd::t_efe51e2e078328 62
+tests/health-routes.test.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 42
+client/src/components/settings/ScanTime.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-28
+client/src/App.tsx
+  s_68a198e3e61dfd::t_15ce458e71488c 15,17-18
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 21-25,28,38,52-54,68,70,86-88,95-103,109-111,119-120,131-140,148-150,238
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 151-152
+server/routers/adapter.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 90,93-95
+client/src/components/DeleteScans.tsx
+  s_68a198e3e61dfd::t_45bb510ef4ca8d 23-24
+server/demo.ts
+  s_68a198e3e61dfd::t_63d135445f9972 289
+server/app.ts
+  s_68a198e3e61dfd::t_63d135445f9972 6,65-67,106-107,132-133
+tests/network-changes.test.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 49
+client/src/components/settings/Readings.tsx
+  s_68a198e3e61dfd::t_222ae274dacec6 4
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-3,5-61
+package.json
+  s_68a198e3e61dfd::t_63d135445f9972 12
+tests/networks.test.ts
+  s_68a198e3e61dfd::t_22dbb34bd4d926 77-78,162-163
+server/jobs/scans.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 2,11,14,20-21,44,81,89
+client/src/components/NetworkBar.tsx
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 8,66-68,71
+client/src/format.ts
+  s_68a198e3e61dfd::t_2927a77b6358a2 1,20
+server/index.ts
+  s_68a198e3e61dfd::t_63d135445f9972 3,6,10-11,13,16-17,20
+client/src/components/settings/ChoiceSetting.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-44
+client/src/components/settings/Presence.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-69
+client/src/components/settings/WifiNames.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-68
+tests/versions.test.ts
+  s_68a198e3e61dfd::t_22dbb34bd4d926 1-22
+server/live.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 9,49-50
+  s_68a198e3e61dfd::t_66b3b891980f6c 51
+server/db.ts
+  s_68a198e3e61dfd::t_45bb510ef4ca8d 391
+  s_68a198e3e61dfd::t_ce4194a7518790 19-43,386,392,407-408,419
+client/src/components/PrivilegedSection.tsx
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 13,23-24,60,64-67
+tests/fake-mac.ts
+  s_68a198e3e61dfd::t_22dbb34bd4d926 10,30-33
+server/store/settings.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 6
+server/scanner/deep.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 62-63,72-76,257
+  s_68a198e3e61dfd::t_2927a77b6358a2 12
+  s_d189770c2e3e3d::t_bf5e0dff5a6e5f 287,299
+server/net/tcp.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 2,39,41-42,51
+server/scanner/network.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 85-99
+tests/presence.test.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 62
+tests/vpn.test.ts
+  s_68a198e3e61dfd::t_22dbb34bd4d926 1-56
+client/src/components/NetworkPanel.tsx
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 203-206
+server/store.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 80,155-157,163
+  s_68a198e3e61dfd::t_45bb510ef4ca8d 2-3,142,153-154
+server/access-key.ts
+  s_68a198e3e61dfd::t_63d135445f9972 1-65
+client/src/views.ts
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 73
+server/scanner/privileged.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 3,25,53,246-256
+server/routers/session.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 12-14,17,23-26,29-31,38-41,44,57
+client/src/components/DeepScanSection.tsx
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 23,34-35,77
+client/src/components/settings/RouterSignIn.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-134
+client/src/components/DeviceDrawer.tsx
+  s_68a198e3e61dfd::t_15ce458e71488c 241
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 4,19,36-37,119,159,233
+server/routers/asus.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 23,46
+shared/types.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 273-274,287-299,306
+server/store/read-scans.ts
+  s_68a198e3e61dfd::t_2927a77b6358a2 67-74,106,223-225
+  s_68a198e3e61dfd::t_63d135445f9972 2,57-65,369,401
+  s_68a198e3e61dfd::t_ce4194a7518790 9
+  s_d189770c2e3e3d::t_56078dfca75999 66,226
+tests/server.test.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 15
+server/scanner/scan.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 3,39,41
+  s_d189770c2e3e3d::t_2b41fdf28d58c3 111
+server/store/networks.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 8,17,21
+client/src/components/Summary.tsx
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 1-2,4,38-54,57,88
+server/scanner/analyze.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 2
+  s_d189770c2e3e3d::t_07e38c29f0a4e5 223,298,374
+server/store/privileged.ts
+  s_68a198e3e61dfd::t_63d135445f9972 2-3,53,84
+server/jobs/presence.ts
+  s_68a198e3e61dfd::t_2927a77b6358a2 10,56,58-59
+server/scanner/versions.ts
+  s_68a198e3e61dfd::t_2927a77b6358a2 91-92,94-95,160
+  s_68a198e3e61dfd::t_ce4194a7518790 17-18
+tests/contract.test.ts
+  s_68a198e3e61dfd::t_22dbb34bd4d926 5,97-107,110-132
+  s_68a198e3e61dfd::t_efe51e2e078328 108-109
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 30
+  s_68a198e3e61dfd::t_48cf537e305a24 133
+client/src/components/SettingsPanel.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-9,13,19,22
+server/report.ts
+  s_68a198e3e61dfd::t_63d135445f9972 3,24
+client/src/api.ts
+  s_68a198e3e61dfd::t_9e8f83f45b21b7 2,7,9-10,15-19,26,31,35,39,62,69,74-75,80-86,90-95
+client/src/components/settings/Trust.tsx
+  s_68a198e3e61dfd::t_f04b0a3ac917c2 1-42
+server/net/within.ts
+  s_68a198e3e61dfd::t_ce4194a7518790 1-3
+shared/names.ts
+  s_68a198e3e61dfd::t_2927a77b6358a2 1-33
+CONTRIBUTING.md
+  s_68a198e3e61dfd::t_54e8f06da10034 40,174
+README.md
+  s_d189770c2e3e3d::t_f697217fb86a2a 115,132-133,343,345,376-377,393-394
+SECURITY.md
+  s_68a198e3e61dfd::t_f821ddb92204bb 17-18
+docs/database.md
+  s_68a198e3e61dfd::t_8b2c614ae9fc4f 180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1388910d9e76130c95d30b8188b34059dab673e5",
+  "prompts": {},
+  "sessions": {
+    "s_68a198e3e61dfd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fc51fa5-bb05-4abf-a380-25a2f6e18265",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    },
+    "s_d189770c2e3e3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a327f8b-7f4e-431b-92ad-bf944024f087",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
