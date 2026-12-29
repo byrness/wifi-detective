@@ -96,6 +96,8 @@ export interface Device {
   isSelf: boolean;
   openPorts: OpenPort[];
   upnp?: { friendlyName?: string; manufacturer?: string; model?: string; server?: string; igd?: boolean };
+  /** What it says over ONVIF, the standard most IP cameras share */
+  onvif?: { video: boolean; name?: string; model?: string };
   mdnsServices: string[];
   /** Missing when the router doesn't say */
   link?: DeviceLink;

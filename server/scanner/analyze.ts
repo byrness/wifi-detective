@@ -20,6 +20,13 @@ const CAMERA = new RegExp(
 );
 
 /**
+ * What web pages and server software say on cameras and video recorders. Computers and storage run camera apps too, so
+ * this leaves out plain "camera", which only counts when nothing else says what the device is.
+ */
+const CAMERA_PAGE =
+  /(?<![a-z])(?:ip|network|web|wi-?fi|internet)[ _-]?camera|ipcam|netsurveillance|hipcam|dnvrs-webs|(?<![a-z])(?:dvr|nvr)(?![a-z])|hikvision|dahua|reolink|amcrest|foscam|vivotek|mobotix|uniview/i;
+
+/**
  * Matches names with no letter before them, except an owner or a room that runs into them, as in "alexsdell" or
  * "kitchenecho". "jonas" isn't a "nas", because "jo" is neither.
  */
@@ -81,10 +88,11 @@ export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKin
     .filter(Boolean)
     .join(" ");
   const ports = new Set(d.openPorts.map((p) => p.port));
+  const pages = d.openPorts.flatMap((p) => [p.banner, p.product]).filter(Boolean).join(" ");
 
   if (has(text, /nordic ?track|\bifit\b|\bpeloton\b|technogym|life fitness|wahoo fitness|concept2|\bprecor\b|\btonal\b|\bhydrow\b|withings|fitbit|resmed|omron healthcare|oura health|polar electro/i))
     return "fitness";
-  if (has(text, CAMERA) || ports.has(37777))
+  if (d.onvif?.video || has([text, d.onvif?.name, d.onvif?.model].join(" "), CAMERA) || ports.has(37777))
     return "camera";
   if (has(text, PRINTER) || ports.has(9100))
     return "printer";
@@ -93,13 +101,14 @@ export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKin
     return "tv";
   if (has(text, SPEAKER)) return "speaker";
   if (has(text, CONSOLE)) return "console";
+  if (has(pages, CAMERA_PAGE)) return "camera"; // Before the maker's name, which is often only the Wi-Fi chip's
   if (has(text, IOT))
     return "iot";
   if (ports.has(62078) || has(text, PHONE)) return "phone";
   if (ports.has(445) || ports.has(22) || ports.has(3389) || has(text, COMPUTER))
     return "computer";
   // Other things stream video this way too, so it only counts when nothing else says what this is
-  if (ports.has(554) || has(text, /_rtsp\b/i)) return "camera";
+  if ([554, 8554, 34567].some((port) => ports.has(port)) || has(text, /_rtsp\b/i) || has(pages, CAMERA)) return "camera";
   if (d.randomizedMac) return "phone";
   return "unknown";
 }
@@ -203,6 +212,18 @@ const PORT_RULES: Record<number, PortRule> = {
     title: "Video stream (RTSP) available",
     why: "Camera streams are sometimes viewable without a password.",
     fix: "Make sure the camera requires a strong password and has current firmware.",
+  },
+  8554: {
+    severity: "low",
+    title: "Video stream (RTSP) available",
+    why: "Camera streams are sometimes viewable without a password.",
+    fix: "Make sure the camera requires a strong password and has current firmware.",
+  },
+  34567: {
+    severity: "medium",
+    title: "Video recorder service exposed",
+    why: "Many low-cost cameras and recorders use this port, and their software has a history of serious security holes.",
+    fix: "Update its firmware, set a strong password and put it on an isolated network.",
   },
   37777: {
     severity: "medium",
