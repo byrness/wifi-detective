@@ -1,0 +1,87 @@
+README.md
+  s_85b36b754dba06::t_5eb53ba2b2def9 13,168-179,338,343,349,357,382
+server/store/visits.ts
+  s_85b36b754dba06::t_f84cad4b1adadd 1-117
+shared/types.ts
+  s_85b36b754dba06::t_f84cad4b1adadd 117-118,225,231-262,269-270
+server/routes/devices.ts
+  s_85b36b754dba06::t_64811979252420 2,5,10,19-21
+server/demo.ts
+  s_85b36b754dba06::t_af9bf5d707750b 220-238,296
+electron/main.ts
+  s_85b36b754dba06::t_64811979252420 107-108,119,123,125
+tests/database.test.ts
+  s_85b36b754dba06::t_af9bf5d707750b 8,54
+  s_85b36b754dba06::t_5eb53ba2b2def9 141-152
+client/src/components/TimelineSection.tsx
+  s_85b36b754dba06::t_64811979252420 1,3,32,48-74,76
+  s_85b36b754dba06::t_c99ff2aafad39e 75
+client/src/format.ts
+  s_85b36b754dba06::t_64811979252420 1-3
+server/schedule.ts
+  s_85b36b754dba06::t_64811979252420 1-2,28-31,40-44,58-95,97
+  s_85b36b754dba06::t_bad97d2d076135 96
+server/routes/networks.ts
+  s_85b36b754dba06::t_64811979252420 2,6,18,20,25-32,37
+client/src/components/SettingsPanel.tsx
+  s_85b36b754dba06::t_64811979252420 2-5,29,177,185-186,203-282
+  s_85b36b754dba06::t_81521ad7d9d000 283
+tests/presence.test.ts
+  s_85b36b754dba06::t_af9bf5d707750b 1-16,19-257,259-260,263-267,269-270,274,277-290,292-312
+  s_85b36b754dba06::t_1093f6add9022b 17-18,258,261-262,268,271-273,275-276,291
+docs/database.md
+  s_85b36b754dba06::t_5eb53ba2b2def9 1-291
+server/scanner/presence.ts
+  s_85b36b754dba06::t_64811979252420 1-63
+server/store/networks.ts
+  s_85b36b754dba06::t_f84cad4b1adadd 4,53
+client/src/components/DeviceDrawer.tsx
+  s_85b36b754dba06::t_64811979252420 3-4,6,30,49-50,188,247-275
+  s_85b36b754dba06::t_dd09d683198831 276
+server/store/write-scans.ts
+  s_85b36b754dba06::t_f84cad4b1adadd 75
+server/store/devices.ts
+  s_85b36b754dba06::t_f84cad4b1adadd 3,17,38
+server/scanner/network.ts
+  s_85b36b754dba06::t_64811979252420 85-86,130
+CONTRIBUTING.md
+  s_85b36b754dba06::t_5eb53ba2b2def9 68,184
+client/src/api.ts
+  s_85b36b754dba06::t_64811979252420 2,114,164,169,174-180,183
+server/app.ts
+  s_85b36b754dba06::t_64811979252420 9,158,163
+server/db.ts
+  s_85b36b754dba06::t_f84cad4b1adadd 323-344
+server/store/types.ts
+  s_85b36b754dba06::t_f84cad4b1adadd 1,19-20
+client/src/views.ts
+  s_85b36b754dba06::t_64811979252420 1,16-38,72
+server/store.ts
+  s_85b36b754dba06::t_64811979252420 22,289-290
+  s_85b36b754dba06::t_f84cad4b1adadd 13,15,37-38,162-178,288,291
+server/jobs/presence.ts
+  s_85b36b754dba06::t_64811979252420 1-2,4-27,32-39,47-82
+  s_85b36b754dba06::t_af9bf5d707750b 3,28-31,40-46
+client/src/App.tsx
+  s_85b36b754dba06::t_64811979252420 18,55-59,216
+tests/fixtures/v14.sql
+  s_85b36b754dba06::t_af9bf5d707750b 1-219
+server/store/read-scans.ts
+  s_85b36b754dba06::t_f84cad4b1adadd 7,86,260-263,312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4ea3b0dcf722ae4a932be8b54e1d39a062c13eb4",
+  "prompts": {},
+  "sessions": {
+    "s_85b36b754dba06": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0cd17462-fcf4-456e-a566-c51e7a857126",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
