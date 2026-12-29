@@ -1,6 +1,6 @@
 import os from "node:os";
 import { randomUUID } from "node:crypto";
-import { getNetworkInfo, hostsToScan } from "./network.ts";
+import { getNetworkInfo, hostsToScan, localNetwork, requireScannable } from "./network.ts";
 import { pingSweep, readArpTable, reverseLookup, lookupVendor, type ArpEntry } from "./discovery.ts";
 import { mdnsBrowse, ssdpDiscover } from "../net/multicast.ts";
 import { onvifDiscover } from "../net/onvif.ts";
@@ -37,7 +37,9 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
   const report = (phase: string, percent: number, message: string) => progress({ phase, percent: Math.round(percent), message });
 
   report("network", 2, "Reading network configuration…");
+  requireScannable(await localNetwork()); // first, so nothing is sent through a VPN
   const net = await getNetworkInfo();
+  requireScannable(net);
   // Only with the user's say-so: reading the name needs Location access
   if (store.settings.wifiNames && net.wifi?.connected) net.wifi.ssid = (await readWifiName()) ?? net.wifi.ssid;
 
@@ -107,7 +109,7 @@ export async function runScan(progress: (p: ScanProgress) => void, stayed: () =>
     }),
   ]);
 
-  let openPorts: Map<string, OpenPort[]> = await scanPorts(targetIps, (done, total) =>
+  let openPorts: Map<string, OpenPort[]> = await scanPorts(targetIps, store.settings.deviceSeconds, (done, total) =>
     report("ports", 50 + (done / total) * 22, `Checking common services — ${done}/${total} probes`),
   );
 

@@ -53,5 +53,11 @@ routes.delete("/api/networks/:id", (req, res) => {
   if (!store.forgetNetwork(req.params.id)) return res.status(404).json({ error: "Unknown network" });
   routerLogins.remove(req.params.id);
   publishState();
+  try {
+    store.eraseDeleted();
+  } catch (e) {
+    console.error("Couldn't clear deleted data from the disk:", e);
+    return res.status(500).json({ error: "The scans are deleted, but traces of them may be left in the app’s data folder. Your disk may be full." });
+  }
   res.json({ ok: true });
 });

@@ -3,6 +3,7 @@ import fs from "node:fs";
 // oxlint-disable-next-line no-restricted-imports -- this is the server itself, which only listens on this Mac
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { openRoute, requireKey, setAccessKey } from "./access-key.ts";
 import { watchConnection } from "./current-network.ts";
 import { closeDb, setDataDir } from "./db.ts";
 import { recordSignal, recordUsage } from "./jobs/readings.ts";
@@ -61,6 +62,9 @@ app.use((req, res, next) => {
   } else next();
 });
 
+app.use(openRoute);
+app.use("/api", requireKey);
+
 // The demo shows made-up data, so it must never scan or read the real network into it
 app.use((req, res, next) => {
   const scans = /^\/api\/(scan|devices\/[^/]+\/(deep-scan|privileged)|network\/dhcp-check|speed-test|connection-check|room-check|settings\/wifi-access|networks\/[^/]+\/router-(login|certificate))$/;
@@ -99,6 +103,8 @@ export interface ServerOptions {
   /** Use any free port if that one is taken, instead of failing */
   anyPortIfBusy?: boolean;
   dataDir: string;
+  /** What a request needs to use the API. Null leaves it open to every program on this Mac, for made-up data only */
+  accessKey: string | null;
   /** Folder with the built dashboard */
   distDir: string;
   /** The helper app that reads the Wi-Fi name, in the Mac app only */
@@ -123,7 +129,8 @@ export interface RunningServer {
 }
 
 /** Opens the database and serves the API and dashboard on this computer only. Call once per process. */
-export async function startServer({ port, anyPortIfBusy, dataDir, distDir, wifiHelper, demo = false, desktop }: ServerOptions): Promise<RunningServer> {
+export async function startServer({ port, anyPortIfBusy, dataDir, accessKey, distDir, wifiHelper, demo = false, desktop }: ServerOptions): Promise<RunningServer> {
+  setAccessKey(accessKey);
   live.demo = demo;
   live.desktop = desktop ?? null;
   live.update = desktop?.updater ? { version: desktop.updater.version, latest: null, checking: false, checkedAt: null, stage: null, problem: null } : null;

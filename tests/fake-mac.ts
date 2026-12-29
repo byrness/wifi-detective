@@ -7,7 +7,7 @@ import { ROUTER, tempDir } from "./helpers.ts";
 const bin = tempDir();
 export const pings = path.join(bin, "pings.txt");
 const COMMANDS = {
-  // With FAKE_VPN, these addresses go through a VPN
+  // With FAKE_VPN, these addresses go through a VPN. "default" is one that carries everything
   route: `for ip; do :; done; echo "gateway: 192.0.2.1"; case " $FAKE_VPN " in *" $ip "*) echo "interface: utun4";; *) echo "interface: en0";; esac`,
   // FAKE_ARP adds other devices, as "ip=mac ip=mac"
   arp: `echo "? (192.0.2.1) at $FAKE_ROUTER on en0 ifscope [ethernet]"
@@ -27,7 +27,10 @@ i=0; while [ $i -lt 24 ]; do echo "64 bytes from $ip: icmp_seq=$i ttl=64 time=5.
 };
 for (const [name, script] of Object.entries(COMMANDS)) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:/bin`;
-os.networkInterfaces = () => ({ en0: [{ address: "192.0.2.10", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:5e:00:53:10", internal: false, cidr: "192.0.2.10/24" }] });
+os.networkInterfaces = () => ({
+  en0: [{ address: "192.0.2.10", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:5e:00:53:10", internal: false, cidr: "192.0.2.10/24" }],
+  utun4: [{ address: "198.51.100.6", netmask: "255.255.255.255", family: "IPv4", mac: "00:00:00:00:00:00", internal: false, cidr: "198.51.100.6/32" }],
+});
 
 /** Back to an ordinary home network with nothing wrong */
 export function resetMac() {

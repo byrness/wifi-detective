@@ -7,6 +7,7 @@ import { lookAround } from "../scanner/presence.ts";
 import { isRandomizedMac } from "../scanner/util.ts";
 import { describeMovements, presenceDue, type NamedMovement } from "../schedule.ts";
 import { store, type KnownDevice, type Movement } from "../store.ts";
+import { deviceName, UNNAMED } from "../../shared/names.ts";
 import type { NetworkSummary, PresenceNotify } from "../../shared/types.ts";
 
 let last = { networkId: "", attemptedAt: 0 };
@@ -52,12 +53,10 @@ export async function checkPresence(look: typeof lookAround = lookAround) {
 /** What to say about a device: its own setting, or else the network's, which is only for devices you haven't trusted. */
 export const alertsFor = (network: NetworkSummary, k: KnownDevice | undefined): PresenceNotify => (k?.seenHere ? k.notify : null) ?? (k?.trusted ? "off" : network.presence.notify);
 
-/** The best name there is for a device a scan may not have found yet */
+/** Its name, including for a device a scan may not have found yet */
 const nameOf = (mac: string, k: KnownDevice | undefined) => {
-  const name = k?.nickname ?? k?.upnpName ?? k?.hostname;
-  if (name) return name;
-  const vendor = lookupVendor(mac);
-  return vendor ? `${vendor} device` : isRandomizedMac(mac) ? "Unknown device with a private address" : "Unknown device";
+  const name = deviceName({ nickname: k?.nickname ?? null, hostname: k?.hostname ?? null, upnp: { friendlyName: k?.upnpName ?? undefined }, vendor: lookupVendor(mac) });
+  return name === UNNAMED && isRandomizedMac(mac) ? `${UNNAMED} with a private address` : name;
 };
 
 function announce(networkId: string, moved: Movement[]) {

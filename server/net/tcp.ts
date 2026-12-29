@@ -1,4 +1,5 @@
 import net from "node:net";
+import { REPLY_MS, within } from "./within.ts";
 
 /** True if the port accepts a connection within the time limit. */
 export function probe(ip: string, port: number, timeoutMs: number): Promise<boolean> {
@@ -35,10 +36,10 @@ export const RAW_PRINTING_PORTS: ReadonlySet<number> = new Set([9100, 9101, 9102
 
 /**
  * Connect, listen for a greeting, and if the service stays quiet, nudge it with an HTTP request. Raw printing ports are
- * left alone, and give an empty greeting.
+ * left alone, and give an empty greeting. Stops at the deadline, with whatever has arrived by then.
  */
-export function greeting(ip: string, port: number): Promise<Buffer> {
-  if (RAW_PRINTING_PORTS.has(port)) return Promise.resolve(Buffer.alloc(0));
+export function greeting(ip: string, port: number, deadline: AbortSignal): Promise<Buffer> {
+  if (RAW_PRINTING_PORTS.has(port) || deadline.aborted) return Promise.resolve(Buffer.alloc(0));
   return new Promise((resolve) => {
     const sock = new net.Socket();
     let data = Buffer.alloc(0);
@@ -47,6 +48,7 @@ export function greeting(ip: string, port: number): Promise<Buffer> {
       sock.destroy();
       resolve(data);
     };
+    within(deadline, REPLY_MS).addEventListener("abort", finish, { once: true });
     sock.setTimeout(1500);
     sock.on("data", (chunk: Buffer) => {
       data = Buffer.concat([data, chunk]);

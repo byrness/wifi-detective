@@ -1,5 +1,6 @@
 import http from "node:http";
 import https from "node:https";
+import { REPLY_MS, within } from "./within.ts";
 
 /** Far more than any device's description or reply */
 const MAX_REPLY = 256 * 1024;
@@ -39,5 +40,36 @@ export function peek(url: string, timeoutMs: number, name?: string): Promise<{ s
     };
     const req = url.startsWith("https:") ? https.get(url, { ...options, servername: name }, answered) : http.get(url, options, answered);
     req.on("error", reject);
+  });
+}
+
+/**
+ * The start of a device's web page, enough for its title, or null if it didn't answer. Accepts any certificate, because
+ * devices make their own and nothing private is sent. What arrived before the time ran out is still used.
+ */
+export function readPage(ip: string, port: number, secure: boolean, deadline: AbortSignal): Promise<{ server?: string; html: string } | null> {
+  if (deadline.aborted) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const options = { host: ip, port, path: "/", timeout: 2000, signal: within(deadline, REPLY_MS) };
+    let replying = false;
+    const answered = (res: http.IncomingMessage) => {
+      replying = true;
+      const isHtml = String(res.headers["content-type"] ?? "").includes("html");
+      let html = "";
+      const finish = () => resolve({ server: res.headers.server?.toString(), html });
+      res.setEncoding("utf8");
+      res.on("data", (chunk: string) => {
+        html += chunk;
+        if (!isHtml || html.length > 20_000) res.destroy();
+      });
+      res.on("error", finish);
+      res.on("close", finish);
+    };
+    const req = secure ? https.get({ ...options, rejectUnauthorized: false }, answered) : http.get(options, answered);
+    req.on("timeout", () => req.destroy());
+    // Running out of time partway is an error here too, and comes before the reply's own events
+    req.on("error", () => {
+      if (!replying) resolve(null);
+    });
   });
 }

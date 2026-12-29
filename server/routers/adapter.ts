@@ -87,10 +87,12 @@ export interface RouterSignIn {
   port: number;
   /**
    * Signs in once, and returns the headers that later requests need. Throw a SignInError if it doesn't work, marked
-   * final if trying again could lock the person out or can't help.
+   * final if trying again could lock the person out or can't help, and unclear if the router may have signed in anyway.
    */
   open(router: SignInClient, login: RouterLogin): Promise<Record<string, string>>;
-  /** The page that ends the session. The app always asks for it, even after a failure */
+  /** Anything the router expects on every request, for signing out when `open` failed before it could say */
+  headers?: Record<string, string>;
+  /** The page that ends the session. The app always asks for it, unless the router clearly refused to sign in */
   signOutPath: string;
   /** What to do when nothing answers at the secure address, for people to read */
   noSecureAddress: string;

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import net from "node:net";
-import { describe, test } from "node:test";
+import { describe, test, type TestContext } from "node:test";
 import { describePort, tcpInsights } from "../server/scanner/deep.ts";
 import { identify } from "../server/scanner/nmap.ts";
 import type { Outcome } from "../server/net/command.ts";
-import { probe, RAW_PRINTING_PORTS } from "../server/net/tcp.ts";
+import { readPage } from "../server/net/http.ts";
+import { greeting, probe, RAW_PRINTING_PORTS } from "../server/net/tcp.ts";
 import { askAgain, checkGently, sweep } from "../server/scanner/tcp.ts";
 import { ports } from "./helpers.ts";
 
@@ -72,7 +73,7 @@ describe("asking an open port what it is", () => {
 
   test("sends nothing to a raw printing port", async () => {
     const printer = await quietService(RAW_PRINTING_PORTS);
-    const found = await describePort("127.0.0.1", printer.port);
+    const found = await describePort("127.0.0.1", printer.port, AbortSignal.timeout(20_000));
     await printer.close();
     assert.equal(printer.received(), "");
     assert.deepEqual(found, { port: printer.port, service: "JetDirect (printer)", banner: undefined });
@@ -81,16 +82,58 @@ describe("asking an open port what it is", () => {
   test("names every raw printing port without a banner", async () => {
     assert.deepEqual([...RAW_PRINTING_PORTS], [9100, 9101, 9102, 9103, 9104, 9105, 9106, 9107]);
     for (const port of RAW_PRINTING_PORTS) {
-      assert.deepEqual(await describePort("127.0.0.1", port), { port, service: "JetDirect (printer)", banner: undefined });
+      assert.deepEqual(await describePort("127.0.0.1", port, AbortSignal.timeout(20_000)), { port, service: "JetDirect (printer)", banner: undefined });
     }
   });
 
   test("still nudges a quiet service on an ordinary port", async () => {
     const web = await quietService([0]);
-    const found = await describePort("127.0.0.1", web.port);
+    const found = await describePort("127.0.0.1", web.port, AbortSignal.timeout(20_000));
     await web.close();
     assert.match(web.received(), /^GET \/ HTTP\/1\.0\r\n/);
     assert.equal(found.banner, "HTTP · 200 OK · Example");
+  });
+});
+
+describe("a service that sends its reply too slowly to ever finish", () => {
+  const drip = async (t: TestContext, start: string) => {
+    const server = net.createServer((sock) => {
+      sock.write(start);
+      const timer = setInterval(() => sock.write("x"), 100);
+      sock.on("error", () => {}).on("close", () => clearInterval(timer));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    t.after(() => server.close());
+    return (server.address() as net.AddressInfo).port;
+  };
+  const timed = async <T>(work: Promise<T>) => {
+    const from = Date.now();
+    const result = await work;
+    assert.ok(Date.now() - from < 1500, `took ${Date.now() - from} ms`);
+    return result;
+  };
+
+  test("is cut off at the deadline, keeping what it did say", async (t) => {
+    const port = await drip(t, "SSH-2.0-Example");
+    assert.match((await timed(greeting("127.0.0.1", port, AbortSignal.timeout(500)))).toString(), /^SSH-2\.0-Example/);
+  });
+
+  test("the same goes for a web page", async (t) => {
+    const port = await drip(t, "HTTP/1.1 200 OK\r\nServer: Example\r\nContent-Type: text/html\r\n\r\n<title>Camera</title>");
+    const page = await timed(readPage("127.0.0.1", port, false, AbortSignal.timeout(500)));
+    assert.equal(page?.server, "Example");
+    assert.match(page!.html, /<title>Camera<\/title>/);
+  });
+
+  test("and for headers that never end", async (t) => {
+    const port = await drip(t, "HTTP/1.1 200 OK\r\nX-Example: ");
+    assert.equal(await timed(readPage("127.0.0.1", port, false, AbortSignal.timeout(500))), null);
+  });
+
+  test("once a device's time is up, its other ports aren't tried", async (t) => {
+    const port = await drip(t, "x");
+    assert.equal((await greeting("127.0.0.1", port, AbortSignal.abort())).length, 0);
+    assert.equal(await readPage("127.0.0.1", port, false, AbortSignal.abort()), null);
   });
 });
 

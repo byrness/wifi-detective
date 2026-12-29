@@ -5,7 +5,7 @@ import type { AutoScanHours, NetworkSummary, PresenceSettings } from "../../shar
 import type { Row } from "./sql.ts";
 import type { NetworkIdentity } from "./types.ts";
 
-type Connection = Pick<NetworkIdentity, "routerMac" | "cidr">;
+type Connection = Pick<NetworkIdentity, "routerMac" | "cidr"> & { vpn?: true };
 /** The network this Mac is on: null when it's on none, undefined until the server has looked */
 let connection: Connection | null | undefined;
 export const getConnection = () => connection;
@@ -14,11 +14,11 @@ export function setConnection(c: Connection | null) {
 }
 
 /**
- * The saved network this Mac is on now, or null if it's on a network that hasn't been scanned, or none. Until the
+ * The saved network this Mac is on now, or null if it's on a network that hasn't been scanned, behind a VPN, or on none. Until the
  * server has looked, the network of the latest scan.
  */
 export function currentNetworkId(): string | null {
-  if (connection === null) return null;
+  if (connection === null || connection?.vpn) return null;
   if (connection) return findNetwork(connection);
   const r = db().prepare("SELECT network_id FROM scans WHERE kind = 'network' ORDER BY finished_at DESC LIMIT 1").get() as Row | undefined;
   return r ? str(r.network_id) : null;

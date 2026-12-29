@@ -1,6 +1,6 @@
 import { KIND_LABEL, SEVERITY_LABEL } from "../shared/labels.ts";
 import type { Device, Finding, NetworkSummary, NetworkView, ScanResult } from "../shared/types.ts";
-import { label } from "./scanner/analyze.ts";
+import { nameInText } from "../shared/names.ts";
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -21,7 +21,7 @@ interface Names {
   detail: (f: Finding) => string;
 }
 
-const REAL: Names = { device: label, title: (f) => f.title, detail: (f) => f.detail };
+const REAL: Names = { device: nameInText, title: (f) => f.title, detail: (f) => f.detail };
 
 function standIns(scan: ScanResult, network: NetworkSummary): Names {
   const alias = new Map<string, string>();

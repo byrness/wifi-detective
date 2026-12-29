@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { dataDir } from "../db.ts";
+import { dataDir, privateFolder } from "../db.ts";
 import { attr } from "./nmap.ts";
 import { PORTS } from "./ports.ts";
 import { versionFindings } from "./versions.ts";
@@ -13,7 +13,6 @@ import type { ConfirmedAddress } from "./confirmed-address.ts";
  */
 
 const privDir = () => path.join(dataDir(), "privileged");
-const importedDir = () => path.join(privDir(), "imported");
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const IFACE = /^[a-z]+\d+$/;
@@ -23,7 +22,7 @@ export const macToFile = (mac: string) => mac.replace(/:/g, "-");
 export function buildCommand(opts: { nmapPath: string; ip: ConfirmedAddress; mac: string; iface: string }): { command: string; outputPath: string } {
   if (!IPV4.test(opts.ip)) throw new Error("Invalid IP address");
   if (!IFACE.test(opts.iface)) throw new Error("Invalid interface name");
-  fs.mkdirSync(privDir(), { recursive: true });
+  privateFolder(privDir());
   const outputPath = path.join(privDir(), `${macToFile(opts.mac)}.xml`);
   const args = [
     "-sS", // SYN scan of TCP
@@ -51,7 +50,7 @@ export const NETWORK_CHECK_KEY = "network";
  */
 export function buildNetworkCheckCommand(opts: { nmapPath: string; iface: string }): { command: string; outputPath: string } {
   if (!IFACE.test(opts.iface)) throw new Error("Invalid interface name");
-  fs.mkdirSync(privDir(), { recursive: true });
+  privateFolder(privDir());
   const outputPath = path.join(privDir(), `${NETWORK_CHECK_KEY}.xml`);
   const command = `sudo ${shellQuote(opts.nmapPath)} --script broadcast-dhcp-discover -e ${opts.iface} -oX ${shellQuote(outputPath)}`;
   return { command, outputPath };
@@ -244,9 +243,15 @@ export function pendingResultFiles(macs: string[]): { mac: string; xml: string; 
   return out;
 }
 
-/** Move an imported file aside (works even though sudo made root its owner: only the folder's permissions matter). */
-export function archiveResultFile(file: string, suffix = "") {
-  fs.mkdirSync(importedDir(), { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  fs.renameSync(file, path.join(importedDir(), `${path.basename(file, ".xml")}-${stamp}${suffix}.xml`));
+/** Once imported, everything the app uses is in the database. Works even though sudo made root the file's owner: only the folder's permissions matter. */
+export const deleteResultFile = (file: string) => fs.rmSync(file, { force: true });
+
+/**
+ * Deletes every result file, apart from those of commands still waiting. Older versions kept each one they imported, and
+ * those don't say which network they're from.
+ */
+export function deleteResultFiles(waiting: string[]) {
+  if (!fs.existsSync(privDir())) return;
+  const keep = new Set(waiting.map((file) => path.basename(file)));
+  for (const name of fs.readdirSync(privDir())) if (!keep.has(name)) fs.rmSync(path.join(privDir(), name), { recursive: true, force: true });
 }

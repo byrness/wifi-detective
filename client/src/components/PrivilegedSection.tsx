@@ -10,6 +10,7 @@ export function PrivilegedSection({
   request,
   result,
   onGoToDhcp,
+  problem,
   elsewhere,
   listed,
 }: {
@@ -19,6 +20,8 @@ export function PrivilegedSection({
   request: PrivilegedRequest | null;
   result: PrivilegedScanResult | null;
   onGoToDhcp: () => void;
+  /** Why the last command's result couldn't be used */
+  problem: string | null;
   /** The network to join to reach this device, when this Mac isn't on it */
   elsewhere?: string;
 }) {
@@ -54,11 +57,14 @@ export function PrivilegedSection({
           </p>
         </div>
       )}
-      {err && <ErrorText>{err}</ErrorText>}
+      {(err ?? (!request && problem)) && <ErrorText>{err ?? problem}</ErrorText>}
       {request && (
         <PendingCommand
           request={request}
-          onCancel={() => cancelPrivilegedScan(d.mac)}
+          onCancel={() => {
+            setErr(null);
+            cancelPrivilegedScan(d.mac).catch((e: Error) => setErr(e.message));
+          }}
           note="You can close this panel. Results are imported automatically when nmap finishes."
         />
       )}

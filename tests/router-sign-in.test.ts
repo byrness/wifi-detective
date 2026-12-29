@@ -52,6 +52,7 @@ before(async () => {
       if (req.url === "/login.cgi") {
         const given = Buffer.from(new URLSearchParams(body).get("login_authorization") ?? "", "base64").toString();
         const right = given === `${login.username}:${login.password}` && req.headers["user-agent"]?.startsWith("asusrouter-");
+        if (loginReply === "hang") return;
         return res.end(loginReply || (right ? JSON.stringify({ asus_token: TOKEN }) : `{"error_status":"3"}`));
       }
       const signedIn = req.headers.cookie === `asus_token=${TOKEN}`;
@@ -140,11 +141,26 @@ test("a wrong password isn't saved, and one that stops working is only tried onc
 test("a reply that isn't understood stops it too, but a busy router doesn't", async () => {
   await signIn();
   loginReply = `{"error_status":"9"}`;
+  asked = [];
   assert.equal((await read())?.estimate, true);
+  assert.deepEqual(sent(), ["POST /login.cgi"], "it said no, so there's no session to end");
   assert.equal(routerLogins.status(NET).problem, null);
   loginReply = "<html>Sign in</html>";
+  asked = [];
   await read();
+  assert.deepEqual(sent(), ["POST /login.cgi", "GET /Logout.asp"], "it may have signed in, so it signs out");
   assert.ok(routerLogins.status(NET).problem);
+});
+
+test("a router that signs in but never says so is signed out of", async () => {
+  await signIn();
+  loginReply = "hang";
+  asked = [];
+  const d = await readRouter("127.0.0.1", { port, securePort, limitMs: 1500, logins });
+  assert.equal(d?.estimate, true);
+  // The reading stops waiting at its limit, and the sign-out follows just after
+  for (let i = 0; i < 40 && sent().length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(sent(), ["POST /login.cgi", "GET /Logout.asp"]);
 });
 
 test("nothing is sent to a router with another certificate", async () => {

@@ -1,6 +1,7 @@
-import type { AppState, Device, ScanProgress, ScanResult } from "../../../shared/types.ts";
+import { X } from "lucide-react";
+import type { AppState, Device, Problem, ScanProgress, ScanResult } from "../../../shared/types.ts";
 import { deviceName, timeAgo } from "../format.ts";
-import { Button, ErrorText, Progress, cx, muted, rule, strong } from "./ui.tsx";
+import { Button, IconButton, Progress, cx, muted, rule, strong } from "./ui.tsx";
 
 const PANEL = "rounded-2xl bg-slate-900 p-5 ring-1 ring-white/10 sm:p-6 dark:bg-slate-950/50";
 
@@ -12,7 +13,6 @@ interface Status {
   healthTest: AppState["healthTest"];
   connected: boolean;
   progress: ScanProgress | null;
-  error: string | null;
   onScan: () => void;
   /** The results shown are of a network this Mac isn't on now */
   elsewhere?: boolean;
@@ -35,9 +35,26 @@ function ScanAction({ scan, scanning, busy, connected, progress, onScan, onDark,
   );
 }
 
+const PROBLEM: Record<Problem["kind"], string> = { scan: "The scan didn’t finish", "deep-scan": "The deep scan didn’t finish", command: "About your Terminal command" };
+
+/** Something that went wrong in the background, shown on every page until it's dismissed or a new scan starts. */
+export function ProblemNotice({ problem, onDismiss }: { problem: Problem; onDismiss: () => void }) {
+  return (
+    <div role="alert" className="mb-6 flex items-start gap-4 rounded-lg bg-red-50 px-4 py-3 leading-6 text-red-900 dark:bg-red-950/40 dark:text-red-200">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{PROBLEM[problem.kind]}</p>
+        <p className="break-words">{problem.message}</p>
+      </div>
+      <IconButton onClick={onDismiss} aria-label="Dismiss">
+        <X size={18} />
+      </IconButton>
+    </div>
+  );
+}
+
 /** The score and scan button, kept in reach on the views a scan updates. */
 export function StatusBar(status: Status & { scan: ScanResult }) {
-  const { scan, scanning, blocked, error } = status;
+  const { scan, scanning, blocked } = status;
   return (
     <div className={cx("mb-8 border-b pb-6", rule)}>
       {blocked && !scanning && <BlockedNotice hasResults />}
@@ -51,11 +68,6 @@ export function StatusBar(status: Status & { scan: ScanResult }) {
           <ScanAction {...status} />
         </div>
       </div>
-      {error && (
-        <div className="mt-3">
-          <ErrorText>The scan failed: {error}</ErrorText>
-        </div>
-      )}
     </div>
   );
 }
@@ -73,26 +85,19 @@ export function Summary({
   /** Heading and text when there's no scan to show */
   empty?: [string, string];
 }) {
-  const { scan, scanning, blocked, error } = status;
+  const { scan, scanning, blocked } = status;
   const count = (test: (d: Device) => boolean) => scan?.devices.filter(test).length ?? 0;
   const untrusted = count((d) => !d.trusted);
   const arrivals = count((d) => d.isNew) + (scan?.offlineDevices.filter((d) => d.isNew).length ?? 0);
-  const failure = error && (
-    <p role="alert" className="mt-3 text-red-400">
-      The scan failed: {error}
-    </p>
-  );
 
   return (
     <>
-      <h1 className="sr-only">Network overview</h1>
       {blocked && !scanning && <BlockedNotice hasResults={!!scan} />}
       {!scan ? (
         <div className={cx(PANEL, "max-w-2xl")}>
           <h2 className="font-display text-xl tracking-tight text-white">{empty[0]}</h2>
           <p className="mt-2 mb-6 leading-6 text-slate-400">{empty[1]}</p>
           <ScanAction {...status} onDark />
-          {failure}
         </div>
       ) : (
         <div className="space-y-6">
@@ -103,7 +108,6 @@ export function Summary({
                 <h2 className="font-display text-xl tracking-tight text-white sm:text-2xl">{scoreLabel(scan.score)}</h2>
                 <p className="mt-1 mb-4 text-slate-400">{lastScan(status)}</p>
                 <ScanAction {...status} onDark />
-                {failure}
               </div>
             </div>
             <dl className="grid grid-cols-2 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-4">

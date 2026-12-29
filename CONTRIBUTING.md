@@ -37,7 +37,7 @@ pnpm install
 pnpm dev
 ```
 
-The dashboard opens at http://127.0.0.1:5173. If scans are blocked, turn on your terminal app or `node` under **System Settings > Privacy & Security > Local Network**.
+Open the dashboard with the link it prints, which is at http://127.0.0.1:5173 and lets your browser in. You only need it once in each browser. If scans are blocked, turn on your terminal app or `node` under **System Settings > Privacy & Security > Local Network**.
 
 pnpm refuses packages published in the last day, as protection against tampered releases. If an install fails for that reason, wait rather than turning the check off.
 
@@ -171,7 +171,7 @@ Rules for adapters:
 These protect the people who use the app, so changes that break them won't be merged:
 
 - **Never run as root.** If a check needs `sudo`, give the user a command to run themselves.
-- **Listen on `127.0.0.1` only,** and keep the `Host` and `Origin` header checks. An action must never be a `GET` request, because those aren't checked for `Origin`.
+- **Listen on `127.0.0.1` only,** and keep the `Host` and `Origin` header checks. An action must never be a `GET` request, because those aren't checked for `Origin`. Everything under `/api` also needs the access key (`server/access-key.ts`).
 - **Keep scan data on the computer.** Don't add internet requests, analytics or online lookups without discussing it in an issue first.
 - **Reach the network through `server/net/`,** so every request has a time limit and every command stops with the app. The linter checks this. If a rule is ever loosened, `tests/lint.test.ts` fails.
 - **Look, don't attack.** No password guessing, exploits or tests that could disrupt a device.

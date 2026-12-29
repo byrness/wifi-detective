@@ -82,6 +82,21 @@ async function publicIp(): Promise<string | null> {
   }
 }
 
+/** Interfaces that carry traffic to somewhere else, such as a VPN's. The devices around this Mac aren't on them. */
+export const isTunnel = (iface: string) => /^(utun|ipsec|ppp|gif|stf)\d/.test(iface);
+
+export class VpnError extends Error {
+  constructor() {
+    super("A VPN is carrying this Mac’s traffic, so the scan couldn’t reach the devices on your network. Turn the VPN off, then scan again.");
+  }
+}
+
+/** Throws if there's nothing here a scan could check, because it would then look as if nothing were wrong. */
+export function requireScannable(net: Pick<NetworkInfo, "interface" | "cidr" | "ip">) {
+  if (isTunnel(net.interface)) throw new VpnError();
+  if (!hostsToScan(net).length) throw new Error("This network has no room for other devices, so there’s nothing to check.");
+}
+
 export type LocalNetwork = Awaited<ReturnType<typeof localNetwork>>;
 
 /** The interface, address and range this Mac is using, and its router's address. Quick, and needs no permission. */

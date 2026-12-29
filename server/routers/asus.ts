@@ -20,6 +20,7 @@ export const asus: RouterAdapter = {
   signIn: {
     models: /^ASUS /,
     port: 8443,
+    headers: APP,
     signOutPath: "/Logout.asp",
     noSecureAddress:
       "The router’s secure address didn’t answer, so your password wasn’t sent. On the router’s own page, look under Administration › System and set the authentication method to HTTPS or BOTH, with port 8443.",
@@ -42,7 +43,7 @@ export const asus: RouterAdapter = {
           throw new SignInError("The router wants a new password to be set first, on its own page.", { final: true });
         default:
           // Not trying again on its own, because an answer that isn't understood may still count as a wrong password
-          throw new SignInError("The router answered in a way this app doesn’t understand, so it won’t try again by itself.", { final: true });
+          throw new SignInError("The router answered in a way this app doesn’t understand, so it won’t try again by itself.", { final: true, unclear: true });
       }
     },
   },

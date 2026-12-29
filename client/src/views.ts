@@ -70,6 +70,7 @@ const SECTIONS: Partial<Record<View, [id: string, label: string][]>> = {
     ["networks", "Networks"],
     ["auto-scan", "Automatic scans"],
     ["presence", "Who’s here"],
+    ["scan-time", "Scan time limit"],
     ["signal-checks", "Wi-Fi signal"],
     ["data-usage-checks", "Data usage"],
     ["router-details", "Router details"],

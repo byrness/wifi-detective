@@ -286,7 +286,7 @@ function printerDeepScan(): DeepScanResult {
 }
 
 try {
-  const server = await startServer({ port, dataDir, distDir: path.join(root, "dist"), demo: true });
+  const server = await startServer({ port, dataDir, accessKey: null, distDir: path.join(root, "dist"), demo: true });
   const days = [9, 8, 7, 6, 5, 3, 2, 0.08];
   for (const [i, d] of [10, 9].entries()) record(UPSTAIRS, i, at(d), "198.51.100", UPSTAIRS_ROUTER, "Mesh point", "Example Upstairs");
   for (const [i, d] of days.entries()) record(HOME, i, at(d), "192.0.2", HOME_ROUTER, "Home router", "Example Home");

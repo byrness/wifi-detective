@@ -14,7 +14,8 @@ Only the latest release gets fixes.
 
 ## What counts
 
-- Another device or a website being able to reach the app, start scans or read results
+- Another device, a website or another account on your Mac being able to reach the app, start scans or read results
+- Another program using the app's server without its key. A program that can already read your files can read the scans directly, so that alone doesn't count
 - Saved router passwords being exposed, or sent anywhere but the router
 - A device on the network making the app run code or show misleading results
 - Scan data leaving your Mac in a way the README doesn't describe

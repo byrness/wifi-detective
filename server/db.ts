@@ -16,6 +16,31 @@ export function dataDir(): string {
   return dir;
 }
 
+/** Makes a folder only this account can open. Scan data is a map of someone's home */
+export function privateFolder(folder: string) {
+  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  fs.chmodSync(folder, 0o700); // one made by an older version was open to other accounts
+}
+
+/** The same for the database, and the copies older versions left beside it. SQLite gives its other files the same access. */
+function privateFiles() {
+  for (const name of fs.readdirSync(dataDir())) if (/^(wifi-detective|state)\..*(db|db-wal|db-shm|json|migrated)$/.test(name)) fs.chmodSync(path.join(dataDir(), name), 0o600);
+  for (const name of ["backups", "privileged"]) if (fs.existsSync(path.join(dataDir(), name))) privateFolder(path.join(dataDir(), name));
+}
+
+const backupFolder = () => path.join(dataDir(), "backups");
+const backupsIn = (folder: string) => (fs.existsSync(folder) ? fs.readdirSync(folder).filter((f) => /^\d{4}-.*-v\d+\.db$/.test(f)).sort() : []); // names start with the date
+
+/**
+ * Makes sure what was deleted can't be read from the files any more. SQLite only marks the space as free, and the copies
+ * made before upgrades, and of the store used before SQLite, still hold everything.
+ */
+export function eraseDeleted() {
+  for (const name of backupsIn(backupFolder())) fs.rmSync(path.join(backupFolder(), name), { force: true });
+  fs.rmSync(path.join(dataDir(), "state.json.migrated"), { force: true });
+  getDb().exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
+}
+
 /**
  * Schema migrations, applied in order. PRAGMA user_version records how many have run.
  * Never edit a released migration — append a new one.
@@ -362,12 +387,13 @@ let db: DatabaseSync | null = null;
 export function getDb(): DatabaseSync {
   if (db) return db;
   if (closed) throw new Error("The database is closed"); // e.g. a scan finishing while the app quits
-  fs.mkdirSync(dataDir(), { recursive: true });
+  fs.mkdirSync(dataDir(), { recursive: true, mode: 0o700 });
   const opened = new DatabaseSync(path.join(dataDir(), "wifi-detective.db"));
   try {
     const version = schemaVersion(opened);
     if (version > MIGRATIONS.length) throw new DatabaseTooNewError();
-    opened.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
+    opened.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA busy_timeout = 3000;");
+    privateFiles();
     if (version > 0 && version < MIGRATIONS.length) upgradeWithBackup(opened, version);
     else migrate(opened);
   } catch (e) {
@@ -382,8 +408,8 @@ const schemaVersion = (d: DatabaseSync) => Number((d.prepare("PRAGMA user_versio
 
 /** Saves a complete copy before the structure changes, and keeps the newest few. If the copy fails, nothing is upgraded. */
 function upgradeWithBackup(d: DatabaseSync, version: number) {
-  const folder = path.join(dataDir(), "backups");
-  fs.mkdirSync(folder, { recursive: true });
+  const folder = backupFolder();
+  privateFolder(folder);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const backup = path.join(folder, `${stamp}-v${version}.db`);
   d.prepare("VACUUM INTO ?").run(backup);
@@ -394,8 +420,7 @@ function upgradeWithBackup(d: DatabaseSync, version: number) {
     if (schemaVersion(d) === version) fs.rmSync(backup);
     throw e;
   }
-  const backups = fs.readdirSync(folder).filter((f) => /^\d{4}-.*-v\d+\.db$/.test(f)).sort(); // names start with the date
-  for (const old of backups.slice(0, -KEEP_BACKUPS)) fs.rmSync(path.join(folder, old));
+  for (const old of backupsIn(folder).slice(0, -KEEP_BACKUPS)) fs.rmSync(path.join(folder, old));
 }
 
 export function closeDb() {

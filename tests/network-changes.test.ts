@@ -46,7 +46,7 @@ const DHCP = `<prescript><script id="broadcast-dhcp-discover" output="&#xa;  Res
 before(async () => {
   resetMac();
   dir = tempDir();
-  server = await startServer({ port: 0, dataDir: dir, distDir: `${dir}/none` });
+  server = await startServer({ port: 0, accessKey: null, dataDir: dir, distDir: `${dir}/none` });
   away = scanned(OTHER_ROUTER);
   home = scanned(ROUTER);
 });

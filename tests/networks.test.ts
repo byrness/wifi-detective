@@ -74,8 +74,8 @@ test("networks", async (t) => {
     assert.deepEqual(store.history.map((h) => h.id), [s.id]);
     assert.equal(store.dhcp.latest, null, "the other network's DHCP check doesn't apply here");
     assert.deepEqual(store.deepResults, {});
-    // The printer is known from home, but this network has never seen it
-    assert.ok(s.devices.every((d) => d.isNew));
+    // Everything on a first scan was there from the start, so none of it stands out as a newcomer
+    assert.ok(s.devices.every((d) => !d.isNew));
   });
 
   await t.test("the other network's results are still there to look at", () => {
@@ -159,7 +159,8 @@ test("networks", async (t) => {
     assert.ok(store.forgetNetwork(before.networkId));
     const again = scan(UPSTAIRS, [OTHER_ROUTER, PRINTER, PHONE]);
     assert.notEqual(again.networkId, before.networkId);
-    assert.ok(again.devices.every((d) => d.isNew), "every device is new to it again");
+    assert.ok(again.devices.every((d) => !d.isNew), "a first scan has no newcomers");
+    assert.ok(again.devices.every((d) => d.firstSeen === again.finishedAt), "every device is first seen now");
     assert.deepEqual(store.history.map((h) => h.id), [again.id]);
     const net = store.networks.find((x) => x.id === again.networkId)!;
     assert.deepEqual([net.nameSource, net.scanCount], ["router", 1]);

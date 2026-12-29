@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil, X } from "lucide-react";
 import { PRESENCE_NOTIFY } from "../../../shared/types.ts";
-import type { PresenceNotify, PresenceSettings, DeepScanResult, DeepScanStatus, Device, DeviceKind, Finding, PrivilegedRequest, PrivilegedScanResult, ToolStatus } from "../../../shared/types.ts";
+import type { PresenceNotify, PresenceSettings, DeepScanResult, DeepScanStatus, Device, DeviceKind, Finding, PrivilegedRequest, PrivilegedScanResult, Problem, ToolStatus } from "../../../shared/types.ts";
 import { updateDevice, type DevicePatch } from "../api.ts";
 import { NOTIFY_LABEL, deviceName, timeAgo } from "../format.ts";
 import { linkText } from "../../../shared/signal.ts";
@@ -16,6 +16,7 @@ export function DeviceDrawer({
   device: d,
   findings,
   accepted,
+  problem,
   scanId,
   deepStatus,
   deepResult,
@@ -32,6 +33,8 @@ export function DeviceDrawer({
   device: Device;
   findings: Finding[];
   accepted: Finding[];
+  /** What went wrong with a scan of this device. The page behind says so too, but this panel covers it */
+  problem: Problem | null;
   /** The scan being shown, so the timeline follows new ones */
   scanId: string;
   deepStatus: DeepScanStatus | null;
@@ -115,7 +118,7 @@ export function DeviceDrawer({
     <dialog
       ref={dialog}
       role="dialog"
-      aria-labelledby="device-name"
+      aria-label={deviceName(d)}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -155,7 +158,7 @@ export function DeviceDrawer({
             </form>
           ) : (
             <div className="flex items-center gap-2">
-              <h2 id="device-name" className={cx("font-display text-xl tracking-tight break-words", strong)}>
+              <h2 className={cx("font-display text-xl tracking-tight break-words", strong)}>
                 {deviceName(d)}
               </h2>
               <IconButton onClick={() => setEditing(true)} aria-label="Rename device">
@@ -229,7 +232,7 @@ export function DeviceDrawer({
 
       <TimelineSection device={d} networkId={networkId} scanId={scanId} />
 
-      {!d.isSelf && <DeepScanSection device={d} listed={listed} status={deepStatus} result={deepResult} busy={busy} tools={tools} elsewhere={elsewhere} />}
+      {!d.isSelf && <DeepScanSection problem={problem?.kind === "deep-scan" ? problem.message : null} device={d} listed={listed} status={deepStatus} result={deepResult} busy={busy} tools={tools} elsewhere={elsewhere} />}
       {!d.isSelf && tools.nmap.installed && (
         <PrivilegedSection
           device={d}
@@ -237,6 +240,7 @@ export function DeviceDrawer({
           request={privRequest}
           result={privResult}
           onGoToDhcp={onGoToDhcp}
+          problem={problem?.kind === "command" ? problem.message : null}
           elsewhere={elsewhere}
         />
       )}

@@ -272,8 +272,8 @@ export interface DeviceTimeline {
   visits: Visit[];
 }
 
-/** known: on a saved network. new: on a network not scanned yet. offline: on none. checking: not looked yet */
-export type ConnectionStatus = "known" | "new" | "offline" | "checking";
+/** known: on a saved network. new: on a network not scanned yet. offline: on none. vpn: a VPN hides it. checking: not looked yet */
+export type ConnectionStatus = "known" | "new" | "offline" | "vpn" | "checking";
 
 /** Whether trust and nicknames apply on every network, or are set for each one */
 export type TrustScope = "shared" | "network";
@@ -286,12 +286,26 @@ export type SignalMinutes = (typeof SIGNAL_MINUTES)[number];
 export const USAGE_MINUTES = [0, 15, 30, 60, 360, 1440] as const;
 export type UsageMinutes = (typeof USAGE_MINUTES)[number];
 
+/** The longest a scan listens to what one device says about its open ports, in seconds */
+export const DEVICE_SECONDS = [10, 30, 60, 120] as const;
+export type DeviceSeconds = (typeof DEVICE_SECONDS)[number];
+
+/** Something that went wrong in the background, for the dashboard to show */
+export interface Problem {
+  /** What failed. A command is one the person ran in Terminal */
+  kind: "scan" | "deep-scan" | "command";
+  message: string;
+  /** The device it was about, if it was about one */
+  mac?: string;
+}
+
 export interface Settings {
   trustScope: TrustScope;
   /** Read the Wi-Fi network name, which needs Location access in the Mac app */
   wifiNames: boolean;
   signalMinutes: SignalMinutes;
   usageMinutes: UsageMinutes;
+  deviceSeconds: DeviceSeconds;
   /** Read how devices are connected from routers that list it, during scans */
   routerDetails: boolean;
   /** Mac app only: show a notification when a scan finds something new */

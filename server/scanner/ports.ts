@@ -1,7 +1,4 @@
-// oxlint-disable-next-line no-restricted-imports -- accepts any certificate, so it stays in this one function
-import http from "node:http";
-// oxlint-disable-next-line no-restricted-imports -- as above
-import https from "node:https";
+import { readPage } from "../net/http.ts";
 import { probe } from "../net/tcp.ts";
 import { mapLimit } from "./util.ts";
 import type { OpenPort } from "../../shared/types.ts";
@@ -43,37 +40,17 @@ export const PORTS: Record<number, string> = {
   62078: "iPhone sync (lockdownd)",
 };
 
-/** Grab the Server header / page title from a web port to help identify the device. */
-function httpBanner(ip: string, port: number): Promise<string | undefined> {
-  const secure = port === 443 || port === 8443;
-  return new Promise((resolve) => {
-    const req = (secure ? https : http).get(
-      // Local devices use self-signed certs; we only read a banner, never send data.
-      { host: ip, port, path: "/", timeout: 2000, rejectUnauthorized: false },
-      (res) => {
-        const server = res.headers.server;
-        const isHtml = String(res.headers["content-type"] ?? "").includes("html");
-        let body = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk: string) => {
-          body += chunk;
-          if (!isHtml || body.length > 20_000) res.destroy();
-        });
-        const finish = () => {
-          const title = body.match(/<title[^>]*>([^<]{1,80})<\/title>/i)?.[1]?.trim();
-          resolve([title, server].filter(Boolean).join(" · ") || undefined);
-        };
-        res.on("end", finish);
-        res.on("close", finish);
-      },
-    );
-    req.on("timeout", () => req.destroy());
-    req.on("error", () => resolve(undefined));
-  });
+/** The server software and page title from a web port, to help identify the device. */
+async function httpBanner(ip: string, port: number, deadline: AbortSignal): Promise<string | undefined> {
+  const page = await readPage(ip, port, port === 443 || port === 8443, deadline);
+  const title = page?.html.match(/<title[^>]*>([^<]{1,80})<\/title>/i)?.[1]?.trim();
+  return [title, page?.server].filter(Boolean).join(" · ") || undefined;
 }
 
+/** `deviceSeconds`: the longest to spend reading one device's web pages, however slowly it sends them. */
 export async function scanPorts(
   ips: string[],
+  deviceSeconds: number,
   onProgress: (done: number, total: number) => void,
 ): Promise<Map<string, OpenPort[]>> {
   const ports = Object.keys(PORTS).map(Number);
@@ -93,8 +70,12 @@ export async function scanPorts(
   const webJobs = [...result].flatMap(([ip, open]) =>
     open.filter((p) => [80, 443, 8000, 8080, 8443, 8888, 5000].includes(p.port)).map((p) => ({ ip, p })),
   );
+  // Each device's time starts with its first page, because pages wait for a turn
+  const deadlines = new Map<string, AbortSignal>();
   await mapLimit(webJobs, 16, async ({ ip, p }) => {
-    p.banner = await httpBanner(ip, p.port);
+    let deadline = deadlines.get(ip);
+    if (!deadline) deadlines.set(ip, (deadline = AbortSignal.timeout(deviceSeconds * 1000)));
+    p.banner = await httpBanner(ip, p.port, deadline);
   });
 
   for (const open of result.values()) open.sort((a, b) => a.port - b.port);
