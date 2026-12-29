@@ -1,4 +1,4 @@
-import { localNetwork } from "./network.ts";
+import { isTunnel, localNetwork } from "./network.ts";
 import { readArpTable } from "./discovery.ts";
 import { run, startCommand, type Started } from "../net/command.ts";
 
@@ -6,6 +6,8 @@ import { run, startCommand, type Started } from "../net/command.ts";
 export interface Connection {
   routerMac: string | null;
   cidr: string;
+  /** A VPN carries this Mac's traffic, so the network around it can't be seen */
+  vpn?: true;
 }
 
 /**
@@ -15,6 +17,7 @@ export interface Connection {
 export async function readConnection(): Promise<Connection | null | undefined> {
   const net = await localNetwork().catch(() => null);
   if (!net) return null;
+  if (isTunnel(net.interface)) return { routerMac: null, cidr: net.cidr, vpn: true };
   if (!net.gateway) return { routerMac: null, cidr: net.cidr };
   const router = async () => (await readArpTable(net.interface).catch(() => [])).find((e) => e.ip === net.gateway)?.mac;
   let mac = await router();
@@ -27,7 +30,7 @@ export async function readConnection(): Promise<Connection | null | undefined> {
 }
 
 export const sameConnection = (a: Connection | null | undefined, b: Connection | null | undefined) =>
-  a === b || (!!a && !!b && a.routerMac === b.routerMac && a.cidr === b.cidr);
+  a === b || (!!a && !!b && a.routerMac === b.routerMac && a.cidr === b.cidr && a.vpn === b.vpn);
 
 /** Keys macOS updates when the Mac's network changes: the main route and router, and each interface's address. */
 const SCUTIL_COMMANDS = ["n.add State:/Network/Global/IPv4", "n.add State:/Network/Interface/[^/]+/IPv4 pattern", "n.watch", ""].join("\n");

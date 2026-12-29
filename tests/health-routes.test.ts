@@ -39,7 +39,7 @@ before(async () => {
   await new Promise<void>((ready) => second.listen(0, "127.0.0.1", ready));
   process.env.FAKE_ROUTER = ROUTER;
   const dir = tempDir();
-  server = await startServer({ port: 0, dataDir: dir, distDir: `${dir}/none` });
+  server = await startServer({ port: 0, accessKey: null, dataDir: dir, distDir: `${dir}/none` });
 });
 after(() => {
   server.close();

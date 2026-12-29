@@ -1,5 +1,6 @@
 import path from "node:path";
 import { app, autoUpdater, BrowserWindow, dialog, nativeTheme, Notification, safeStorage, session, shell } from "electron";
+import { KEY_HEADER, newKey } from "../server/access-key.ts";
 import { startServer, type RunningServer } from "../server/app.ts";
 import type { Vault } from "../server/router-logins.ts";
 import type { News } from "../server/schedule.ts";
@@ -136,10 +137,12 @@ const vault: Vault = {
 const WIFI_HELPER = "Wi-Fi Detective Network Name.app";
 
 async function start() {
+  const accessKey = newKey();
   server = await startServer({
     port: PORT,
     anyPortIfBusy: true,
     dataDir: path.join(app.getPath("userData"), "data"),
+    accessKey,
     distDir: path.join(app.getAppPath(), "dist"),
     wifiHelper: app.isPackaged
       ? path.join(process.resourcesPath, "..", "Helpers", WIFI_HELPER)
@@ -148,6 +151,11 @@ async function start() {
   });
   onState(server.state());
   setMenu({ scan: () => server?.startScan(), checkForUpdates: app.isPackaged ? () => void checkForUpdates() : undefined });
+  // Added here rather than given to the page, so nothing on the page can read it, and it's only ever sent to our own server
+  const { url } = server;
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1/*"] }, ({ url: target, requestHeaders }, send) =>
+    send({ requestHeaders: new URL(target).origin === url ? { ...requestHeaders, [KEY_HEADER]: accessKey } : requestHeaders }),
+  );
   // The dashboard only ever needs to copy commands
   const allowed = (permission: string) => permission === "clipboard-sanitized-write";
   session.defaultSession.setPermissionRequestHandler((_wc, permission, allow) => allow(allowed(permission)));

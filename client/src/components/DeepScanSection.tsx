@@ -20,6 +20,7 @@ export function DeepScanSection({
   result,
   busy,
   tools,
+  problem,
   elsewhere,
   listed,
 }: {
@@ -30,6 +31,8 @@ export function DeepScanSection({
   result: DeepScanResult | null;
   busy: boolean;
   tools: ToolStatus;
+  /** Why the last one of this device failed */
+  problem: string | null;
   /** The network to join to reach this device, when this Mac isn't on it */
   elsewhere?: string;
 }) {
@@ -71,7 +74,7 @@ export function DeepScanSection({
           </p>
         )
       )}
-      {err && <ErrorText>{err}</ErrorText>}
+      {(err ?? problem) && !running && <ErrorText>{err ?? problem}</ErrorText>}
       {unreachable && !running && <p className="leading-6">{unreachable}</p>}
       {!running && !unreachable && <NmapNotice tools={tools} />}
       {result && !running && <Results d={d} r={result} listed={listed} />}

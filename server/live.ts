@@ -6,7 +6,7 @@ import { wifiNameStatus } from "./scanner/wifi-name.ts";
 import type { News } from "./schedule.ts";
 import { store } from "./store.ts";
 import type { Updater } from "./updates.ts";
-import type { AppState, DeepScanStatus, ScanProgress, UpdateStatus } from "../shared/types.ts";
+import type { AppState, DeepScanStatus, Problem, ScanProgress, UpdateStatus } from "../shared/types.ts";
 
 export interface DesktopHooks {
   onState: (state: AppState) => void;
@@ -45,6 +45,9 @@ export function broadcast(event: string, data: unknown) {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const c of clients) c.write(msg);
 }
+
+/** Shows something that went wrong in every open dashboard. */
+export const reportProblem = (problem: Problem) => broadcast("problem", problem);
 
 /** Tells every open dashboard, and the Mac app's menu bar item, that something changed. */
 export function publishState() {

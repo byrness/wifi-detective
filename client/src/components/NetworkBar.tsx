@@ -5,6 +5,7 @@ import { cx, linkCls, muted, rule, strong } from "./ui.tsx";
 const NOT_SAVED: Partial<Record<ConnectionStatus, string>> = {
   new: "Connected network (not scanned yet)",
   offline: "Not connected",
+  vpn: "Hidden by a VPN",
   checking: "Checking…",
 };
 
@@ -62,10 +63,12 @@ export function NetworkBar({
         <p role="status" className="mt-3 rounded-lg bg-amber-50 px-4 py-3 leading-6 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
           {connection === "offline"
             ? "You’re looking at an earlier scan. This Mac isn’t connected to a network now."
-            : `You’re looking at an earlier scan of a network this Mac isn’t on now. Scans can only check the network you’re connected to${
+            : connection === "vpn"
+              ? "You’re looking at an earlier scan. A VPN is carrying this Mac’s traffic, so turn it off to scan."
+              : `You’re looking at an earlier scan of a network this Mac isn’t on now. Scans can only check the network you’re connected to${
                 connectedName ? `, ${connectedName}` : ", which hasn’t been scanned yet"
               }.`}{" "}
-          {connection !== "offline" && (
+          {connection !== "offline" && connection !== "vpn" && (
             <button type="button" className="font-medium underline" onClick={() => onShow(null)}>
               Show {connectedName ?? "the connected network"}
             </button>

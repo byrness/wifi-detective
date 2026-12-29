@@ -5,12 +5,12 @@ import { askAgain, checkGently, sweep } from "./tcp.ts";
 import { mapLimit } from "./util.ts";
 import type { ConfirmedAddress } from "./confirmed-address.ts";
 import { PORTS } from "./ports.ts";
-import { label } from "./analyze.ts";
 import { lookupVendor } from "./discovery.ts";
 import { nmapServices, applyNmap } from "./nmap.ts";
 import { versionFindings } from "./versions.ts";
 import { mdnsUnicast, netbios, snmpPublic, ssdpUnicast, guessOs } from "./probes.ts";
 import { onvifUnicast } from "../net/onvif.ts";
+import { nameInText } from "../../shared/names.ts";
 import type { DeepScanResult, Device, Finding, Insight, OpenPort, PingStats, ScanProgress, UdpService } from "../../shared/types.ts";
 
 type Report = (p: ScanProgress) => void;
@@ -60,8 +60,8 @@ function describeBanner(buf: Buffer): string | undefined {
 }
 
 /** What an open port is, and what it says about itself. */
-export async function describePort(ip: string, port: number): Promise<OpenPort> {
-  return { port, service: PORTS[port] ?? guessService(port), banner: describeBanner(await greeting(ip, port)) };
+export async function describePort(ip: string, port: number, deadline: AbortSignal): Promise<OpenPort> {
+  return { port, service: PORTS[port] ?? guessService(port), banner: describeBanner(await greeting(ip, port, deadline)) };
 }
 
 interface TcpResult {
@@ -70,8 +70,11 @@ interface TcpResult {
 }
 
 /** Checks the likely ports gently while the device is undisturbed, then sweeps all of them. */
-async function tcpScan(ip: string, previouslyOpen: number[], report: Report, from: number, to: number): Promise<TcpResult> {
-  const describe = (ports: number[]) => mapLimit(ports, 4, (port) => describePort(ip, port));
+async function tcpScan(ip: string, previouslyOpen: number[], deviceSeconds: number, report: Report, from: number, to: number): Promise<TcpResult> {
+  const describe = (ports: number[]) => {
+    const deadline = AbortSignal.timeout(deviceSeconds * 1000);
+    return mapLimit(ports, 4, (port) => describePort(ip, port, deadline));
+  };
 
   report({ phase: "tcp", percent: from, message: "Checking known and common TCP ports…" });
   const likely = [...previouslyOpen, ...Object.keys(PORTS).map(Number), ...Object.keys(EXTRA_SERVICES).map(Number)];
@@ -252,7 +255,7 @@ function interpret(
 // ---------------------------------------------------------------- main
 
 /** `previouslyOpen`: ports open over IPv4 in earlier scans, which are checked first and most carefully. */
-export async function deepScan(d: Device & { ip: ConfirmedAddress }, previouslyOpen: number[], gateway: string | null, report: Report): Promise<DeepScanResult> {
+export async function deepScan(d: Device & { ip: ConfirmedAddress }, previouslyOpen: number[], gateway: string | null, deviceSeconds: number, report: Report): Promise<DeepScanResult> {
   const started = Date.now();
   const ip = d.ip;
 
@@ -284,7 +287,7 @@ export async function deepScan(d: Device & { ip: ConfirmedAddress }, previouslyO
   if (mdns.hostname) names.push({ source: "Bonjour", name: mdns.hostname });
   if (nb) names.push({ source: "NetBIOS", name: nb });
 
-  const tcp = await tcpScan(ip, previouslyOpen, report, 15, 85);
+  const tcp = await tcpScan(ip, previouslyOpen, deviceSeconds, report, 15, 85);
   const rawTcp = tcp.open;
 
   report({
@@ -296,7 +299,7 @@ export async function deepScan(d: Device & { ip: ConfirmedAddress }, previouslyO
   const openTcp = applyNmap(rawTcp, nmap.services);
 
   report({ phase: "analyze", percent: 97, message: "Interpreting results…" });
-  const name = label(d);
+  const name = nameInText(d);
   const findings: Finding[] = [];
   if (snmp) {
     findings.push({

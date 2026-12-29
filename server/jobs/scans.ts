@@ -1,5 +1,5 @@
 import { holdNetwork, requireSameNetwork, saveOn } from "../current-network.ts";
-import { broadcast, busy, live, publishState } from "../live.ts";
+import { broadcast, busy, live, publishState, reportProblem } from "../live.ts";
 import { LocalNetworkBlockedError, requireLocalNetwork } from "../scanner/access.ts";
 import { deepScan } from "../scanner/deep.ts";
 import { currentAddress } from "../scanner/discovery.ts";
@@ -8,17 +8,17 @@ import { detectTools } from "../scanner/nmap.ts";
 import { runScan } from "../scanner/scan.ts";
 import { describeNews, scanDue } from "../schedule.ts";
 import { store } from "../store.ts";
-import type { Device, ScanProgress, ScanResult } from "../../shared/types.ts";
+import type { Device, Problem, ScanProgress, ScanResult } from "../../shared/types.ts";
 
 /** A blocked network gets its own message in the dashboard; anything else is reported as an error. */
-function scanFailed(kind: string, err: Error) {
+function scanFailed(problem: Omit<Problem, "message">, err: Error) {
   if (live.closing) return;
   if (err instanceof LocalNetworkBlockedError) {
     live.networkBlocked = true;
     return;
   }
-  console.error(`${kind} failed:`, err);
-  broadcast("scan-error", { message: err.message });
+  console.error(`${problem.kind} failed:`, err);
+  reportProblem({ ...problem, message: err.message });
 }
 
 /** Starts a network scan in the background. Returns false if a scan or a test is already running. */
@@ -41,7 +41,7 @@ export function startScan(): boolean {
     if (news) live.desktop.onNews(news);
   };
   void scan()
-    .catch((err: Error) => scanFailed("Scan", err))
+    .catch((err: Error) => scanFailed({ kind: "scan" }, err))
     .finally(() => {
       live.scanning = false;
       live.progress = null;
@@ -78,7 +78,7 @@ export function startDeepScan({ networkId, network, devices }: ScanResult, devic
     const stayed = await holdNetwork();
     await requireLocalNetwork(neighbors, () => report({ phase: "access", percent: 0, message: "Waiting for you to allow local network access…" }));
     const ip = await currentAddress(mac, device.ip, (await localNetwork()).interface);
-    const result = await deepScan({ ...device, ip }, previouslyOpen, network.gateway, report);
+    const result = await deepScan({ ...device, ip }, previouslyOpen, network.gateway, store.settings.deviceSeconds, report);
     await stayed();
     if (live.closing) return;
     live.networkBlocked = false;
@@ -86,7 +86,7 @@ export function startDeepScan({ networkId, network, devices }: ScanResult, devic
     await detectTools();
   };
   void scan()
-    .catch((err: Error) => scanFailed("Deep scan", err))
+    .catch((err: Error) => scanFailed({ kind: "deep-scan", mac }, err))
     .finally(() => {
       live.deep = null;
       if (!live.closing) publishState();

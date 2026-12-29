@@ -177,7 +177,7 @@ erDiagram
 
 ## What each table holds
 
-Deleting a network's scans under **Settings** deletes everything here that belongs to it. Devices known from another network stay.
+Deleting a network's scans under **Settings** deletes everything here that belongs to it, and overwrites the space it took up. Devices known from another network stay. Backups in `backups/` are deleted too, since each one is a copy of every network.
 
 ### Networks and devices
 

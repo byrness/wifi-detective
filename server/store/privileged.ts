@@ -1,5 +1,6 @@
 import { NETWORK_CHECK_KEY } from "../scanner/privileged.ts";
-import { bySeverity, findingsFor, rowToPort } from "./read-scans.ts";
+import { knownDevices } from "./devices.ts";
+import { deviceFindings, rowToPort } from "./read-scans.ts";
 import { db, str } from "./sql.ts";
 import { insertFindings, insertServices } from "./write-scans.ts";
 import type { PrivilegedRequest, PrivilegedScanResult } from "../../shared/types.ts";
@@ -49,6 +50,7 @@ export function readPrivilegedResults(networkId: string | null): Record<string, 
          AND finished_at = (SELECT MAX(finished_at) FROM scans WHERE kind = 'privileged' AND target_mac = s.target_mac AND network_id IS s.network_id)`,
     )
     .all(networkId) as Row[];
+  const known = knownDevices(networkId);
   const out: Record<string, PrivilegedScanResult> = {};
   for (const s of rows) {
     const scanId = s.id as string;
@@ -79,7 +81,7 @@ export function readPrivilegedResults(networkId: string | null): Record<string, 
       udpOpenFiltered: d.udpOpenFiltered ?? 0,
       dhcpServers: d.dhcpServers ?? [],
       dhcpChecked: !!d.dhcpChecked,
-      findings: findingsFor(scanId).sort(bySeverity),
+      findings: deviceFindings(scanId, d.ip, known[mac]),
     };
   }
   return out;

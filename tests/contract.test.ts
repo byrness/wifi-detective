@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import { after, before, describe, test } from "node:test";
+import { KEY_HEADER, setAccessKey } from "../server/access-key.ts";
 import { app, startServer, type RunningServer } from "../server/app.ts";
 import { tempDir } from "./helpers.ts";
 
@@ -26,7 +27,7 @@ const dir = tempDir();
 before(async () => {
   fs.mkdirSync(`${dir}/dist`);
   fs.writeFileSync(`${dir}/dist/index.html`, "<title>Dashboard</title>");
-  server = await startServer({ port: 0, dataDir: dir, distDir: `${dir}/dist`, demo: true });
+  server = await startServer({ port: 0, accessKey: null, dataDir: dir, distDir: `${dir}/dist`, demo: true });
 });
 after(() => server.close());
 
@@ -92,4 +93,41 @@ test("no page can be put inside another website", async () => {
 
 test("an unknown address is an error, never the dashboard", async () => {
   assert.deepEqual(await breaking(["/devices", "/a/b", "/api/none"], String, async (p) => (await ask("GET", p)).status === 404), []);
+});
+
+describe("with an access key", () => {
+  const key = "made-up-key";
+  before(() => setAccessKey(key));
+  after(() => setAccessKey(null));
+  const OPEN = "GET /api/open"; // the link that hands out the cookie, which checks the key itself
+  const open = (k: string) => ask("GET", `/api/open?key=${k}`);
+
+  test("every route refuses a request without it, or with the wrong one", async () => {
+    const closed = routes.filter((r) => named(r) !== OPEN);
+    const refused = async (r: { method: string; path: string }) => {
+      const wrong: Record<string, string>[] = [{}, { [KEY_HEADER]: "wrong" }, { cookie: `other=${key}` }];
+      for (const headers of wrong) if ((await ask(r.method, r.path, headers)).status !== 401) return false;
+      return true;
+    };
+    assert.deepEqual(await breaking(closed, named, refused), []);
+    assert.equal((await ask("GET", "/api/none")).status, 401);
+    assert.equal((await ask("GET", "/")).status, 200, "the page itself has nothing private in it");
+  });
+
+  test("the Mac app's header lets it in", async () => {
+    assert.equal((await ask("GET", "/api/state", { [KEY_HEADER]: key })).status, 200);
+  });
+
+  test("the link gives a browser a cookie that pages can't read and other sites can't use", async () => {
+    assert.equal((await open("wrong")).status, 403);
+    assert.equal((await ask("GET", "/api/open")).status, 403);
+    const { status, headers } = await open(key);
+    assert.deepEqual([status, headers.location], [302, "/"]);
+    const [cookie] = headers["set-cookie"]!;
+    assert.match(cookie!, /HttpOnly/);
+    assert.match(cookie!, /SameSite=Strict/);
+    const mine = cookie!.split(";")[0]!;
+    assert.equal((await ask("GET", "/api/state", { cookie: `a=b; ${mine}` })).status, 200);
+    assert.equal((await ask("POST", "/api/tools/refresh", { cookie: mine, origin: "https://example.com" })).status, 403);
+  });
 });

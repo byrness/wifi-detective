@@ -200,7 +200,10 @@ export function DhcpPanel({
         )}
 
         {request && (
-          <PendingCommand request={request} onCancel={() => cancelDhcpCheck()} note="The result is imported automatically, usually within 15 seconds." />
+          <PendingCommand request={request} onCancel={() => {
+              setErr(null);
+              cancelDhcpCheck().catch((e: Error) => setErr(e.message));
+            }} note="The result is imported automatically, usually within 15 seconds." />
         )}
         {err && <ErrorText>{err}</ErrorText>}
       </div>

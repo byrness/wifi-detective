@@ -20,7 +20,8 @@ export function DeleteScans({ network: n, onDeleted }: { network: NetworkSummary
       </p>
       <p className="leading-6">
         Its history, findings, deep scans and DHCP checks are deleted, and so are devices you’ve only seen on it. Its next scan treats it as a
-        network Wi-Fi Detective has never seen, with every device new. This can’t be undone.
+        network Wi-Fi Detective has never seen. Backups made when the app was updated hold copies of every network, so they’re deleted too. This
+        can’t be undone.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button

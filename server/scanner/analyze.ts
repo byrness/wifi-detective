@@ -1,4 +1,5 @@
 import type { Device, DeviceKind, Finding, NetworkInfo, PortForward, Severity } from "../../shared/types.ts";
+import { nameInText } from "../../shared/names.ts";
 import { isPublicIpv6 } from "./ipv6.ts";
 import { versionFindings } from "./versions.ts";
 
@@ -125,8 +126,6 @@ export const f = (
   extra: Pick<Finding, "basis" | "subject"> = {},
 ): Finding => ({ id, severity, category, title, detail, recommendation, deviceMac, ...extra });
 
-export const label = (d: Pick<Device, "nickname" | "hostname" | "upnp" | "vendor" | "ip">) => d.nickname ?? d.hostname ?? d.upnp?.friendlyName ?? d.vendor ?? d.ip;
-
 interface PortRule {
   severity: Severity;
   title: string;
@@ -242,7 +241,7 @@ function forwardFindings(net: NetworkInfo, devices: Device[]): Finding[] {
   for (const p of net.portForwards ?? []) if (p.enabled) byIp.set(p.ip, [...(byIp.get(p.ip) ?? []), p]);
   return [...byIp].map(([ip, forwards]) => {
     const d = devices.find((x) => x.ip === ip);
-    const name = d ? label(d) : ip;
+    const name = d ? nameInText(d) : ip;
     const risky = forwards.filter((p) => p.protocol === "TCP" && NOT_FOR_INTERNET.has(p.internalPort));
     const list = forwards.map((p) => `${p.protocol} ${p.externalPort}${p.internalPort === p.externalPort ? "" : ` (to its port ${p.internalPort})`}`);
     const shown = list.length > 8 ? `${list.slice(0, 8).join(", ")} and ${list.length - 8} more` : list.join(", ");
@@ -317,7 +316,7 @@ export function analyze(
   // --- Per device ---
   for (const d of devices) {
     if (d.isSelf) continue;
-    const name = label(d);
+    const name = nameInText(d);
 
     for (const p of d.openPorts) {
       const rule = PORT_RULES[p.port];
@@ -393,7 +392,7 @@ function overIpv6(d: Device, p: Device["openPorts"][number]): string {
 
 /** A device that joined after the network's first scan. Kept until you trust or review it, even if it has left. */
 export const newDeviceFinding = (d: Pick<Device, "mac" | "ip" | "firstSeen" | "nickname" | "hostname" | "upnp" | "vendor">, gone: boolean): Finding => {
-  const name = label(d);
+  const name = nameInText(d);
   return f(
     `device-new:${d.mac}`,
     "medium",

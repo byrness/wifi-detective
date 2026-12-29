@@ -12,15 +12,20 @@ import { DhcpPanel, NetworkPanel } from "./components/NetworkPanel.tsx";
 import { NetworkBar } from "./components/NetworkBar.tsx";
 import { SettingsPanel } from "./components/SettingsPanel.tsx";
 import { Sidebar, ViewTabs } from "./components/Sidebar.tsx";
-import { StatusBar, Summary } from "./components/Summary.tsx";
+import { ProblemNotice, StatusBar, Summary } from "./components/Summary.tsx";
 import { UpdateBanner } from "./components/Updates.tsx";
-import { cx, muted, rule } from "./components/ui.tsx";
-import { goTo, useLinkedDevice, useView } from "./views.ts";
+import { Button, cx, ErrorText, muted, rule, strong } from "./components/ui.tsx";
+import { goTo, useLinkedDevice, useView, VIEWS } from "./views.ts";
 import { routerPage } from "../../shared/router.ts";
+
+const VPN_ON: [string, string] = [
+  "A VPN is on",
+  "It carries this Mac’s traffic past your own network, so a scan couldn’t check the devices around you. Turn the VPN off to scan. Results from networks you’ve scanned are still here.",
+];
 
 export function App() {
   const view = useView();
-  const { state, progress, error, connected, setError } = useAppState();
+  const { state, progress, problem, connected, locked, setProblem } = useAppState();
   const [selectedMac, setSelectedMac] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<DeviceKind | null>(null);
@@ -30,7 +35,7 @@ export function App() {
   const current = state?.currentNetworkId ?? null;
   const elsewhere = !!shownId && shownId !== current && !!state?.networks.some((n) => n.id === shownId);
   const other = useNetworkView(elsewhere ? shownId : null, state);
-  const shown = elsewhere ? other : state;
+  const shown = elsewhere ? other.view : state;
   // What to join to scan the network being shown: its name, plus its Wi-Fi names when they differ
   const shownNetwork = state?.networks.find((n) => n.id === shownId);
   const joinName =
@@ -44,7 +49,9 @@ export function App() {
   const healthTest = state?.healthTest ?? null;
   const busy = scanning || !!healthTest || !!state?.deepScan;
 
-  const offline = state?.connection === "offline";
+  const vpn = state?.connection === "vpn";
+  /** Nothing here can be scanned or tested now */
+  const offline = vpn || state?.connection === "offline";
   // Switching networks shows the new one, whatever was picked before
   useEffect(() => setShownId(null), [current, state?.connection]);
 
@@ -58,9 +65,9 @@ export function App() {
   });
 
   const onScan = () => {
-    setError(null);
+    setProblem(null);
     setShownId(null);
-    startScan().catch((e: Error) => setError(e.message));
+    startScan().catch((e: Error) => setProblem({ kind: "scan", message: e.message }));
   };
   const onQuery = (q: string) => {
     setQuery(q);
@@ -76,20 +83,32 @@ export function App() {
     if (view !== "devices") showAllDevices();
   }, [view]);
 
-  const status = { elsewhere, offline, scan: state?.lastScan ?? null, blocked: !!state?.networkBlocked, scanning, busy, healthTest, connected, progress, error, onScan };
+  const status = { elsewhere, offline, scan: state?.lastScan ?? null, blocked: !!state?.networkBlocked, scanning, busy, healthTest, connected, progress, onScan };
+  const heading = <h1 className="sr-only">{VIEWS.find(([id]) => id === view)![1]}</h1>;
+  const notice = problem && <ProblemNotice problem={problem} onDismiss={() => setProblem(null)} />;
 
   return (
     <div className="flex min-h-screen flex-col">
       <Header connected={connected || !state} query={query} onQuery={onQuery} searchable={!!scan} />
       {state?.desktop?.update && <UpdateBanner update={state.desktop.update} busy={busy} />}
 
-      {!state ? (
+      {locked && !state ? (
+        <main className="mx-auto max-w-xl px-4 py-24 leading-7">
+          <h1 className={cx("mb-3 font-display text-2xl tracking-tight", strong)}>Open the dashboard from Terminal</h1>
+          <p>
+            Your scans are private, so this browser needs a key to see them. Use the link Wi-Fi Detective shows in Terminal when it starts. You only need it
+            once in each browser.
+          </p>
+        </main>
+      ) : !state ? (
         <p role="status" className="px-4 py-32 text-center text-base">
           Connecting to the scanner…
         </p>
       ) : !scan && !elsewhere && state.networks.length === 0 ? (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-          <Summary {...status} issues={0} risky={risky} onSelect={setSelectedMac} />
+          {heading}
+          {notice}
+          <Summary {...status} issues={0} risky={risky} onSelect={setSelectedMac} empty={vpn ? VPN_ON : undefined} />
         </main>
       ) : (
         <>
@@ -97,6 +116,8 @@ export function App() {
           <div className="mx-auto flex w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8">
             <Sidebar view={view} onDevices={showAllDevices} devices={scan?.devices ?? []} kind={kind} onKind={setKind} />
             <main className={cx("min-w-0 flex-1 py-6 lg:ml-10 lg:border-l lg:py-10 lg:pl-12", rule)}>
+              {heading}
+              {notice}
               {view !== "settings" && (
                 <NetworkBar
                   networks={state.networks}
@@ -107,9 +128,16 @@ export function App() {
                 />
               )}
               {view === "settings" ? null : elsewhere && !shown ? (
-                <p role="status" className="py-16 text-center">
-                  Loading…
-                </p>
+                other.failed ? (
+                  <div className="space-y-4 py-16 text-center">
+                    <ErrorText>Couldn’t load this network’s scans.</ErrorText>
+                    <Button onClick={other.retry}>Try again</Button>
+                  </div>
+                ) : (
+                  <p role="status" className="py-16 text-center">
+                    Loading…
+                  </p>
+                )
               ) : !scan ? (
                 <Summary
                   {...status}
@@ -117,9 +145,11 @@ export function App() {
                   risky={risky}
                   onSelect={setSelectedMac}
                   empty={
-                    offline
-                      ? ["Not connected to a network", "Connect to a network to scan it. Results from your other networks are in the list above."]
-                      : [
+                    vpn
+                      ? VPN_ON
+                      : offline
+                        ? ["Not connected to a network", "Connect to a network to scan it. Results from your other networks are in the list above."]
+                        : [
                           "This network hasn’t been scanned yet",
                           "Your Mac is on a network Wi-Fi Detective hasn’t seen before. Scanning it starts its own history. Results from your other networks are in the list above.",
                         ]
@@ -205,6 +235,7 @@ export function App() {
           findings={scan.findings.filter((f) => f.deviceMac === selected.mac)}
           accepted={scan.acceptedFindings.filter((f) => f.deviceMac === selected.mac)}
           scanId={scan.id}
+          problem={problem?.mac === selected.mac ? problem : null}
           deepStatus={state.deepScan}
           deepResult={shown.deepResults[selected.mac] ?? null}
           busy={busy}

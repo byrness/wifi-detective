@@ -1,6 +1,6 @@
 import { usageHistory } from "../shared/usage.ts";
-import { getDb, tx } from "./db.ts";
-import { NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
+import { eraseDeleted, getDb, tx } from "./db.ts";
+import { deleteResultFiles, NETWORK_CHECK_KEY } from "./scanner/privileged.ts";
 import { answerPings, knownDevices, upsertDevice, upsertNetworkDevice } from "./store/devices.ts";
 import { dhcpStatus, writeDhcpCheck } from "./store/dhcp.ts";
 import { readHealth } from "./store/health.ts";
@@ -77,6 +77,7 @@ export const store = {
     const connection = getConnection();
     if (connection === undefined) return "checking";
     if (connection === null) return "offline";
+    if (connection.vpn) return "vpn";
     return findNetwork(connection) ? "known" : "new";
   },
   get networks() {
@@ -138,7 +139,7 @@ export const store = {
   renameNetwork(networkId: string, name: string | null) {
     return renameNetwork(networkId, name);
   },
-  /** Deletes a network and everything scanned on it. Devices stay known from other networks. */
+  /** Deletes a network and everything scanned on it. Devices stay known from other networks. Follow it with eraseDeleted. */
   forgetNetwork(networkId: string) {
     return tx(db(), () => {
       db().prepare("DELETE FROM scans WHERE network_id = ?").run(networkId);
@@ -149,12 +150,17 @@ export const store = {
       return db().prepare("DELETE FROM networks WHERE id = ?").run(networkId).changes > 0;
     });
   },
+  /** Clears what was deleted from every file that may still hold it: nmap's results, the database's free space and backups. */
+  eraseDeleted() {
+    deleteResultFiles((db().prepare("SELECT output_path FROM privileged_requests").all() as Row[]).map((r) => r.output_path as string));
+    eraseDeleted();
+  },
   get settings() {
     return settings();
   },
   updateSettings(patch: Partial<Settings>) {
     if (patch.trustScope) setTrustScope(patch.trustScope);
-    for (const key of ["wifiNames", "signalMinutes", "usageMinutes", "routerDetails", "notifications", "menuBar", "updateChecks"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
+    for (const key of ["wifiNames", "signalMinutes", "usageMinutes", "deviceSeconds", "routerDetails", "notifications", "menuBar", "updateChecks"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
   },
   setAutoScan(networkId: string, hours: AutoScanHours) {
     return db().prepare("UPDATE networks SET auto_scan_hours = ? WHERE id = ?").run(hours, networkId).changes > 0;

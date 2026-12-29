@@ -9,27 +9,39 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 export class SignInError extends Error {
   /** Set when trying again won't help until the person does something. Repeating a wrong password can lock them out. */
   readonly final: boolean;
-  constructor(message: string, { final = false } = {}) {
+  /** Set when the router may have signed in anyway, so there may be a session to end */
+  readonly unclear: boolean;
+  constructor(message: string, { final = false, unclear = false } = {}) {
     super(message);
     this.final = final;
+    this.unclear = unclear;
   }
 }
 
 export type SigningIn = RouterAdapter & { signIn: RouterSignIn };
 
-/** Signs in, does one thing, and always signs out again, so no session is left open. */
+/**
+ * Signs in, does one thing, and always signs out again, so no session is left open. When it isn't clear whether signing
+ * in worked, it asks the router to sign out all the same.
+ */
 export async function withSession<T>(adapter: SigningIn, router: SecureRouter, login: RouterLogin, deadline: AbortSignal, use: (client: PageReader) => Promise<T>): Promise<T> {
   const { signIn } = adapter;
-  let headers: Record<string, string>;
+  let headers: Record<string, string> = signIn.headers ?? {};
+  // Not held to the deadline, so a slow scan still signs out
+  const signOut = () => secureRequest(router, { path: signIn.signOutPath, headers }, AbortSignal.timeout(3000)).catch(() => {});
   try {
     headers = await signIn.open(
       { post: (path, form, extra) => secureRequest(router, { method: "POST", path, form, headers: extra }, within(deadline, DEFAULT_TIMEOUT_MS)) },
       login,
     );
   } catch (e) {
-    if (e instanceof SignInError) throw e;
+    if (e instanceof SignInError) {
+      if (e.unclear) await signOut();
+      throw e;
+    }
     if (e instanceof CertificateChangedError)
       throw new SignInError("The router’s certificate has changed, so your password wasn’t sent. That can follow a reset or an update. If you expected it, sign in again under Settings.", { final: true });
+    await signOut(); // it may have signed in, but been too slow to say so
     throw new SignInError("The router didn’t answer at its secure address.");
   }
   const pages = new Map<string, Promise<string | null>>();
@@ -42,8 +54,7 @@ export async function withSession<T>(adapter: SigningIn, router: SecureRouter, l
       },
     });
   } finally {
-    // Not held to the deadline, so a slow scan still signs out
-    await secureRequest(router, { path: signIn.signOutPath, headers }, AbortSignal.timeout(3000)).catch(() => {});
+    await signOut();
   }
 }
 

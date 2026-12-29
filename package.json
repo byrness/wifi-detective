@@ -9,7 +9,7 @@
   "main": "dist-electron/main.js",
   "packageManager": "pnpm@12.30.1",
   "scripts": {
-    "dev": "concurrently -k -n server,client -c cyan,magenta \"NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx watch server/index.ts\" \"vite\"",
+    "dev": "concurrently -k -n server,client -c cyan,magenta \"DASHBOARD_URL=http://127.0.0.1:5173 NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx watch server/index.ts\" \"vite\"",
     "build": "vite build",
     "start": "vite build && NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx server/index.ts",
     "app:compile": "vite build && vite build -c vite.electron.config.ts && node electron/licenses.mjs && electron/wifi-name/build.sh",

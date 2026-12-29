@@ -59,7 +59,7 @@ before(async () => {
   resetMac();
   const dir = tempDir();
   const vault = { encrypt: async (s: string) => s, decrypt: async (s: string) => s };
-  server = await startServer({ port: 0, dataDir: dir, distDir: `${dir}/none`, desktop: { onState() {}, onNews: (n) => news.push(n), vault } });
+  server = await startServer({ port: 0, accessKey: null, dataDir: dir, distDir: `${dir}/none`, desktop: { onState() {}, onNews: (n) => news.push(n), vault } });
 });
 after(() => server.close());
 beforeEach(() => {

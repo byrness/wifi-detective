@@ -23,6 +23,7 @@ function summary(s: AppState): string[] {
   if (s.scanning) return ["Scanning…"];
   if (s.networkBlocked) return ["macOS is blocking scans"];
   if (s.connection === "offline") return ["Not connected to a network"];
+  if (s.connection === "vpn") return ["A VPN is on, so scans are paused"];
   if (s.connection === "new" || !s.lastScan) return ["This network hasn’t been scanned"];
   const name = s.networks.find((n) => n.id === s.currentNetworkId)?.name ?? "Your network";
   const issues = s.lastScan.findings.filter((f) => ["critical", "high", "medium"].includes(f.severity)).length;
@@ -50,7 +51,7 @@ export function updateTray(state: AppState, actions: Actions) {
       ...summary(state).map((label) => ({ label, enabled: false })),
       { type: "separator" },
       { label: "Open Wi-Fi Detective", click: actions.open },
-      { label: "Scan Now", enabled: !state.scanning && !state.deepScan && !state.healthTest && state.connection !== "offline", click: actions.scan },
+      { label: "Scan Now", enabled: !state.scanning && !state.deepScan && !state.healthTest && state.connection !== "offline" && state.connection !== "vpn", click: actions.scan },
       { type: "separator" },
       { label: "Quit Wi-Fi Detective", click: actions.quit },
     ]),

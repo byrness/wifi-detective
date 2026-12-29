@@ -1,36 +1,42 @@
 import { useEffect, useState } from "react";
-import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, PresenceNotify, PresenceSettings, UsageHistory, NetworkView, RouterCertificate, ScanProgress, Settings } from "../../shared/types.ts";
+import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, PresenceNotify, PresenceSettings, UsageHistory, NetworkView, Problem, RouterCertificate, ScanProgress, Settings } from "../../shared/types.ts";
 
 export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [connected, setConnected] = useState(false);
+  /** The server wants its key, which this browser doesn't have */
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     const es = new EventSource("/api/events");
     es.onopen = () => setConnected(true);
-    es.onerror = () => setConnected(false);
+    es.onerror = () => {
+      setConnected(false);
+      // The browser gives up on a refusal, but doesn't say what it was
+      if (es.readyState === EventSource.CLOSED) void fetch("/api/state").then((r) => r.status === 401 && setLocked(true), () => {});
+    };
     es.addEventListener("state", (e) => {
       const s = JSON.parse((e as MessageEvent).data) as AppState;
       setState(s);
       setProgress(s.scanning ? s.progress : null);
     });
     es.addEventListener("progress", (e) => {
-      setError(null);
+      setProblem(null);
       setProgress(JSON.parse((e as MessageEvent).data));
       setState((s) => (s ? { ...s, scanning: true } : s));
     });
     es.addEventListener("deep-progress", (e) => {
-      setError(null);
+      setProblem(null);
       const deepScan = JSON.parse((e as MessageEvent).data);
       setState((s) => (s ? { ...s, deepScan } : s));
     });
-    es.addEventListener("scan-error", (e) => setError(JSON.parse((e as MessageEvent).data).message));
+    es.addEventListener("problem", (e) => setProblem(JSON.parse((e as MessageEvent).data) as Problem));
     return () => es.close();
   }, []);
 
-  return { state, progress, error, connected, setError };
+  return { state, progress, problem, connected, locked, setProblem };
 }
 
 export async function startScan() {
@@ -53,34 +59,40 @@ export async function preparePrivilegedScan(mac: string) {
   if (!res.ok) throw new Error((await res.json()).error ?? "Couldn't prepare the command");
 }
 
-export async function cancelPrivilegedScan(mac: string) {
-  await fetch(`/api/devices/${encodeURIComponent(mac)}/privileged`, { method: "DELETE" });
-}
+export const cancelPrivilegedScan = (mac: string) => send(`/api/devices/${encodeURIComponent(mac)}/privileged`, "DELETE");
 
 export async function prepareDhcpCheck() {
   const res = await fetch("/api/network/dhcp-check", { method: "POST" });
   if (!res.ok) throw new Error((await res.json()).error ?? "Couldn't prepare the command");
 }
 
-export async function cancelDhcpCheck() {
-  await fetch("/api/network/dhcp-check", { method: "DELETE" });
-}
+export const cancelDhcpCheck = () => send("/api/network/dhcp-check", "DELETE");
 
 /** Results for a network this Mac isn't on now. Fetched again whenever anything changes. */
 export function useNetworkView(id: string | null, state: AppState | null) {
   const [view, setView] = useState<{ id: string; data: NetworkView } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!id) return;
     let stale = false;
     fetch(`/api/networks/${encodeURIComponent(id)}`)
-      .then((r) => (r.ok ? (r.json() as Promise<NetworkView>) : null))
-      .then((data) => !stale && setView(data ? { id, data } : null))
-      .catch(() => {});
+      .then((r) => (r.ok ? (r.json() as Promise<NetworkView>) : Promise.reject(new Error())))
+      .then((data) => {
+        if (stale) return;
+        setView({ id, data });
+        setFailed(false);
+      })
+      .catch(() => !stale && setFailed(true));
     return () => {
       stale = true;
     };
-  }, [id, state]);
-  return id && view?.id === id ? view.data : null;
+  }, [id, state, attempt]);
+  const retry = () => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  };
+  return { view: id && view?.id === id ? view.data : null, failed, retry };
 }
 
 async function send(url: string, method: string, body?: unknown) {

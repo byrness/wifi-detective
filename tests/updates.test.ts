@@ -36,7 +36,7 @@ describe("updating", () => {
   before(async () => {
     latest = async () => ({ currentRelease: "1.0.0" });
     const updater = { version: "1.0.0", latest: () => latest(), download: () => download(), restart: () => { restarts++; } };
-    server = await startServer({ port: 0, dataDir: dir, distDir: `${dir}/dist`, demo: true, desktop: { onState() {}, onNews: (n) => news.push(n), vault, updater } });
+    server = await startServer({ port: 0, accessKey: null, dataDir: dir, distDir: `${dir}/dist`, demo: true, desktop: { onState() {}, onNews: (n) => news.push(n), vault, updater } });
   });
   after(() => server.close());
   beforeEach(() => {

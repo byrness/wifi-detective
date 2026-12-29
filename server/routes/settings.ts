@@ -2,12 +2,12 @@ import { Router } from "express";
 import { live, publishState } from "../live.ts";
 import { requestWifiAccess, wifiNameStatus } from "../scanner/wifi-name.ts";
 import { store } from "../store.ts";
-import { SIGNAL_MINUTES, USAGE_MINUTES } from "../../shared/types.ts";
+import { DEVICE_SECONDS, SIGNAL_MINUTES, USAGE_MINUTES } from "../../shared/types.ts";
 
 export const routes = Router();
 
 routes.patch("/api/settings", (req, res) => {
-  const { trustScope, wifiNames, signalMinutes, usageMinutes, routerDetails, notifications, menuBar, updateChecks } = req.body ?? {};
+  const { trustScope, wifiNames, signalMinutes, usageMinutes, deviceSeconds, routerDetails, notifications, menuBar, updateChecks } = req.body ?? {};
   if (trustScope !== undefined && trustScope !== "shared" && trustScope !== "network")
     return res.status(400).json({ error: "trustScope must be shared or network" });
   if (wifiNames !== undefined && typeof wifiNames !== "boolean") return res.status(400).json({ error: "wifiNames must be boolean" });
@@ -16,13 +16,15 @@ routes.patch("/api/settings", (req, res) => {
     return res.status(400).json({ error: `signalMinutes must be one of ${SIGNAL_MINUTES.join(", ")}` });
   if (usageMinutes !== undefined && !USAGE_MINUTES.includes(usageMinutes))
     return res.status(400).json({ error: `usageMinutes must be one of ${USAGE_MINUTES.join(", ")}` });
+  if (deviceSeconds !== undefined && !DEVICE_SECONDS.includes(deviceSeconds))
+    return res.status(400).json({ error: `deviceSeconds must be one of ${DEVICE_SECONDS.join(", ")}` });
   if (wifiNames && !wifiNameStatus().available) return res.status(400).json({ error: "Wi-Fi names are only available in the Mac app" });
   for (const [key, value] of Object.entries({ notifications, menuBar, updateChecks })) {
     if (value === undefined) continue;
     if (typeof value !== "boolean") return res.status(400).json({ error: `${key} must be boolean` });
     if (!live.desktop) return res.status(400).json({ error: "This is only available in the Mac app" });
   }
-  store.updateSettings({ trustScope, wifiNames, signalMinutes, usageMinutes, routerDetails, notifications, menuBar, updateChecks });
+  store.updateSettings({ trustScope, wifiNames, signalMinutes, usageMinutes, deviceSeconds, routerDetails, notifications, menuBar, updateChecks });
   publishState();
   res.json({ ok: true });
 });

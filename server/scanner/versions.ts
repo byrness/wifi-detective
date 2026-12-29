@@ -14,6 +14,8 @@ interface VersionRule {
   /** Affected when this returns true for the parsed version */
   affected: (v: number[], raw: string) => boolean;
   severity: Severity;
+  /** Instead, for a Linux distribution's own build, which may already have the fix */
+  distroSeverity?: Severity;
   title: string;
   detail: string;
   recommendation: string;
@@ -86,8 +88,11 @@ const RULES: VersionRule[] = [
   {
     id: "openssh-regresshion",
     product: /openssh/i,
-    affected: (v) => gte(v, "8.5") && lt(v, "9.8"),
+    // Only the portable release for Linux and similar systems has a "p" in its version. macOS, OpenBSD and Windows don't
+    affected: (v, raw) => /^\d+\.\d+p\d/.test(raw) && gte(v, "8.5") && lt(v, "9.8"),
     severity: "high",
+    // Linux distributions fixed it without changing the version, so theirs says little
+    distroSeverity: "low",
     title: "OpenSSH version affected by “regreSSHion”",
     detail: "OpenSSH 8.5p1 to 9.7p1 on glibc Linux has a race condition that can allow unauthenticated remote code execution as root (CVE-2024-6387).",
     recommendation: "Install system updates (OpenSSH 9.8p1 or a patched distribution package).",
@@ -152,7 +157,7 @@ export function versionFindings(mac: string, deviceName: string, ip: string, por
       const patched = DISTRO_TAG.test(`${p.version} ${p.extrainfo ?? ""}`);
       out.push({
         id: `version:${r.id}:${mac}:${p.port}`,
-        severity: r.severity,
+        severity: patched ? (r.distroSeverity ?? r.severity) : r.severity,
         category: "service",
         title: `${r.title} on ${deviceName}`,
         detail:

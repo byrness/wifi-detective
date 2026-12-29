@@ -12,7 +12,7 @@ before(async () => {
   const distDir = `${dir}/dist`;
   fs.mkdirSync(distDir);
   fs.writeFileSync(`${distDir}/index.html`, "<title>Dashboard</title>");
-  server = await startServer({ port: 0, dataDir: dir, distDir, demo: true });
+  server = await startServer({ port: 0, accessKey: null, dataDir: dir, distDir, demo: true });
 });
 after(() => server.close());
 

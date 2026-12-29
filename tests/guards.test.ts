@@ -23,7 +23,7 @@ export async function wrong() {
   // @ts-expect-error -- a scan's result needs proof that the Mac stayed
   store.recordScan({}, {}, {});
   // @ts-expect-error -- a remembered address may belong to another device now
-  await deepScan(device(), [], null, () => {});
+  await deepScan(device(), [], null, 30, () => {});
   // @ts-expect-error -- the same, for a command run with sudo
   buildCommand({ nmapPath: "", ip: "192.0.2.2", mac: "", iface: "en0" });
   // @ts-expect-error -- a command's text can't be used without checking it worked

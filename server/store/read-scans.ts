@@ -1,10 +1,12 @@
 import { deviceRiskScore, newDeviceFinding, scoreFindings } from "../scanner/analyze.ts";
+import { lookupVendor } from "../scanner/discovery.ts";
 import { isStaleDeviceScan, stillStands } from "../scanner/merge.ts";
 import { dhcpFindings } from "../scanner/privileged.ts";
 import { knownDevices } from "./devices.ts";
 import { dhcpChecks, isStale } from "./dhcp.ts";
 import { db, json, str } from "./sql.ts";
 import { readVisits } from "./visits.ts";
+import { nameInText } from "../../shared/names.ts";
 import type { DeepScanResult, Device, DeviceKind, DeviceTimeline, Finding, NetworkInfo, NmapService, OpenPort, ScanHistoryEntry, ScanResult, Severity } from "../../shared/types.ts";
 import type { Row } from "./sql.ts";
 import type { KnownDevice } from "./types.ts";
@@ -52,7 +54,24 @@ export function findingsFor(scanId: string): Finding[] {
 }
 
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
-export const bySeverity = (a: Finding, b: Finding) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity);
+const bySeverity = (a: Finding, b: Finding) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity);
+
+/** The findings of one scan of a device, with its current name even if the latest network scan didn't list it. */
+export function deviceFindings(scanId: string, ip: string, k: KnownDevice | undefined): Finding[] {
+  const findings = findingsFor(scanId).sort(bySeverity);
+  const name = k && nameInText({ nickname: k.nickname, hostname: k.hostname ?? null, upnp: { friendlyName: k.upnpName ?? undefined }, vendor: lookupVendor(k.mac), ip });
+  for (const f of findings) rename(f, name);
+  return findings;
+}
+
+/** Puts a device's current name in a finding's title. The last match is the name, since titles say what's wrong first. */
+function rename(f: Finding, name: string | undefined) {
+  if (!name || !f.subject || f.subject === name) return;
+  const at = f.title.lastIndexOf(f.subject);
+  if (at < 0) return;
+  f.title = f.title.slice(0, at) + name + f.title.slice(at + f.subject.length);
+  f.subject = name;
+}
 
 /** One device as a scan saw it, with what you've said about it since. */
 function rowToDevice(o: Row, seenAt: string, k: KnownDevice | undefined, openPorts: OpenPort[], findings: Finding[]): Device {
@@ -85,7 +104,7 @@ function rowToDevice(o: Row, seenAt: string, k: KnownDevice | undefined, openPor
     nickname: k?.nickname ?? null,
     note: k?.note ?? null,
     notify: k?.notify ?? null,
-    isNew: !trusted && k?.review !== "done" && (k?.review === "needed" || !!o.is_new),
+    isNew: !trusted && k?.review === "needed", // only set for devices that joined after the first scan
     riskScore: deviceRiskScore(mac, findings),
   };
 }
@@ -201,6 +220,10 @@ export function readLastScan(networkId: string | null): ScanResult | null {
   for (const f of deviceScanFindings(networkId, { finishedAt, nmapUsed }, devices)) if (!has.has(f.id)) current.push(f);
   // A new device stays flagged until you've looked, even after it leaves
   for (const d of offline) if (d.isNew) current.push({ ...newDeviceFinding(d, true), firstSeenAt: d.firstSeen, isNew: false });
+
+  // Findings keep the name a device had when they were saved. Say what it's called now, above all if you've named it since
+  const names = new Map([...devices, ...offline].map((d) => [d.mac, nameInText(d)]));
+  for (const f of [...current, ...prevFindings]) rename(f, f.deviceMac && names.get(f.deviceMac));
 
   const currentKeys = new Set(current.map((f) => f.id));
   const resolvedFindings = prevFindings.filter((f) => !currentKeys.has(f.id) && visible(f));
@@ -344,6 +367,7 @@ export function readDeepResults(networkId: string | null): Record<string, DeepSc
          AND finished_at = (SELECT MAX(finished_at) FROM scans WHERE kind = 'deep' AND target_mac = s.target_mac AND network_id IS s.network_id)`,
     )
     .all(networkId) as Row[];
+  const known = knownDevices(networkId);
   const out: Record<string, DeepScanResult> = {};
   for (const s of rows) {
     const scanId = s.id as string;
@@ -375,7 +399,7 @@ export function readDeepResults(networkId: string | null): Record<string, DeepSc
       udp: d.udp ?? [],
       names: d.names ?? [],
       insights: d.insights ?? [],
-      findings: findingsFor(scanId).sort(bySeverity),
+      findings: deviceFindings(scanId, d.ip, known[mac]),
       nmap: d.nmap ? { ...d.nmap, note: d.nmap.note ?? undefined, services: nmapServices } : undefined,
     };
   }

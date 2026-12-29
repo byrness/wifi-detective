@@ -112,7 +112,7 @@ Needs macOS, Node 22.13 or newer, and [pnpm](https://pnpm.io/installation) (`npm
 
 ```bash
 pnpm install
-pnpm start            # builds the dashboard and serves it at http://127.0.0.1:4545
+pnpm start            # builds the dashboard, and prints the link to open it
 ```
 
 | Command | What it does |
@@ -128,6 +128,8 @@ pnpm start            # builds the dashboard and serves it at http://127.0.0.1:4
 If scans are blocked, turn on your terminal app or `node` under **System Settings > Privacy & Security > Local Network**.
 
 Both versions run a small server that binds to `127.0.0.1` only and rejects requests whose `Host` header isn't localhost, so other machines can't reach it. It also refuses changes asked for by any web page other than the dashboard, so a website you visit can't start a scan, and other sites can't show the dashboard inside their own pages.
+
+Other programs on your Mac can't use it either, because every request needs a key. The Mac app makes a new one each time it opens and adds it to its own window's requests. In a browser, the link that `pnpm start` prints puts the key in a cookie, so you only need the link once in each browser. That key is kept in the data folder, or you'd need a new link after every restart. To replace it, delete `dashboard-key` there and start the server again. A program running as you that can read the data folder can still read your scans.
 
 ## What it checks
 
@@ -338,7 +340,9 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `docs/database.md` | [What's in the database](docs/database.md), with a diagram, and how to read it yourself |
 | `tests/` | Automated tests, using made-up devices and databases |
 | `shared/types.ts` | Types used by both the server and the dashboard |
+| `shared/names.ts` | What a device is called, everywhere. A name you gave it always comes first |
 | `server/app.ts` | Starts the server, and decides which requests it accepts |
+| `server/access-key.ts` | The key that keeps other programs on the Mac from using the API |
 | `server/routes/` | The API, one file for each part of the dashboard |
 | `server/jobs/` | Work that runs in the background: scans, timed readings, checks of who's here, and importing privileged scan results |
 | `server/live.ts` | What the server is doing now, and telling open dashboards about it |
@@ -369,6 +373,8 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 
 - **The app never needs root.** Checks that do need it are handed to you as a command to run, and the app only reads the result file.
 - **A blocked scan never looks like a clean one.** If macOS refuses local network access, the scan stops and saves nothing, instead of giving a good score to a network it couldn't check.
+- **A scan through a VPN is refused.** When a VPN carries all of your Mac's traffic, a scan would look at the VPN instead of the devices around you, and find nothing wrong. The app says so and saves nothing. A VPN that only carries some traffic doesn't get in the way.
+- **One device can't hold up a scan.** A device that sends its replies a little at a time could keep a scan waiting for hours. Each reply gets at most 10 seconds, and each device 30 seconds in all, which you can change under **Settings › Scan time limit**. What arrived by then is used.
 - **Results stay with their network.** If your Mac changes networks during a scan or test, the result isn't saved, because devices left behind would look gone and their problems fixed.
 - **The app window is just a web page.** It runs in Electron's sandbox with no access to Node or your files, can't use any permission except copying to the clipboard, and opens links in your normal browser.
 - **nmap is optional.** The built-in scanner works alone, and nmap adds detail to what it finds.
@@ -384,6 +390,8 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
   - **From source:** the `data/` folder, which is git-ignored.
   - The two don't share history. To start fresh, quit and delete the folder.
 - Before a new version changes the database structure, it saves a copy in `backups/` inside that folder and keeps the newest three. An older version won't open data from a newer one.
+- **Delete scans** under Settings erases a network from the database file, not just from view. It also deletes those copies and any nmap result files that aren't still being waited for, because they can hold the same details. Copies you've made yourself, including Time Machine's, aren't touched.
+- The data folder's files can only be opened by your own account on the Mac.
 - Only scan networks you own or have permission to test.
 
 ## Contributing

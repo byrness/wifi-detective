@@ -106,11 +106,12 @@ if curl -s -o /dev/null http://127.0.0.1:4546/; then fail "port 4546 is in use; 
 "$app/Contents/MacOS/Wi-Fi Detective" --user-data-dir="$work/data" > "$work/log" 2>&1 &
 pid=$!
 for _ in $(seq 60); do
-  curl -sf -o /dev/null http://127.0.0.1:4546/api/state && break
+  curl -sf -o /dev/null http://127.0.0.1:4546/ && break
   kill -0 "$pid" 2> /dev/null || { cat "$work/log"; fail "the app closed while starting"; }
   sleep 0.5
 done
-curl -sf http://127.0.0.1:4546/api/state | grep -q '"lastScan":null' || { cat "$work/log"; fail "the app didn't start with an empty database"; }
+[ -s "$work/data/data/wifi-detective.db" ] || { cat "$work/log"; fail "the app didn't make a database"; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4546/api/state)" = 401 ] || fail "other programs can read scan data"
 curl -sf http://127.0.0.1:4546/ | grep -q "<title>Wi-Fi Detective</title>" || fail "the dashboard didn't load"
 echo "ok: the app opens and shows the dashboard"
 
