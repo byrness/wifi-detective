@@ -1,4 +1,6 @@
-import type { Delay, Device, OpenPort } from "../../shared/types.ts";
+import type { Delay, Device, OpenPort, PresenceNotify } from "../../shared/types.ts";
+
+export const NOTIFY_LABEL: Record<PresenceNotify, string> = { off: "Off", joins: "Joins", leaves: "Leaves", both: "Joins or leaves" };
 
 export function timeAgo(iso: string): string {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);

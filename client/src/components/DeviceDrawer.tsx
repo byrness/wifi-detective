@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil, X } from "lucide-react";
-import type { DeepScanResult, DeepScanStatus, Device, DeviceKind, Finding, PrivilegedRequest, PrivilegedScanResult, ToolStatus } from "../../../shared/types.ts";
+import { PRESENCE_NOTIFY } from "../../../shared/types.ts";
+import type { PresenceNotify, PresenceSettings, DeepScanResult, DeepScanStatus, Device, DeviceKind, Finding, PrivilegedRequest, PrivilegedScanResult, ToolStatus } from "../../../shared/types.ts";
 import { updateDevice, type DevicePatch } from "../api.ts";
-import { deviceName, timeAgo } from "../format.ts";
+import { NOTIFY_LABEL, deviceName, timeAgo } from "../format.ts";
 import { linkText } from "../../../shared/signal.ts";
 import { DeepScanSection } from "./DeepScanSection.tsx";
 import { FindingActions } from "./FindingActions.tsx";
@@ -26,6 +27,7 @@ export function DeviceDrawer({
   onGoToDhcp,
   networkId,
   elsewhere,
+  presence,
 }: {
   device: Device;
   findings: Finding[];
@@ -44,6 +46,8 @@ export function DeviceDrawer({
   networkId: string;
   /** The network to join to scan this device, when this Mac isn't on it */
   elsewhere?: string;
+  /** How the network notices devices coming and going. Missing where there are no notifications */
+  presence?: PresenceSettings;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(d.nickname ?? "");
@@ -181,6 +185,7 @@ export function DeviceDrawer({
           </Button>
         </div>
       )}
+      {presence && !d.isSelf && !d.isGateway && <AlertSelect device={d} presence={presence} onSave={save} />}
       {err && (
         <div className="px-5 pb-6 sm:px-8">
           <ErrorText>{err}</ErrorText>
@@ -238,6 +243,36 @@ export function DeviceDrawer({
 }
 
 type Save = (patch: DevicePatch) => Promise<boolean>;
+
+/** When to say that this device came or went. */
+function AlertSelect({ device: d, presence, onSave }: { device: Device; presence: PresenceSettings; onSave: Save }) {
+  const inherited = d.trusted ? "off" : presence.notify;
+  const on = (d.notify ?? inherited) !== "off";
+  return (
+    <div className="px-5 pb-6 sm:px-8">
+      <label className="flex items-center justify-between gap-6">
+        <span className={cx("font-medium", strong)}>Notify me when this device</span>
+        <select value={d.notify ?? ""} onChange={(e) => onSave({ notify: (e.target.value || null) as PresenceNotify | null })} className={inputCls}>
+          <option value="">{NOTIFY_LABEL[inherited]} (from Settings)</option>
+          {PRESENCE_NOTIFY.map((n) => (
+            <option key={n} value={n}>
+              {NOTIFY_LABEL[n]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className={cx("mt-2", muted)}>
+        {on && !presence.minutes
+          ? "Alerts are paused, because checking who’s here is off for this network in Settings."
+          : on
+            ? `Your Mac checks who’s here every ${presence.minutes === 1 ? "minute" : `${presence.minutes} minutes`} while it’s awake and on this network.`
+            : presence.minutes
+              ? "Its visits are still listed in the timeline below."
+              : "Turning this on also starts checking who’s here every 2 minutes."}
+      </p>
+    </div>
+  );
+}
 
 /** Corrects a type that was detected wrongly. */
 function KindSelect({ device: d, onSave }: { device: Device; onSave: Save }) {

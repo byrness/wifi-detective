@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export const VIEWS = [
   ["overview", "Overview"],
@@ -13,7 +13,29 @@ export const VIEWS = [
 
 export type View = (typeof VIEWS)[number][0];
 
-const current = (): View => VIEWS.find(([id]) => `#${id}` === location.hash)?.[0] ?? "overview";
+const current = (): View => VIEWS.find(([id]) => `#${id}` === location.hash.split("/")[0])?.[0] ?? "overview";
+
+/** The device named in an address such as #devices/00:00:5e:00:53:01, which a notification opens */
+const linkedDevice = () => location.hash.match(/^#devices\/([0-9a-f:]{17})$/)?.[1] ?? null;
+
+/** Opens the device in the address, now and whenever one is put there. It's then taken out, so closing the panel stays closed. */
+export function useLinkedDevice(open: (mac: string) => void) {
+  const latest = useRef(open);
+  useEffect(() => {
+    latest.current = open;
+  });
+  useEffect(() => {
+    const look = () => {
+      const mac = linkedDevice();
+      if (!mac) return;
+      history.replaceState(null, "", "#devices");
+      latest.current(mac);
+    };
+    look();
+    window.addEventListener("hashchange", look);
+    return () => window.removeEventListener("hashchange", look);
+  }, []);
+}
 
 export const goTo = (view: View) => {
   location.hash = view;
@@ -47,6 +69,7 @@ const SECTIONS: Partial<Record<View, [id: string, label: string][]>> = {
   settings: [
     ["networks", "Networks"],
     ["auto-scan", "Automatic scans"],
+    ["presence", "Who’s here"],
     ["signal-checks", "Wi-Fi signal"],
     ["data-usage-checks", "Data usage"],
     ["router-details", "Router details"],

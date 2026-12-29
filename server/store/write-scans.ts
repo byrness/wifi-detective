@@ -72,6 +72,7 @@ export function prune() {
                                         FROM dhcp_checks) WHERE n = 1)`,
     )
     .run(cutoff);
+  db().prepare("DELETE FROM visits WHERE ended IS NOT NULL AND last_at < ?").run(cutoff);
 }
 
 export function writeNetworkScan(result: NewScan, summary?: ScanHistoryEntry) {

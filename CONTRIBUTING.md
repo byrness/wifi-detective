@@ -65,7 +65,7 @@ The [architecture section](README.md#architecture) of the README explains how a 
 | Flag a vulnerable software version | `RULES` in `server/scanner/versions.ts` |
 | Improve how devices are identified | `classifyDevice` in `server/scanner/analyze.ts` |
 | Support another router's device list | `server/routers/`. See [Add support for a router](#add-support-for-a-router) |
-| Change the database structure | Add a new entry at the end of `MIGRATIONS` in `server/db.ts`. Never edit one that has been released |
+| Change the database structure | Add a new entry at the end of `MIGRATIONS` in `server/db.ts`. Never edit one that has been released. Then update [the database page](docs/database.md) |
 | Change the API | `server/routes/`. Anything that runs in the background goes in `server/jobs/`. `tests/contract.test.ts` checks every route, including new ones |
 | Change the dashboard | `client/src/components/` |
 | Add a test | `tests/`, using the made-up devices in `tests/helpers.ts` |
@@ -181,7 +181,7 @@ These protect the people who use the app, so changes that break them won't be me
 
 ## Before you open a pull request
 
-Automated tests cover scoring, tracking and accepting findings, reviewing new devices, reports, reading a router's forwarded ports, automatic scan timing, keeping networks apart, following the connected network, discarding results when it changes, data usage readings, signal history, reading a router's device list, updating the app, speed test results, finding a slowdown, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
+Automated tests cover scoring, tracking and accepting findings, reviewing new devices, reports, reading a router's forwarded ports, automatic scan timing, keeping networks apart, following the connected network, discarding results when it changes, data usage readings, noticing devices come and go, signal history, reading a router's device list, updating the app, speed test results, finding a slowdown, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
 
 1. Run `pnpm typecheck`, `pnpm lint` and `pnpm test`. If you change how something is scored or stored, add or update a test.
 2. Run the kind of scan your change affects, and compare the result with what you know about your network.

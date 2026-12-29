@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { tx } from "../db.ts";
 import { db, json, str } from "./sql.ts";
-import type { AutoScanHours, NetworkSummary } from "../../shared/types.ts";
+import type { AutoScanHours, NetworkSummary, PresenceSettings } from "../../shared/types.ts";
 import type { Row } from "./sql.ts";
 import type { NetworkIdentity } from "./types.ts";
 
@@ -50,6 +50,7 @@ export function readNetworks(): NetworkSummary[] {
     lastSeen: r.last_seen as string,
     scanCount: r.scan_count as number,
     autoScanHours: r.auto_scan_hours as AutoScanHours,
+    presence: { minutes: r.presence_minutes, notify: r.presence_notify, goneMinutes: r.presence_gone_minutes } as PresenceSettings,
   }));
 }
 

@@ -1,4 +1,4 @@
-import type { DeviceKind } from "../../shared/types.ts";
+import type { DeviceKind, PresenceNotify } from "../../shared/types.ts";
 
 export interface KnownDevice {
   mac: string;
@@ -16,6 +16,8 @@ export interface KnownDevice {
   /** Your own choice of type */
   kind?: DeviceKind | null;
   note?: string | null;
+  /** Your choice of alerts on this network. Null follows the network's setting */
+  notify?: PresenceNotify | null;
 }
 
 /**

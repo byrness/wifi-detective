@@ -4,6 +4,7 @@ import { dhcpFindings } from "../scanner/privileged.ts";
 import { knownDevices } from "./devices.ts";
 import { dhcpChecks, isStale } from "./dhcp.ts";
 import { db, json, str } from "./sql.ts";
+import { readVisits } from "./visits.ts";
 import type { DeepScanResult, Device, DeviceKind, DeviceTimeline, Finding, NetworkInfo, NmapService, OpenPort, ScanHistoryEntry, ScanResult, Severity } from "../../shared/types.ts";
 import type { Row } from "./sql.ts";
 import type { KnownDevice } from "./types.ts";
@@ -82,6 +83,7 @@ function rowToDevice(o: Row, seenAt: string, k: KnownDevice | undefined, openPor
     trusted,
     nickname: k?.nickname ?? null,
     note: k?.note ?? null,
+    notify: k?.notify ?? null,
     isNew: !trusted && k?.review !== "done" && (k?.review === "needed" || !!o.is_new),
     riskScore: deviceRiskScore(mac, findings),
   };
@@ -255,7 +257,10 @@ export function newsIn(scan: ScanResult): Finding[] {
     `SELECT 1 FROM findings f JOIN scans s ON s.id = f.scan_id
      WHERE f.finding_key = ? AND s.network_id = ? AND s.id != ? AND s.finished_at >= ? LIMIT 1`,
   );
-  return scan.findings.filter((f) => f.isNew && ["critical", "high", "medium"].includes(f.severity) && !before.get(f.id, scan.networkId, scan.id, since));
+  // A quick check may have announced a new device before the scan found it
+  const announced = db().prepare("SELECT 1 FROM visits WHERE network_id = ? AND mac = ? AND announced AND last_at >= ? LIMIT 1");
+  const told = (f: Finding) => f.id.startsWith("device-new:") && !!announced.get(scan.networkId, f.deviceMac!, since);
+  return scan.findings.filter((f) => f.isNew && ["critical", "high", "medium"].includes(f.severity) && !before.get(f.id, scan.networkId, scan.id, since) && !told(f));
 }
 
 const DAY = 86_400_000;
@@ -304,7 +309,7 @@ export function deviceTimeline(networkId: string, mac: string): DeviceTimeline |
     }
     last = r;
   }
-  return { scans: rows.slice(start).map((r) => ({ at: r.finished_at as string, seen: r.ip !== null })), events: events.reverse().slice(0, 50) };
+  return { scans: rows.slice(start).map((r) => ({ at: r.finished_at as string, seen: r.ip !== null })), events: events.reverse().slice(0, 50), visits: readVisits(networkId, mac) };
 }
 
 export function readHistory(networkId: string | null): ScanHistoryEntry[] {

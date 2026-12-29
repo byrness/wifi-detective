@@ -104,8 +104,8 @@ function onState(state: AppState) {
 // Kept while they're on screen, or clicking one may do nothing
 const shownNews = new Set<Notification>();
 
-function onNews({ title, body, page = "findings" }: News) {
-  if (win?.isFocused()) return; // it's already in front of them
+function onNews({ title, body, page = "findings", device, always }: News) {
+  if (win?.isFocused() && !always) return; // it's already in front of them
   if (!Notification.isSupported()) return server?.setNotificationProblem("Notifications aren’t supported on this Mac.");
   const n = new Notification({ title, body });
   shownNews.add(n);
@@ -116,12 +116,13 @@ function onNews({ title, body, page = "findings" }: News) {
     server?.setNotificationProblem("macOS didn’t show the last notification. Check that Wi-Fi Detective is allowed under System Settings › Notifications.");
   });
   n.on("close", () => shownNews.delete(n));
+  const place = device ? `${page}/${device}` : page;
   n.on("click", () => {
     shownNews.delete(n);
     if (!server) return;
-    if (!win) return void openWindow(server, `#${page}`).catch((e: Error) => console.error(e));
+    if (!win) return void openWindow(server, `#${place}`).catch((e: Error) => console.error(e));
     showWindow();
-    void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(page)}`).catch(() => {});
+    void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(place)}`).catch(() => {});
   });
   n.show();
 }

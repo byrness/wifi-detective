@@ -217,6 +217,25 @@ function recordHealth(networkId: string) {
   room(0.99, "Garage", -81, d(44, 17), d(63, 21), "2.4 GHz", [14, 6.2]);
 }
 
+/** A visitor's phone that comes by in the afternoon, and a laptop that sleeps, so some comings and goings weren't seen */
+function recordVisits(networkId: string) {
+  const MINUTE = 60_000;
+  store.setPresence(networkId, { minutes: 2 });
+  const VISITOR = "e6:00:5e:00:53:14";
+  const TABLET = "c2:00:5e:00:53:15";
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  for (let t = midnight - 4 * DAY; t <= now; t += 5 * MINUTE) {
+    const hour = new Date(t).getHours();
+    if (hour < 7) continue;
+    const day = Math.round((t - midnight) / DAY - 0.5);
+    const heard = new Map<string, number>([["a2:00:5e:00:53:0b", t]]);
+    if ((day === -3 || day === -1) && hour >= 16 && hour < 18) heard.set(VISITOR, t);
+    if (now - t < 2 * 60 * MINUTE) heard.set(VISITOR, t);
+    if (day === -4 || (day === -2 && hour >= 19)) heard.set(TABLET, t);
+    store.savePresence(on(networkId), { at: t, heard, unsure: new Set() });
+  }
+}
+
 function printerDeepScan(): DeepScanResult {
   const finished = at(0.05);
   return {
@@ -274,6 +293,7 @@ try {
   const home = store.lastScan!.networkId;
   store.saveDeepResult(on(home), printerDeepScan());
   recordHealth(home);
+  recordVisits(home);
   store.acceptFinding(home, "port:00:00:5e:00:53:0f:554", "Needed to view it from the TV. It has a strong password.");
   store.updateDevice("00:00:5e:00:53:10", { note: "In the hall cupboard. Backs up every night." }, home);
   for (const n of store.networks) store.renameNetwork(n.id, n.routerMac === HOME_ROUTER ? "Home" : "Upstairs");

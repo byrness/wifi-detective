@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, UsageHistory, NetworkView, RouterCertificate, ScanProgress, Settings } from "../../shared/types.ts";
+import type { AppState, AutoScanHours, DeviceKind, DeviceTimeline, HealthHours, LocationAccess, NetworkHealth, PresenceNotify, PresenceSettings, UsageHistory, NetworkView, RouterCertificate, ScanProgress, Settings } from "../../shared/types.ts";
 
 export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
@@ -111,6 +111,7 @@ export const downloadUpdate = () => send("/api/update/download", "POST");
 export const restartToUpdate = () => send("/api/update/restart", "POST");
 
 export const setAutoScan = (id: string, autoScanHours: AutoScanHours) => send(`/api/networks/${encodeURIComponent(id)}`, "PATCH", { autoScanHours });
+export const setPresence = (id: string, presence: Partial<PresenceSettings>) => send(`/api/networks/${encodeURIComponent(id)}`, "PATCH", { presence });
 export const acceptFinding = (networkId: string, key: string, note: string) =>
   send(`/api/networks/${encodeURIComponent(networkId)}/accepted`, "POST", { key, note });
 export const unacceptFinding = (networkId: string, key: string) =>
@@ -160,21 +161,26 @@ export interface DevicePatch {
   reviewed?: true;
   kind?: DeviceKind | null;
   note?: string | null;
+  notify?: PresenceNotify | null;
   networkId?: string;
 }
 export const updateDevice = (mac: string, patch: DevicePatch) => send(`/api/devices/${encodeURIComponent(mac)}`, "PATCH", patch);
 
-/** A device's history on one network. Fetched again after each scan. */
+/** A device's history on one network. Fetched again after each scan, and each minute for new visits. */
 export function useTimeline(networkId: string, mac: string, scanId: string) {
   const [timeline, setTimeline] = useState<DeviceTimeline | null>(null);
   useEffect(() => {
     let stale = false;
-    fetch(`/api/networks/${encodeURIComponent(networkId)}/devices/${encodeURIComponent(mac)}/timeline`)
-      .then((r) => (r.ok ? (r.json() as Promise<DeviceTimeline>) : null))
-      .then((t) => !stale && setTimeline(t))
-      .catch(() => {});
+    const load = () =>
+      fetch(`/api/networks/${encodeURIComponent(networkId)}/devices/${encodeURIComponent(mac)}/timeline`)
+        .then((r) => (r.ok ? (r.json() as Promise<DeviceTimeline>) : null))
+        .then((t) => !stale && setTimeline(t))
+        .catch(() => {});
+    void load();
+    const timer = setInterval(() => void load(), 60_000);
     return () => {
       stale = true;
+      clearInterval(timer);
     };
   }, [networkId, mac, scanId]);
   return timeline;

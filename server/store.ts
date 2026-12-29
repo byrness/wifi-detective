@@ -10,14 +10,16 @@ import { readPrivilegedRequests, readPrivilegedResults, writePrivilegedScan } fr
 import { basisOf, deviceTimeline, newsIn, readDeepResults, readHistory, readLastScan, saveScore } from "./store/read-scans.ts";
 import { saveSetting, setTrustScope, settings } from "./store/settings.ts";
 import { db } from "./store/sql.ts";
+import { presenceCheckedAt, recordPresence, setPresenceMinutes, startPresence, type Movement, type PresenceCheck } from "./store/visits.ts";
 import { annotateFindings, latestNetworkScanId, prune, writeDeepScan, writeNetworkScan } from "./store/write-scans.ts";
-import type { AutoScanHours, ConnectionCheck, ConnectionStatus, DeepScanResult, DeviceKind, DhcpCheck, DhcpStatus, HealthHours, NetworkHealth, NetworkView, NewScan, PrivilegedRequest, PrivilegedScanResult, RoomCheck, Settings, SpeedTest, UsageHistory, UsageReading } from "../shared/types.ts";
+import type { AutoScanHours, ConnectionCheck, ConnectionStatus, DeepScanResult, DeviceKind, DhcpCheck, DhcpStatus, HealthHours, NetworkHealth, NetworkView, NewScan, PresenceNotify, PresenceSettings, PrivilegedRequest, PrivilegedScanResult, RoomCheck, Settings, SpeedTest, UsageHistory, UsageReading } from "../shared/types.ts";
 import type { Row } from "./store/sql.ts";
 import type { OnNetwork, Stayed } from "./store/on-network.ts";
 import type { KnownDevice, NetworkIdentity } from "./store/types.ts";
 
 export { routerName } from "./store/networks.ts";
 export type { KnownDevice, NetworkIdentity } from "./store/types.ts";
+export type { Movement } from "./store/visits.ts";
 
 const KEEP_USAGE_DAYS = 32; // the longest chart, and the part day before it
 const KEEP_SIGNAL_DAYS = 30; // readings can be taken every minute, so they're kept for less time than scans
@@ -32,6 +34,8 @@ export interface DevicePatch {
   /** Your own choice of type, or null to detect it */
   kind?: DeviceKind | null;
   note?: string | null;
+  /** Alerts for this device on one network, or null to follow the network's setting */
+  notify?: PresenceNotify | null;
 }
 
 /** Everything below about scans means the network this Mac was last connected to, unless a network is named. */
@@ -155,6 +159,23 @@ export const store = {
   setAutoScan(networkId: string, hours: AutoScanHours) {
     return db().prepare("UPDATE networks SET auto_scan_hours = ? WHERE id = ?").run(hours, networkId).changes > 0;
   },
+  /** Alerts are no use without checks, so turning one on turns those on too, unless the same change turns them off. */
+  setPresence(networkId: string, patch: Partial<PresenceSettings>) {
+    tx(db(), () => {
+      if (patch.notify !== undefined) db().prepare("UPDATE networks SET presence_notify = ? WHERE id = ?").run(patch.notify, networkId);
+      if (patch.goneMinutes !== undefined) db().prepare("UPDATE networks SET presence_gone_minutes = ? WHERE id = ?").run(patch.goneMinutes, networkId);
+      if (patch.minutes !== undefined) setPresenceMinutes(networkId, patch.minutes);
+      else if (patch.notify && patch.notify !== "off") startPresence(networkId);
+    });
+  },
+  /** Notes which devices a quick check found, and returns who came and went */
+  savePresence: ({ id: networkId }: OnNetwork, check: PresenceCheck): Movement[] => tx(db(), () => recordPresence(networkId, check)),
+  /** When the latest quick check of a network was, in milliseconds. 0 if there hasn't been one since it was turned on */
+  presenceCheckedAt: (networkId: string) => presenceCheckedAt(networkId),
+  /** Remembers that a notification said these devices joined, so a scan doesn't say it again */
+  markAnnounced(networkId: string, joined: Movement[]) {
+    for (const m of joined) db().prepare("UPDATE visits SET announced = 1 WHERE network_id = ? AND mac = ? AND started_at = ?").run(networkId, m.mac, m.startedAt);
+  },
   /** Stops a finding counting until its severity or the facts behind it change. False if it isn't there to accept. */
   acceptFinding(networkId: string, key: string, note: string | null) {
     const scan = readLastScan(networkId);
@@ -264,6 +285,10 @@ export const store = {
       if (patch.reviewed || patch.trusted) db().prepare(`UPDATE network_devices SET review = 'done' WHERE ${where}`).run(...args);
       if (patch.kind !== undefined) db().prepare("UPDATE devices SET kind = ? WHERE mac = ?").run(patch.kind, mac);
       if (patch.note !== undefined) db().prepare("UPDATE devices SET note = ? WHERE mac = ?").run(patch.note?.trim() || null, mac);
+      if (patch.notify !== undefined && networkId) {
+        const set = db().prepare("UPDATE network_devices SET notify = ? WHERE network_id = ? AND mac = ?").run(patch.notify, networkId, mac);
+        if (set.changes && patch.notify && patch.notify !== "off") startPresence(networkId);
+      }
       if (networkId) saveScore(networkId);
     });
     return true;

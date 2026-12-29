@@ -10,6 +10,7 @@ For Macs with Apple silicon, on macOS 13 or later. On an Intel Mac, you can [run
 
 - **See every device** that answers on your network, with new ones pointed out after each scan.
 - **Find risky settings**, such as open ports, weak Wi-Fi security and outdated software. Each one comes with why it matters and what to do, in plain language.
+- **Know who's here.** Get a notification when a device joins or leaves, and see when each one visited.
 - **Track down slow Wi-Fi.** See whether the problem is likely your Wi-Fi or something past your router.
 - **Keep it private.** There's no account, and your scan data stays on your Mac.
 
@@ -163,6 +164,18 @@ Two other choices are under **Settings**:
 Under **Settings**, you can have a network scanned every hour, 6 hours or day. It's off until you turn it on for that network, so your Mac never scans one you haven't chosen. Scans run while your Mac is awake, connected to that network, and the app (or the server, in browser mode) is running.
 
 In the Mac app, **Keep running in the menu bar** lets it carry on after you close the window. It also sends a notification when a scan finds a new device or a new issue of medium severity or higher. You can turn notifications off.
+
+### Who's here
+
+Some devices only turn up now and then, such as a phone belonging to a friend of your kids. Under **Settings > Who's here**, your Mac can check who's on a network every 1, 2 or 5 minutes, and note when each device came and went. It's off until you turn it on for that network.
+
+- **Notifications** (in the Mac app) can say when a device joins, leaves or both. Choose this for all the devices you haven't trusted, or for one device in its own panel, which comes first. Turning one on starts the checks too. They're ordinary macOS notifications, and clicking one opens the device.
+- **Visits** are listed in each device's timeline, so you can spot a pattern such as Tuesday afternoons.
+- **Leaving takes a while to notice.** Phones go quiet when they sleep, so a device only counts as gone after 15 minutes without an answer, or 30 or 60 if you prefer. The time shown is when it last answered. A phone that sleeps for longer can still look as if it left and came back.
+- **Nothing is guessed about time when your Mac wasn't checking,** such as while it was asleep. Visits then say "or earlier" or "or later", and there's no alert about a device leaving.
+- **Phones can change their private address,** for example after forgetting the network. One that does looks like a new device, so use the setting for devices you haven't trusted to catch it.
+
+A check pings each address on the network (at most 254) and reads which devices answered. It doesn't look at ports or names, so scan to find out more about a new device. Checks wait while a scan or a test is running.
 
 ### Health
 
@@ -322,17 +335,18 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `electron/` | The Mac app: window, menus, updates, menu bar icon, notifications, icon, license notices and packaging checks. `wifi-name/` is the helper that reads the Wi-Fi name |
 | `electron-builder.yml`, `vite.electron.config.ts` | How the Mac app is bundled and packaged |
 | `.github/workflows/` | `checks.yml` tests every pull request and builds the Mac app, `codeql.yml` looks for security problems, `release.yml` builds and checks the installer for a release, and `pages.yml` publishes the website |
+| `docs/database.md` | [What's in the database](docs/database.md), with a diagram, and how to read it yourself |
 | `tests/` | Automated tests, using made-up devices and databases |
 | `shared/types.ts` | Types used by both the server and the dashboard |
 | `server/app.ts` | Starts the server, and decides which requests it accepts |
 | `server/routes/` | The API, one file for each part of the dashboard |
-| `server/jobs/` | Work that runs in the background: scans, timed readings, and importing privileged scan results |
+| `server/jobs/` | Work that runs in the background: scans, timed readings, checks of who's here, and importing privileged scan results |
 | `server/live.ts` | What the server is doing now, and telling open dashboards about it |
 | `server/current-network.ts` | Follows which network the Mac is on, and checks it hasn't changed before a result is saved |
 | `server/index.ts` | Starts the server for browser mode |
 | `server/store.ts`, `server/store/`, `server/db.ts` | Saving and reading scans, database setup, upgrades and backups. The rest of the app only uses `store.ts` |
 | `server/updates.ts` | Finding, downloading and installing a new version of the Mac app |
-| `server/schedule.ts` | When an automatic scan or update check is due, and what a notification says |
+| `server/schedule.ts` | When an automatic scan or another timed check is due, and what a notification says |
 | `server/report.ts` | The saved report, with or without names and addresses |
 | `server/net/` | How the app reaches the network and runs commands. Everything has a time limit, and the linter stops the rest of the server from going around it |
 | `server/scanner/scan.ts` | Runs the steps above in order |
@@ -340,6 +354,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/scanner/ipv6.ts`, `upnp.ts` | IPv6 neighbors, and the router's list of forwarded ports |
 | `server/scanner/access.ts` | Checks that macOS allows access to the local network |
 | `server/scanner/connection.ts` | Which network the Mac is on, and listening for network changes |
+| `server/scanner/presence.ts` | The quick check of who's here. `server/store/visits.ts` works out from it who came and went |
 | `server/scanner/health.ts` | Reads the Wi-Fi signal, runs the speed test and times replies. `shared/slowdown.ts` turns those into an answer, and `shared/rooms.ts` does the same for a room. `shared/channel.ts` turns a scan's Wi-Fi details into channel tips |
 | `server/routers/` | Reads how devices are connected from routers that list it. Each supported router has its own adapter file, and nothing outside this folder knows one brand from another |
 | `server/router-logins.ts` | Router passwords people choose to save, encrypted by the Mac app |
@@ -364,7 +379,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 
 - macOS only for now (uses `arp`, `route`, `scutil`, `system_profiler`, `osascript` and `networkQuality`). No root/sudo needed.
 - macOS hides the Wi-Fi network name (SSID) unless an app has Location access, so it shows as "Hidden" unless you turn on Wi-Fi names under Settings in the Mac app.
-- Scan data is stored locally in a SQLite database (Node's built-in `node:sqlite`, so nothing extra to install). For each network it keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. Signal readings are kept for 30 days, data usage readings for 32, and speed tests and slowdown checks until you delete the network's scans. The last 10 checks of each room are kept until you delete the room or the network's scans. Wi-Fi names, when turned on, are saved too. It's a detailed map of your home network, so treat it as private.
+- Scan data is stored locally in a SQLite database (Node's built-in `node:sqlite`, so nothing extra to install). For each network it keeps full detail for the last 100 scans or 90 days, whichever is more, and the latest deep scan for every device. Visits are kept for 90 days, signal readings for 30, data usage readings for 32, and speed tests and slowdown checks until you delete the network's scans. The last 10 checks of each room are kept until you delete the room or the network's scans. Wi-Fi names, when turned on, are saved too. It's a detailed map of your home network, so treat it as private. [The database](docs/database.md) has a diagram of what's stored, and how to read it yourself.
   - **Mac app:** `~/Library/Application Support/Wi-Fi Detective/data`. Deleting the app leaves this folder behind.
   - **From source:** the `data/` folder, which is git-ignored.
   - The two don't share history. To start fresh, quit and delete the folder.

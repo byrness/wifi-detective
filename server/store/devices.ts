@@ -1,6 +1,6 @@
 import { settings } from "./settings.ts";
 import { db, str } from "./sql.ts";
-import type { DeviceKind } from "../../shared/types.ts";
+import type { DeviceKind, PresenceNotify } from "../../shared/types.ts";
 import type { Row } from "./sql.ts";
 import type { KnownDevice } from "./types.ts";
 
@@ -14,7 +14,7 @@ export function knownDevices(networkId: string | null): Record<string, KnownDevi
     .prepare(
       `SELECT d.mac, d.last_ip, d.hostname, d.upnp_name, d.first_seen AS any_first_seen, d.last_seen AS any_last_seen,
               d.trusted AS shared_trusted, d.nickname AS shared_nickname, d.kind, d.note,
-              n.first_seen, n.last_seen, n.trusted, n.nickname, n.review, n.mac IS NOT NULL AS seen_here
+              n.first_seen, n.last_seen, n.trusted, n.nickname, n.review, n.notify, n.mac IS NOT NULL AS seen_here
        FROM devices d LEFT JOIN network_devices n ON n.mac = d.mac AND n.network_id = ?`,
     )
     .all(networkId) as Row[];
@@ -35,6 +35,7 @@ export function knownDevices(networkId: string | null): Record<string, KnownDevi
       review: (r.review as KnownDevice["review"]) ?? null,
       kind: (r.kind as DeviceKind | null) ?? null,
       note: str(r.note),
+      notify: (r.notify as PresenceNotify | null) ?? null,
     };
   }
   return out;
