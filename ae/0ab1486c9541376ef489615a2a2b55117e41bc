@@ -1,0 +1,46 @@
+server/store/write-scans.ts
+  s_d189770c2e3e3d::t_578564e5b34067 97-98,121
+server/scanner/analyze.ts
+  s_d189770c2e3e3d::t_578564e5b34067 23-28,91,95,104,111,216-227
+  s_d189770c2e3e3d::t_86a2ec16507c0f 22
+tests/device-kind.test.ts
+  s_d189770c2e3e3d::t_578564e5b34067 97-129
+shared/types.ts
+  s_d189770c2e3e3d::t_578564e5b34067 99-100
+client/src/components/DeviceDrawer.tsx
+  s_d189770c2e3e3d::t_578564e5b34067 98-99
+server/db.ts
+  s_d189770c2e3e3d::t_578564e5b34067 345-348
+tests/database.test.ts
+  s_d189770c2e3e3d::t_578564e5b34067 8,64,70
+README.md
+  s_d189770c2e3e3d::t_578564e5b34067 136-137,250,316
+server/scanner/ports.ts
+  s_d189770c2e3e3d::t_578564e5b34067 32,36,41,94
+server/scanner/deep.ts
+  s_d189770c2e3e3d::t_578564e5b34067 13,262,265,270,280
+server/store/read-scans.ts
+  s_d189770c2e3e3d::t_578564e5b34067 73
+tests/onvif.test.ts
+  s_d189770c2e3e3d::t_578564e5b34067 1-86
+server/net/onvif.ts
+  s_d189770c2e3e3d::t_578564e5b34067 1-90
+server/scanner/scan.ts
+  s_d189770c2e3e3d::t_578564e5b34067 6,52-54,73,82,132,220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae0ab1486c9541376ef489615a2a2b55117e41bc",
+  "prompts": {},
+  "sessions": {
+    "s_d189770c2e3e3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a327f8b-7f4e-431b-92ad-bf944024f087",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
