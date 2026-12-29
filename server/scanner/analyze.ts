@@ -19,13 +19,63 @@ const CAMERA = new RegExp(
   "i",
 );
 
+/**
+ * Matches names with no letter before them, except an owner or a room that runs into them, as in "alexsdell" or
+ * "kitchenecho". "jonas" isn't a "nas", because "jo" is neither.
+ */
+const start = (names: string) => `(?<![a-z])(?:my|the|home|family|office|kitchen|garage|basement|[a-z]*room|[a-z]+s)?(?:${names})`;
+/** The same, with no letter after them either: "intel" is also in "Intelligent". */
+const alone = (names: string) => `${start(names)}(?![a-z])`;
+const anyOf = (...parts: string[]) => new RegExp(parts.join("|"), "i");
+
+/**
+ * Names for the other types. Ordinary words and syllables go in `alone`, along with the longer words devices are really
+ * called, such as "EchoDot" or "mynas". A brand that models run on from, such as "SonosFive", goes in `start` instead,
+ * leaving out the few other companies that begin the same way: a model missing from a list would go unrecognized.
+ */
+const PHONE_HOST = anyOf("iphone|ipad|android|galaxy", "(?<!mega)pixel(?:xl|pro|fold|watch|tablet)?(?![a-z])", "watch(?![a-z])");
+const ROUTER = anyOf(
+  "eero|meraki|ubiquiti|netgear|linksys|extender",
+  start("unifi(?!ed|cat)|arris|orbi(?!t|c|wise|s(?!atellite))"), // Not "Unified" or "Orbit"
+  alone("(?:tp-?link)?deco(?:[a-z]{1,2}(?=\\d))?|(?:wifi)?mesh(?:router|node|point|ap|wifi)?"),
+);
+const PRINTER = anyOf(
+  "_ipp|_printer|_pdl-datastream|printer|hewlett|lexmark|xerox",
+  start("epson|canon(?!ical)|brother(?!s|hood)"), // Often run on into a model or serial number
+);
+const NAS = anyOf(
+  "synology|diskstation|qnap|truenas|freenas|western digital|_smb.*_afpovertcp",
+  // QNAP's own names are "NAS" and six characters of the address
+  alone("(?:media|plex|file|storage|backup|open|ready|t|wd|ugreen|buffalo|asustor|zyxel)?nas(?:box|server|drive|backup|storage|[0-9a-f]{6})?"),
+);
+const TV = anyOf(
+  "roku|samsung|_display|lg electronics|vizio(?!n)|hisense|_googlecast|chromecast|_airplay.*appletv|apple ?tv|fire ?tv|_androidtvremote",
+  alone("tcl(?:smart|google|android)?(?:tv)?"),
+);
+const SPEAKER = anyOf(
+  "_raop|amazon technologies|google home|nest audio|homepod",
+  start("sonos(?!ite|cape|ound|ystem)|bose(?!r)"),
+  alone("(?:amazon)?echo(?:dot|show|studio|plus|pop|spot|flex|input|auto|sub|link|glow)?"),
+);
+const CONSOLE = anyOf("nintendo|sony interactive|playstation|\\bps[45]\\b|(?<!le)xbox", alone("valve(?:index)?"));
+const IOT = anyOf(
+  "espressif|roomba|tuya|shelly|tp-link.*kasa|lifx|philips lighting|signify|ecobee|nest labs|broadlink|sonoff|_hap\\b|_matter|wemo|belkin|govee|_hue",
+  start("irobot|tapo|m?ihome"),
+);
+const PHONE = anyOf("android|galaxy|oneplus|xiaomi|_companion-link", start("iphone|ipad"), alone("pixel(?:xl|pro|fold|watch|tablet)?"));
+const COMPUTER = anyOf(
+  "macbook|mac mini|\\bmac\\b|_workstation|raspberry|-pi\\b|laptop|_ssh|_sftp|_rfb|_smb|lenovo|asustek|microsoft",
+  start("desktop|apple|dell(?!king|a(?![a-z])|['’][a-z])"), // Not the Italian "della" or "dell'Idea"
+  alone("imac|intel(?:nuc)?"),
+);
+
 export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKind {
   if (d.isGateway) return "router";
   if (d.isSelf) return "computer";
   const host = d.hostname ?? "";
-  if (/macbook|imac|mac-?mini|mac-?studio|\bmac\b|windows|desktop|laptop/i.test(host)) return "computer";
-  if (/iphone|ipad|android|galaxy|pixel|watch/i.test(host)) return "phone";
-  if (has([d.vendor, d.hostname].join(" "), /deco|eero|orbi|meraki|ubiquiti|unifi|mesh|netgear|linksys|arris|extender/i)) return "router";
+  if (/macbook|imac(?:pro)?(?![a-z])|mac-?mini|mac-?studio|\bmac\b|windows|desktop|laptop/i.test(host)) return "computer";
+  if (PHONE_HOST.test(host)) return "phone";
+  if (has([d.vendor, d.hostname].join(" "), ROUTER)) return "router";
   const v = d.vendor ?? "";
   const text = [v, d.hostname, d.upnp?.friendlyName, d.upnp?.model, d.upnp?.manufacturer, ...d.mdnsServices]
     .filter(Boolean)
@@ -36,17 +86,17 @@ export function classifyDevice(d: Omit<Device, "kind" | "riskScore">): DeviceKin
     return "fitness";
   if (has(text, CAMERA) || ports.has(37777))
     return "camera";
-  if (has(text, /_ipp|_printer|_pdl-datastream|printer|epson|brother|canon|hewlett|lexmark|xerox/i) || ports.has(9100))
+  if (has(text, PRINTER) || ports.has(9100))
     return "printer";
-  if (has(text, /synology|qnap|western digital|nas|_smb.*_afpovertcp|truenas/i)) return "nas";
-  if (has(text, /roku|samsung|_display|lg electronics|vizio|tcl|hisense|_googlecast|chromecast|_airplay.*appletv|apple ?tv|fire ?tv|_androidtvremote/i))
+  if (has(text, NAS) || has(text, /[a-z]NAS(?![A-Za-z])/)) return "nas"; // Capitals set it apart in "AlexNAS"
+  if (has(text, TV))
     return "tv";
-  if (has(text, /sonos|bose|_raop|echo|amazon technologies|google home|nest audio|homepod/i)) return "speaker";
-  if (has(text, /nintendo|sony interactive|playstation|\bps[45]\b|xbox|valve/i)) return "console";
-  if (has(text, /espressif|irobot|roomba|tuya|shelly|tp-link.*kasa|lifx|philips lighting|signify|ecobee|nest labs|(?<![a-z])tapo|broadlink|sonoff|_hap\b|_matter|wemo|belkin|ihome|govee|_hue/i))
+  if (has(text, SPEAKER)) return "speaker";
+  if (has(text, CONSOLE)) return "console";
+  if (has(text, IOT))
     return "iot";
-  if (ports.has(62078) || has(text, /iphone|ipad|android|galaxy|pixel|oneplus|xiaomi|_companion-link/i)) return "phone";
-  if (ports.has(445) || ports.has(22) || ports.has(3389) || has(text, /macbook|imac|mac mini|\bmac\b|_workstation|raspberry|-pi\b|desktop|laptop|_ssh|_sftp|_rfb|_smb|intel|dell|lenovo|asustek|microsoft|apple/i))
+  if (ports.has(62078) || has(text, PHONE)) return "phone";
+  if (ports.has(445) || ports.has(22) || ports.has(3389) || has(text, COMPUTER))
     return "computer";
   // Other things stream video this way too, so it only counts when nothing else says what this is
   if (ports.has(554) || has(text, /_rtsp\b/i)) return "camera";
