@@ -111,6 +111,27 @@ describe("the size limit", () => {
     assert.match(read(), /INFO starting\n.*INFO still starting\n$/);
   });
 
+  test("more first entries than fit are cut to the newest whole ones", (t) => {
+    recording(t);
+    const many = () => {
+      fill(current(), 0.5 * MB);
+      for (let i = 0; i < 300; i++) note(`entry ${i}\n${"x".repeat(4000)}`);
+    };
+    const whole = () => {
+      assert.ok(total() <= MB, `${total()} bytes`);
+      assert.match(read(), /^\d{4}-.* INFO entry \d+\n/);
+      assert.match(read(), /INFO entry 299\n/);
+    };
+    many();
+    setLogLimit(1);
+    whole();
+    startLog((dir = path.join(base, `log-${n++}`)));
+    many();
+    console.error("couldn't start");
+    whole();
+    assert.match(read(), /ERROR couldn't start\n$/);
+  });
+
   test("an error before the limit is known is written at once, after what was waiting", (t) => {
     recording(t);
     fill(current(), 2 * MB);
@@ -281,7 +302,7 @@ describe("what's recorded", () => {
     assert.match(read(), /ERROR Camera search stopped early: ENETDOWN\n$/);
   });
 
-  test("camera and Bonjour questions that can't be sent, once each, and they're still asked again", async (t) => {
+  test("camera and Bonjour questions that can't be sent, once each, and they're still asked again", { timeout: 20_000 }, async (t) => {
     recording(t);
     const sent: string[] = [];
     const failing = (name: string) =>
@@ -295,9 +316,16 @@ describe("what's recorded", () => {
       }) as unknown as dgram.Socket;
     const sockets = [failing("camera"), failing("bonjour")];
     t.mock.method(dgram, "createSocket", () => sockets.shift()!);
-    await Promise.all([onvifDiscover(100), mdnsBrowse(1200)]);
-    assert.equal(sent.filter((s) => s === "camera").length, 4);
-    assert.equal(sent.filter((s) => s === "bonjour").length, 2);
+    // Their timers only move when told to, so nothing depends on how fast the computer is
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const count = (name: string) => sent.filter((s) => s === name).length;
+    const searches = Promise.all([onvifDiscover(2000), mdnsBrowse(2000)]);
+    while (count("camera") < 2 || count("bonjour") < 1) await new Promise(setImmediate);
+    t.mock.timers.tick(1000);
+    while (count("camera") < 4 || count("bonjour") < 2) await new Promise(setImmediate);
+    t.mock.timers.tick(1000);
+    await searches;
+    assert.deepEqual([count("camera"), count("bonjour")], [4, 2]);
     assert.deepEqual(read().trim().split("\n").map((l) => l.replace(/^\S+ /, "")).sort(), ["ERROR Bonjour search had a problem: ENETUNREACH", "ERROR Camera search had a problem: ENETUNREACH"]);
   });
 

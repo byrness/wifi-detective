@@ -91,11 +91,16 @@ test("finds nothing, rather than failing, if the socket breaks before any reply,
   assert.equal((await search).size, 0);
 });
 
-test("a search that can't be sent is logged once, without the address, and still tried again", async (t) => {
+test("a search that can't be sent is logged once, without the address, and still tried again", { timeout }, async (t) => {
   const logged = t.mock.method(console, "error", () => {});
   const socket = searchSocket(t);
-  const search = ssdpDiscover(100, { address: "127.0.0.1", port: 9 });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const search = ssdpDiscover(4000, { address: "127.0.0.1", port: 9 });
   const send = t.mock.method(socket(), "send", (...args: unknown[]) => (args.at(-1) as (e: Error) => void)(problem("send")));
+  while (send.mock.callCount() < 3) await new Promise(setImmediate);
+  t.mock.timers.tick(1000);
+  assert.equal(send.mock.callCount(), 6);
+  t.mock.timers.tick(3000);
   assert.equal((await search).size, 0);
   assert.equal(send.mock.callCount(), 6);
   assert.deepEqual(logged.mock.calls.map((c) => c.arguments), [["UPnP search had a problem:", "ENETDOWN"]]);

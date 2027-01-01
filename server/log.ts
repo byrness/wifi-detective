@@ -42,6 +42,15 @@ export function startLog(to: string) {
 /** The log file, for showing in Finder. */
 export const logFile = () => folder && current();
 
+/** The newest whole entries that fit. Only an entry's first line starts without a space. */
+function newest(log: Buffer, bytes: number): Buffer {
+  if (log.length <= bytes) return log;
+  const end = log.subarray(-bytes);
+  let at = end.indexOf("\n");
+  while (at >= 0 && end[at + 1] === 0x20) at = end.indexOf("\n", at + 1);
+  return end.subarray(at + 1);
+}
+
 const tooLarge = (file: string) => limit !== null && sizeOf(file) > limit;
 
 /** Cuts a file that's over its share of the limit down to its newest lines, or deletes it if that fails. */
@@ -52,8 +61,7 @@ function shorten(file: string) {
     return; // it can't be read, so nothing is added to it either
   }
   try {
-    const newest = fs.readFileSync(file).subarray(-limit!);
-    fs.writeFileSync(file, newest.subarray(newest.indexOf("\n") + 1)); // from the start of a line
+    fs.writeFileSync(file, newest(fs.readFileSync(file), limit!));
   } catch {
     try {
       fs.rmSync(file, { force: true });
@@ -85,7 +93,7 @@ const fits = (text: string) => sizeOf(current()) + Buffer.byteLength(text) <= ro
  * known, rather than lose the older file for it. A log that can't be written never causes a problem itself.
  */
 function append(entry: string, canWait = false) {
-  const text = waiting + entry;
+  let text = waiting + entry;
   waiting = "";
   try {
     privateFolder(folder!);
@@ -93,6 +101,7 @@ function append(entry: string, canWait = false) {
       shorten(file); // in case it couldn't be before
       if (tooLarge(file)) return;
     }
+    text = newest(Buffer.from(text), roomPerFile()).toString();
     if (!fits(text)) {
       if (canWait && limit === null) return void (waiting = text);
       fs.renameSync(current(), previous());
