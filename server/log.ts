@@ -51,6 +51,10 @@ export function setLogLimit(megabytes: number) {
   for (const file of [current(), previous()]) {
     try {
       if (sizeOf(file) <= each) continue;
+    } catch {
+      continue; // it can't be read, so nothing is added to it either
+    }
+    try {
       const newest = fs.readFileSync(file).subarray(-each);
       fs.writeFileSync(file, newest.subarray(newest.indexOf("\n") + 1)); // from the start of a line
     } catch {
@@ -68,13 +72,16 @@ export function setLogLimit(megabytes: number) {
 const clean = (text: string) =>
   text.length <= LONGEST_ENTRY ? withoutPrivateDetails(text) : `${withoutPrivateDetails(text.slice(0, LONGEST_ENTRY).replace(/\S+$/, ""))}[cut short]`;
 
+/** Whether the current file has room for this. Throws if its size can't be read. */
+const fits = (text: string) => sizeOf(current()) + Buffer.byteLength(text) <= roomPerFile();
+
 /** Adds what was waiting, then this, making room first if it's needed. */
 function append(entry: string) {
   const text = waiting + entry;
   waiting = "";
   try {
     privateFolder(folder!);
-    if (sizeOf(current()) + Buffer.byteLength(text) > roomPerFile()) fs.renameSync(current(), previous());
+    if (!fits(text)) fs.renameSync(current(), previous());
     fs.appendFileSync(current(), text, { mode: 0o600 });
   } catch {
     /* such as a full disk */
@@ -88,9 +95,12 @@ function append(entry: string) {
 function write(kind: "ERROR" | "INFO", text: string) {
   if (!folder) return;
   const entry = `${new Date().toISOString()} ${kind} ${clean(text).trimEnd().replaceAll("\n", "\n    ")}\n`;
-  const fits = sizeOf(current()) + Buffer.byteLength(waiting + entry) <= roomPerFile();
-  if (limit === null && kind === "INFO" && !fits) waiting += entry;
-  else append(entry);
+  try {
+    if (limit === null && kind === "INFO" && !fits(waiting + entry)) waiting += entry;
+    else append(entry);
+  } catch {
+    /* such as a folder that can't be read */
+  }
 }
 
 /** Records something ordinary that helps explain a later error. Never include a name or an address. */

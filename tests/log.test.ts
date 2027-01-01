@@ -143,6 +143,19 @@ describe("writing", () => {
     assert.deepEqual(printed.mock.calls.map((c) => c.arguments), [["still printed"]]);
   });
 
+  test("a log whose size can't be read doesn't cause a problem, before or after the limit is known", (t) => {
+    const printed = recording(t);
+    fill(current(), 100);
+    // Which paths do this depends on the version of Node
+    t.mock.method(fs, "statSync", () => {
+      throw Object.assign(new Error("EACCES: permission denied, stat"), { code: "EACCES" });
+    });
+    for (const step of [() => note("x"), () => console.error("printed"), () => setLogLimit(1), () => note("x"), () => console.error("printed")]) assert.doesNotThrow(step);
+    assert.equal(printed.mock.callCount(), 2);
+    assert.match(read(), /^old 0 \.+\n$/, "nothing is added to a log that may be full");
+    assert.ok(!fs.existsSync(previous()), "or moved");
+  });
+
   test("a large log that can't be shortened or deleted doesn't cause a problem either", (t) => {
     fill(current(), 2 * MB);
     fs.chmodSync(current(), 0o400);
