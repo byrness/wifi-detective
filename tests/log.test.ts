@@ -143,6 +143,13 @@ describe("writing", () => {
     assert.deepEqual(printed.mock.calls.map((c) => c.arguments), [["still printed"]]);
   });
 
+  test("a folder this account was locked out of is opened again, and the first entry isn't lost", () => {
+    fill(current(), 100);
+    fs.chmodSync(dir, 0);
+    assert.doesNotThrow(() => note("starting"));
+    assert.match(read(), /^old 0 .*\n.*INFO starting\n$/);
+  });
+
   test("a log whose size can't be read doesn't cause a problem, before or after the limit is known", (t) => {
     const printed = recording(t);
     fill(current(), 100);
@@ -218,6 +225,8 @@ describe("what's recorded", () => {
     recording(t);
     for (const quote of [`"`, `'`]) console.error(`${"word ".repeat(1590)}${quote}Hallway ${"lamp ".repeat(100)}${quote}`);
     console.error("Failed:", new SyntaxError(`Unexpected token, "Hallway\nlamp" is not valid JSON`));
+    console.error('Unhandled rejection:', 'Unexpected reply "Hallway\nlamp" from it');
+    assert.match(read(), /Unhandled rejection: Unexpected reply "…" from it\n$/);
     assert.doesNotMatch(read(), /Hallway|lamp/);
     assert.match(read(), /word '…'\[cut short\]\n/);
     assert.match(read(), /Unexpected token, "…" is not valid JSON\n/);

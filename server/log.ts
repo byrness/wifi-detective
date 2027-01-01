@@ -81,8 +81,11 @@ const clean = (text: string) =>
 /** Whether the current file has room for this. Throws if its size can't be read. */
 const fits = (text: string) => sizeOf(current()) + Buffer.byteLength(text) <= roomPerFile();
 
-/** Adds what was waiting, then this, making room first if it's needed. */
-function append(entry: string) {
+/**
+ * Adds what was waiting, then this, making room first if it's needed. An entry that can wait does so until the limit is
+ * known, rather than lose the older file for it. A log that can't be written never causes a problem itself.
+ */
+function append(entry: string, canWait = false) {
   const text = waiting + entry;
   waiting = "";
   try {
@@ -91,26 +94,20 @@ function append(entry: string) {
       shorten(file); // in case it couldn't be before
       if (tooLarge(file)) return;
     }
-    if (!fits(text)) fs.renameSync(current(), previous());
+    if (!fits(text)) {
+      if (canWait && limit === null) return void (waiting = text);
+      fs.renameSync(current(), previous());
+    }
     fs.appendFileSync(current(), text, { mode: 0o600 });
   } catch {
-    /* such as a full disk */
+    /* such as a full disk, or a folder that can't be read */
   }
 }
 
-/**
- * Writes at once, so the entry is there even if the app is about to stop. A log that can't be written never causes a
- * problem itself. Until the limit is known, only an error is worth losing the older file for.
- */
+/** Writes at once, so the entry is there even if the app is about to stop. */
 function write(kind: "ERROR" | "INFO", text: string) {
   if (!folder) return;
-  const entry = `${new Date().toISOString()} ${kind} ${clean(text).trimEnd().replaceAll("\n", "\n    ")}\n`;
-  try {
-    if (limit === null && kind === "INFO" && !fits(waiting + entry)) waiting += entry;
-    else append(entry);
-  } catch {
-    /* such as a folder that can't be read */
-  }
+  append(`${new Date().toISOString()} ${kind} ${clean(text).trimEnd().replaceAll("\n", "\n    ")}\n`, kind === "INFO");
 }
 
 /** Records something ordinary that helps explain a later error. Never include a name or an address. */
@@ -133,12 +130,15 @@ export function withoutPrivateDetails(text: string): string {
     .replace(/(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:local|lan|home|internal|localdomain|arpa)\b/gi, "[name]");
 }
 
+/** On one line, so quoted text that runs over several is still found */
+const oneLine = (text: string) => text.replace(/\s*\n\s*/g, " ");
+
 /** What an error says and where it came from. A failed command's own words are left out, because they can name anything. */
 function describe(e: unknown, depth = 0): string {
-  if (typeof e === "string") return e;
+  if (typeof e === "string") return oneLine(e);
   if (!(e instanceof Error)) return inspect(e, { depth: 1 });
   const { code } = e as NodeJS.ErrnoException;
-  const message = e.message.replace(/^(Command failed: \S+)[\s\S]*/, "$1").replace(/\s*\n\s*/g, " ");
+  const message = oneLine(e.message.replace(/^(Command failed: \S+)[\s\S]*/, "$1"));
   const from = (e.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line)).map((line) => line.trim());
   const cause = e.cause !== undefined && depth < 3 ? [`caused by ${describe(e.cause, depth + 1)}`] : [];
   return [`${e.name}${code ? ` [${code}]` : ""}: ${message}`, ...from, ...cause].join("\n");

@@ -25,6 +25,14 @@ async function fakeDevice(t: TestContext) {
 /** The socket the search opens, so a test can break it */
 function searchSocket(t: TestContext) {
   const create = t.mock.method(dgram, "createSocket");
+  // If the test fails partway, an open socket would keep the whole run going
+  t.after(() => {
+    try {
+      create.mock.calls[0]?.result?.close();
+    } catch {
+      /* the search closed it */
+    }
+  });
   return () => create.mock.calls[0]!.result!;
 }
 
