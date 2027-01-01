@@ -1,0 +1,23 @@
+server/store/settings.ts
+  s_b987b6f1c2e51d::t_37d7f9a5735dfc 6
+tests/log.test.ts
+  s_b987b6f1c2e51d::t_37d7f9a5735dfc 219-220
+README.md
+  s_b987b6f1c2e51d::t_37d7f9a5735dfc 397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cb23367c440db9e1128e7fff5a2988080c789c8a",
+  "prompts": {},
+  "sessions": {
+    "s_b987b6f1c2e51d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3797e16-0c91-45df-a24d-78b1449992bb",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
