@@ -124,7 +124,8 @@ export const note = (text: string) => write("INFO", text);
 const HOME = os.homedir();
 /** Matches any of these names as whole words. Not a very short one, which could be part of anything. */
 export function wholeNames(names: string[]): RegExp | null {
-  const escaped = names.filter((name) => name.length > 2).map((name) => name.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
+  const longestFirst = names.filter((name) => name.length > 2).sort((a, b) => b.length - a.length); // one can start with another
+  const escaped = longestFirst.map((name) => name.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
   return escaped.length ? new RegExp(`(?<![\\p{L}\\d])(?:${escaped.join("|")})(?![\\p{L}\\d])`, "giu") : null;
 }
 /** The account's name and this Mac's own */
