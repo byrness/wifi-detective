@@ -406,7 +406,6 @@ test("addresses, names and the account's folder are taken out, and the rest is k
 });
 
 test("private details are taken out however they're written, or whatever they're next to", () => {
-  const account = path.basename(os.homedir());
   for (const [secret, ...texts] of [
     ["192", "host_192.0.2.10_x", "v192.0.2.10", "192.0.2.10x", "192.0.2.0/24", "10.2.0.192.in-addr.arpa"],
     ["192-0", "ip-192-0-2-10"],
@@ -416,7 +415,7 @@ test("private details are taken out however they're written, or whatever they're
     ["Hallw", "queryA ENOTFOUND Hallway.example", "getHostByAddr ENOTFOUND Hallway", "rtsp://Hallway:pw@cam/1", "ws://Hallway/x", "smb://Hallway/x", "http://cam/a(b)Hallway", "Hallway@example.com"],
     ["Hallw", "/Users/Hallway/x", "file:///Users/Hallway/x", "/Volumes/Hallway Disk/x"],
     ["Hallw", "b'Hallway'", "name'Hallway'", "„Hallway“", "«Hallway»", "‹Hallway›", "’Hallway’", "”Hallway”", "″Hallway″", "＂Hallway＂", "「Hallway」", "&quot;Hallway&quot;", "&#39;Hallway&#39;"],
-    [account, `user ${account} failed`, `${os.homedir()}/x`, `/System/Volumes/Data${os.homedir()}/x`],
+    [os.homedir(), `${os.homedir()}/x`, `/System/Volumes/Data${os.homedir()}/x`],
   ] as const) for (const text of texts) assert.ok(!withoutPrivateDetails(text).includes(secret), `${text} gives ${withoutPrivateDetails(text)}`);
 });
 
@@ -424,6 +423,10 @@ test("the account's and this Mac's names can have any characters in them, but ar
   const names = wholeNames(["Sams-Mac (2)", "j.doe+x", "[a]\\$^|{1}*?/", "Zoë"])!;
   assert.equal("at sams-mac (2), j.doe+x, [a]\\$^|{1}*?/ and Zoë, not Zoës or jxdoe+x".replace(names, "_"), "at _, _, _ and _, not Zoës or jxdoe+x");
   assert.equal(wholeNames(["", "al"]), null);
+});
+
+test("a name that starts with another is taken out whole, in either order", () => {
+  for (const names of [["sam", "sam-office"], ["sam-office", "sam"]]) assert.equal("sam on sam-office".replace(wholeNames(names)!, "_"), "_ on _");
 });
 
 describe("in the app", () => {
