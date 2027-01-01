@@ -395,7 +395,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 - **The Mac app keeps an error log,** so a problem can be looked into afterwards. It's in `~/Library/Application Support/Wi-Fi Detective/logs`, and **Help > Show Error Log** opens the folder.
   - It records errors and crashes, when scans start, reach each step and end, and when your Mac sleeps and wakes.
   - It never takes up more than 10 MB. You can choose from 1 to 50 MB under **Settings > Error log**. When it's full, the oldest entries are deleted to make room.
-  - It stays on your Mac. IP and MAC addresses, web addresses, local network names and quoted text are taken out before anything is written. An unusual error could still include a name, so look through it before you share it.
+  - It stays on your Mac. IP and MAC addresses, web addresses, local network names and anything after a quotation mark are taken out before anything is written. An unusual error could still include a name, so look through it before you share it.
 - The data folder's files can only be opened by your own account on the Mac.
 - Only scan networks you own or have permission to test.
 

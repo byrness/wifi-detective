@@ -226,10 +226,30 @@ describe("what's recorded", () => {
     for (const quote of [`"`, `'`]) console.error(`${"word ".repeat(1590)}${quote}Hallway ${"lamp ".repeat(100)}${quote}`);
     console.error("Failed:", new SyntaxError(`Unexpected token, "Hallway\nlamp" is not valid JSON`));
     console.error('Unhandled rejection:', 'Unexpected reply "Hallway\nlamp" from it');
-    assert.match(read(), /Unhandled rejection: Unexpected reply "…" from it\n$/);
+    assert.match(read(), /Unhandled rejection: Unexpected reply "…"\n$/);
     assert.doesNotMatch(read(), /Hallway|lamp/);
-    assert.match(read(), /word '…'\[cut short\]\n/);
-    assert.match(read(), /Unexpected token, "…" is not valid JSON\n/);
+    assert.match(read(), /word "…"\[cut short\]\n/);
+    assert.match(read(), /Unexpected token, "…"\n/);
+  });
+
+  test("no name in quotes or in an object, however it's written", (t) => {
+    recording(t);
+    const N = "Hallway";
+    const error = (over: object) => Object.assign(new Error("x"), over);
+    const cases: [string, ...unknown[]][] = [
+      [`reply "${N}" end`], [`reply '${N}' end`], [`reply “${N}” end`], [`reply ‘${N}’ end`], [`reply \`${N}\` end`],
+      [`reply "a\n${N}" end`], [`reply "a\r\n\r\n${N}`], [`a 5" screen "${N}" end`],
+      [`reply ${JSON.stringify(`say "${N}" now`)} end`], [`reply 'it\\'s "x" ${N}' end`], [`reply "a`, `b\n${N}" end`],
+      ["object", { reply: N }], ["key", { [N]: 1 }], ["list", [N]], ["map", new Map([[N, 1]])], ["inside", { e: new Error(N) }],
+      ["message", new Error(`bad "a\n${N}" end`)], ["like a place", new Error(`bad "\n    at ${N} (a.ts:1:2)`)],
+      ["name", error({ name: `"a\n${N}"` })], ["code", error({ code: `"a\n${N}"` })], ["cause", error({ cause: `"a\n${N}"` })], ["cause", error({ cause: { N } })],
+    ];
+    for (const args of cases) {
+      startLog((dir = path.join(base, `log-${n++}`)));
+      console.error(...args);
+      assert.match(read(), /ERROR /);
+      assert.ok(!read().includes(N), read());
+    }
   });
 
   test("an uncaught error, which still stops the app as before, and an unhandled rejection", () => {
@@ -302,15 +322,15 @@ test("addresses, names and the account's folder are taken out, and the rest is k
     ["privileged/00-00-5e-00-53-01.xml and 00005e005301.xml", "privileged/[MAC].xml and [MAC].xml"],
     ["from fe80::1%en0 and 2001:db8:0:0:0:0:0:1", "from [IP] and [IP]"],
     ["from ::ffff:192.0.2.10 and 64:ff9b::192.0.2.10%en0:80", "from [IP] and [IP]:80"],
-    [`GET "https://example.com/path" from "Living Room TV"`, `GET "…" from "…"`],
-    ["GET 'http://192.0.2.1/' from 'Living Room TV'", "GET '…' from '…'"],
+    [`GET "https://example.com/path" from "Living Room TV"`, `GET "…"`],
+    ["GET 'http://192.0.2.1/' from 'Living Room TV'", `GET "…"`],
     ["GET https://example.com/it's-mine failed", "GET [address] failed"],
-    ["ENOENT, open '/Volumes/Example/Sam's notes.txt'", "ENOENT, open '…'"],
+    ["ENOENT, open '/Volumes/Example/Sam's notes.txt'", `ENOENT, open "…"`],
     ["Couldn't read what wasn't there", "Couldn't read what wasn't there"],
     ["getaddrinfo ENOTFOUND printer.example", "getaddrinfo ENOTFOUND [name]"],
     ["no answer from Living-Room.local", "no answer from [name]"],
     ["GET http://192.0.2.1/login?user=x failed", "GET [address] failed"],
-    [`Unexpected token 'E', "Example TV" is not valid JSON`, `Unexpected token '…', "…" is not valid JSON`],
+    [`Unexpected token 'E', "Example TV" is not valid JSON`, `Unexpected token "…"`],
     [`${os.homedir()}/app.ts`, "~/app.ts"],
   ] as const) assert.equal(withoutPrivateDetails(from), to);
   for (const same of ["at healthCheck (node:dgram:1083:11)", "file:///Applications/Wi-Fi%20Detective.app/main.js:6027:12", "Wi-Fi Detective 0.7.0 started on macOS 26.2.0", "2027-01-01T13:38:00.000Z"]) assert.equal(withoutPrivateDetails(same), same);

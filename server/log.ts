@@ -2,7 +2,6 @@ import type { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { inspect } from "node:util";
 import { privateFolder } from "./db.ts";
 import { LOG_MEGABYTES } from "../shared/types.ts";
 
@@ -113,12 +112,12 @@ function write(kind: "ERROR" | "INFO", text: string) {
 /** Records something ordinary that helps explain a later error. Never include a name or an address. */
 export const note = (text: string) => write("INFO", text);
 
-/** Takes out what could identify someone's network or devices. Text in quotes may be something a device said, even if the end was cut off. */
+/** Takes out what could identify someone's network or devices. Text in quotes may be something a device said. */
 export function withoutPrivateDetails(text: string): string {
   return text
-    // Quotes first, because an address could take one of a pair with it
-    .replace(/"[^"\n]*(?:"|$)|“[^”\n]*(?:”|$)/g, '"…"')
-    .replace(/(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*(?:'|$)/g, "'…'") // but not an apostrophe
+    // Everything after a quotation mark on its line. Pairs can't be told apart reliably: a device's name can have quotes in
+    // it, and its end can be cut off. First, because an address could take the mark with it. An apostrophe isn't one
+    .replace(/(?:["“‘`]|(?<!\w)').*/g, '"…"')
     .replaceAll(os.homedir(), "~")
     .replaceAll(encodeURI(os.homedir()), "~")
     .replace(/\bhttps?:\/\/[^\s)]+/gi, "[address]")
@@ -133,15 +132,20 @@ export function withoutPrivateDetails(text: string): string {
 /** On one line, so quoted text that runs over several is still found */
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, " ");
 
-/** What an error says and where it came from. A failed command's own words are left out, because they can name anything. */
+/**
+ * What an error says and where it came from. A failed command's own words are left out, because they can name anything,
+ * and so is what's in any other object.
+ */
 function describe(e: unknown, depth = 0): string {
-  if (typeof e === "string") return oneLine(e);
-  if (!(e instanceof Error)) return inspect(e, { depth: 1 });
+  if (!(e instanceof Error)) return typeof e === "object" && e ? "[object]" : oneLine(String(e));
   const { code } = e as NodeJS.ErrnoException;
   const message = oneLine(e.message.replace(/^(Command failed: \S+)[\s\S]*/, "$1"));
-  const from = (e.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line)).map((line) => line.trim());
+  // The stack starts with the message, which could have a line that looks like a place
+  const stack = e.stack ?? "";
+  const places = stack.slice(stack.includes(e.message) ? stack.indexOf(e.message) + e.message.length : 0).split("\n");
+  const from = places.filter((line) => /^\s+at .*(?::\d+:\d+\)?|\(<anonymous>\))$/.test(line)).map((line) => line.trim());
   const cause = e.cause !== undefined && depth < 3 ? [`caused by ${describe(e.cause, depth + 1)}`] : [];
-  return [`${e.name}${code ? ` [${code}]` : ""}: ${message}`, ...from, ...cause].join("\n");
+  return [oneLine(`${e.name}${code ? ` [${code}]` : ""}: ${message}`), ...from, ...cause].join("\n");
 }
 
 /** Also records everything the app reports with console.error. Gives a function that stops it. */
