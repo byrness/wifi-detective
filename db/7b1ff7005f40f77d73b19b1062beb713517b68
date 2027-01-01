@@ -1,0 +1,19 @@
+package.json
+  s_0dac4d3448d00e::t_e49cc3d7aaf9ba 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "db7b1ff7005f40f77d73b19b1062beb713517b68",
+  "prompts": {},
+  "sessions": {
+    "s_0dac4d3448d00e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "18185592-5971-4cbd-a9b1-154e1a932ca6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
