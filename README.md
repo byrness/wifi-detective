@@ -10,6 +10,7 @@ For Macs with Apple silicon, on macOS 13 or later. On an Intel Mac, you can [run
 
 - **See every device** that answers on your network, with new ones pointed out after each scan.
 - **Find risky settings**, such as open ports, weak Wi-Fi security and outdated software. Each one comes with why it matters and what to do, in plain language.
+- **Spot cameras.** Each scan looks for cameras and video recorders on your network, and points out any you haven't trusted. It can't find one that's off, on another network or only recording to a memory card.
 - **Know who's here.** Get a notification when a device joins or leaves, and see when each one visited.
 - **Track down slow Wi-Fi.** See whether the problem is likely your Wi-Fi or something past your router.
 - **Keep it private.** There's no account, and your scan data stays on your Mac.
@@ -20,7 +21,7 @@ Free and open source, under the [MIT license](LICENSE).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-  <img src="docs/screenshots/overview-light.png" alt="The overview: a security score of 53 out of 100, 12 devices online with 1 new, and a map of which addresses on the network answered">
+  <img src="docs/screenshots/overview-light.png" alt="The overview: a security score of 51 out of 100, 13 devices online with 1 new, and a map of which addresses on the network answered">
 </picture>
 
 <table>
@@ -29,7 +30,7 @@ Free and open source, under the [MIT license](LICENSE).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/findings-dark.png">
-  <img src="docs/screenshots/findings-light.png" alt="The Findings page listing seven issues by severity, from Telnet open on a printer to ports the router opens to the internet">
+  <img src="docs/screenshots/findings-light.png" alt="The Findings page listing nine issues by severity, starting with Telnet open on a printer">
 </picture>
 
 **Findings** ranks what to look at first, says why it matters and what to do, and notes what's new or fixed since the last scan. You can accept the ones you've decided to live with.
@@ -73,10 +74,10 @@ Free and open source, under the [MIT license](LICENSE).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/health-dark.png">
-  <img src="docs/screenshots/health-light.png" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, two other devices with a weak signal, and the latest speed test above a chart of download and upload speeds over 30 days">
+  <img src="docs/screenshots/health-light.png" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, and how well the Wi-Fi works in four rooms, from a weak signal in the garage to an excellent one in the living room">
 </picture>
 
-**Health** charts your Wi-Fi signal and the speed tests you've run, and shows which devices have a weak signal, apart from the security score.
+**Health** charts your Wi-Fi signal and the speed tests you've run, compares the Wi-Fi in each room, and shows which devices have a weak signal, apart from the security score.
 
 </td>
 <td width="50%" valign="top">

@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wi-Fi Detective: find out what’s on your Wi-Fi</title>
-    <meta name="description" content="A free Mac app that finds every device on your home network, flags security risks and helps explain slow Wi-Fi." />
+    <meta name="description" content="A free Mac app that finds every device on your home network, including cameras, flags security risks and helps explain slow Wi-Fi." />
     <link rel="canonical" href="https://byrness.github.io/wifi-detective/" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Wi-Fi Detective" />
-    <meta property="og:description" content="A free Mac app that finds every device on your home network, flags security risks and helps explain slow Wi-Fi." />
+    <meta property="og:description" content="A free Mac app that finds every device on your home network, including cameras, flags security risks and helps explain slow Wi-Fi." />
     <meta property="og:url" content="https://byrness.github.io/wifi-detective/" />
     <meta property="og:image" content="https://raw.githubusercontent.com/byrness/wifi-detective/main/docs/social-preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -46,7 +46,7 @@
       <div class="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:px-8">
         <div>
           <h1 class="font-display text-4xl tracking-tight text-balance text-white sm:text-5xl">Find out what’s on your Wi-Fi</h1>
-          <p class="mt-5 max-w-lg text-lg leading-8 text-slate-400">Unknown devices, security risks and slow connections, explained in plain language.</p>
+          <p class="mt-5 max-w-lg text-lg leading-8 text-slate-400">Unknown devices, hidden risks and slow connections, explained in plain language. It looks for cameras, too.</p>
           <div class="mt-8 flex flex-wrap gap-3">
             <a href="https://github.com/byrness/wifi-detective/releases/latest" class="inline-flex shrink-0 items-center justify-center rounded-full bg-sky-300 px-4 py-2 text-sm font-semibold whitespace-nowrap text-slate-900 hover:bg-sky-200 active:bg-sky-400">Download for Mac</a>
             <a href="https://github.com/byrness/wifi-detective" class="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-800 px-4 py-2 text-sm font-semibold whitespace-nowrap text-white hover:bg-slate-700 active:bg-slate-600">View on GitHub</a>
@@ -59,13 +59,13 @@
           <div class="space-y-5">
             <div class="rounded-2xl bg-slate-950/50 p-5 ring-1 ring-white/10 sm:p-6 space-y-6">
               <div class="flex items-center gap-5 sm:gap-7">
-                <div role="img" aria-label="Security score 53 out of 100" class="relative size-28 shrink-0 sm:size-36">
+                <div role="img" aria-label="Security score 51 out of 100" class="relative size-28 shrink-0 sm:size-36">
                   <svg viewBox="0 0 120 120" class="size-full -rotate-90" fill="none" stroke-width="11">
                     <circle cx="60" cy="60" r="50" class="stroke-slate-800" />
-                    <circle cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="53 100" class="stroke-amber-400" />
+                    <circle cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="51 100" class="stroke-amber-400" />
                   </svg>
                   <div class="absolute inset-0 flex flex-col items-center justify-center">
-                    <span class="font-display text-3xl leading-none text-white tabular-nums sm:text-4xl">53</span>
+                    <span class="font-display text-3xl leading-none text-white tabular-nums sm:text-4xl">51</span>
                     <span class="mt-1 text-[13px] text-slate-400">of 100</span>
                   </div>
                 </div>
@@ -77,7 +77,7 @@
               <dl class="grid grid-cols-2 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-4">
                 <div class="flex flex-col-reverse">
                   <dt class="text-[13px] text-slate-400">Devices online</dt>
-                  <dd class="font-display text-2xl tabular-nums text-white">12</dd>
+                  <dd class="font-display text-2xl tabular-nums text-white">13</dd>
                 </div>
                 <div class="flex flex-col-reverse">
                   <dt class="text-[13px] text-slate-400">New</dt>
@@ -85,7 +85,7 @@
                 </div>
                 <div class="flex flex-col-reverse">
                   <dt class="text-[13px] text-slate-400">Not trusted</dt>
-                  <dd class="font-display text-2xl tabular-nums text-white">2</dd>
+                  <dd class="font-display text-2xl tabular-nums text-white">3</dd>
                 </div>
                 <div class="flex flex-col-reverse">
                   <dt class="text-[13px] text-slate-400">Issues</dt>
@@ -98,7 +98,7 @@
                 <span class="font-medium text-white">Address map</span>
                 <span class="font-mono text-[13px] text-slate-400">192.0.2.0/24</span>
               </p>
-              <svg viewBox="0 0 636 156" class="w-full" role="img" aria-label="A map of the network’s 256 addresses. 12 answered, and 4 of those have an issue.">
+              <svg viewBox="0 0 636 156" class="w-full" role="img" aria-label="A map of the network’s 256 addresses. 13 answered, and 4 of those have an issue.">
                 <defs>
                   <pattern id="cell" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="16" height="16" rx="2.5" class="fill-slate-800" /></pattern>
                 </defs>
@@ -110,6 +110,7 @@
                 <rect x="420" y="0" width="16" height="16" rx="2.5" class="fill-sky-400" />
                 <rect x="600" y="0" width="16" height="16" rx="2.5" class="fill-amber-400" />
                 <rect x="620" y="0" width="16" height="16" rx="2.5" class="fill-sky-400" />
+                <rect x="0" y="20" width="16" height="16" rx="2.5" class="fill-slate-400" />
                 <rect x="160" y="20" width="16" height="16" rx="2.5" class="fill-amber-400" />
                 <rect x="360" y="20" width="16" height="16" rx="2.5" class="fill-sky-400" />
                 <rect x="560" y="20" width="16" height="16" rx="2.5" class="fill-sky-400" />
@@ -118,6 +119,7 @@
               </svg>
               <ul class="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-400">
                 <li class="flex items-center gap-2"><span class="size-2.5 rounded-[3px] bg-sky-400" aria-hidden="true"></span>Trusted</li>
+                <li class="flex items-center gap-2"><span class="size-2.5 rounded-[3px] bg-slate-400" aria-hidden="true"></span>Not trusted yet</li>
                 <li class="flex items-center gap-2"><span class="size-2.5 rounded-[3px] bg-amber-400" aria-hidden="true"></span>Has an issue</li>
                 <li class="flex items-center gap-2"><span class="size-2.5 rounded-[3px] bg-slate-800" aria-hidden="true"></span>No answer</li>
               </ul>
@@ -131,6 +133,7 @@
     <nav data-nav="tabs" aria-label="On this page" class="sticky top-16 z-20 flex gap-6 overflow-x-auto border-b border-slate-200 bg-white px-4 [scrollbar-width:none] sm:px-6 lg:hidden dark:border-slate-800 dark:bg-slate-900">
       <a href="#findings" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Findings</a>
       <a href="#devices" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Devices</a>
+      <a href="#cameras" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Cameras</a>
       <a href="#deep-scan" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Deep scan</a>
       <a href="#health" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Slow Wi-Fi</a>
       <a href="#checks" class="shrink-0 border-b-2 border-transparent py-3 whitespace-nowrap -outline-offset-2! text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">What it checks</a>
@@ -143,6 +146,7 @@
           <ul class="border-l border-slate-200 dark:border-slate-800">
             <li><a href="#findings" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Findings</a></li>
             <li><a href="#devices" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Devices</a></li>
+            <li><a href="#cameras" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Cameras</a></li>
             <li><a href="#deep-scan" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Deep scan</a></li>
             <li><a href="#health" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">Slow Wi-Fi</a></li>
             <li><a href="#checks" class="-ml-px block border-l border-transparent py-1.5 pl-4 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white aria-[current]:border-sky-500 aria-[current]:font-medium aria-[current]:text-sky-700 dark:aria-[current]:text-sky-400">What it checks</a></li>
@@ -156,8 +160,8 @@
           <p class="mt-3 max-w-2xl">Findings are listed by severity. Each one says what’s wrong, why it matters and what to do about it, in words that don’t assume you’re a security expert.</p>
           <p class="mt-3 max-w-2xl">After each scan you’ll see what’s new and what’s been fixed. If something is fine as it is, accept it and it stops lowering your score.</p>
           <div class="mt-8">
-            <img src="./screenshots/findings-light.png" width="2560" height="1440" loading="lazy" alt="The Findings page listing seven issues by severity, from Telnet open on a printer to ports the router opens to the internet" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
-            <img src="./screenshots/findings-dark.png" width="2560" height="1440" loading="lazy" alt="The Findings page listing seven issues by severity, from Telnet open on a printer to ports the router opens to the internet" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+            <img src="./screenshots/findings-light.png" width="2560" height="1440" loading="lazy" alt="The Findings page listing nine issues by severity, starting with Telnet open on a printer" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/findings-dark.png" width="2560" height="1440" loading="lazy" alt="The Findings page listing nine issues by severity, starting with Telnet open on a printer" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
           </div>
         </section>
         <section id="devices" aria-labelledby="devices-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
@@ -171,6 +175,15 @@
           <div class="mt-8">
             <img src="./screenshots/device-light.png" width="2560" height="2000" loading="lazy" alt="A printer’s device panel, with a high-severity Telnet issue, a Trust button and its identity details" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
             <img src="./screenshots/device-dark.png" width="2560" height="2000" loading="lazy" alt="A printer’s device panel, with a high-severity Telnet issue, a Trust button and its identity details" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+          </div>
+        </section>
+        <section id="cameras" aria-labelledby="cameras-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
+          <h2 id="cameras-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">Find the cameras on your network</h2>
+          <p class="mt-3 max-w-2xl">Each scan looks for cameras and video recorders, and points out any you haven’t trusted. It also warns you about video streams and recorder services that could be exposed.</p>
+          <p class="mt-3 max-w-2xl">It can only find cameras that are connected to the same network as your Mac and that answer. It can’t find one that’s off, on another network or recording to a memory card, so a clean scan doesn’t prove there are none.</p>
+          <div class="mt-8">
+            <img src="./screenshots/camera-light.png" width="2560" height="2000" loading="lazy" alt="The panel for a camera that isn’t trusted: the issues “Video stream (RTSP) available” and “Camera detected”, a Trust button and its identity details" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/camera-dark.png" width="2560" height="2000" loading="lazy" alt="The panel for a camera that isn’t trusted: the issues “Video stream (RTSP) available” and “Camera detected”, a Trust button and its identity details" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
           </div>
         </section>
         <section id="deep-scan" aria-labelledby="deep-scan-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
@@ -189,10 +202,11 @@
             <img src="./screenshots/slowdown-light.png" width="2560" height="1220" loading="lazy" alt="The slowdown check: likely past your router when it’s busy, with reply times for the router and the internet, quiet and busy" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
             <img src="./screenshots/slowdown-dark.png" width="2560" height="1220" loading="lazy" alt="The slowdown check: likely past your router when it’s busy, with reply times for the router and the internet, quiet and busy" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
           </div>
-          <p class="mt-10 max-w-2xl">The Health page charts your Wi-Fi signal and the speed tests you’ve run, so you can see whether today is unusual. With some routers, it also shows which other devices have a weak connection.</p>
+          <p class="mt-10 max-w-2xl">The Health page charts your Wi-Fi signal and the speed tests you’ve run, so you can see whether today is unusual. With some routers, it also shows which other devices have a weak connection and how much data your home uses.</p>
+          <p class="mt-3 max-w-2xl">Carry your Mac from room to room to compare the Wi-Fi in each. The app also looks at the channel you’re on, and suggests what to change if it’s prone to interference.</p>
           <div class="mt-8">
-            <img src="./screenshots/health-light.png" width="2560" height="3160" loading="lazy" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, two other devices with a weak signal, and speed test results over 30 days" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
-            <img src="./screenshots/health-dark.png" width="2560" height="3160" loading="lazy" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, two other devices with a weak signal, and speed test results over 30 days" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
+            <img src="./screenshots/health-light.png" width="2560" height="3160" loading="lazy" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, and how well the Wi-Fi works in four rooms, from a weak signal in the garage to an excellent one in the living room" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 dark:hidden" />
+            <img src="./screenshots/health-dark.png" width="2560" height="3160" loading="lazy" alt="The Health page: a chart of the Wi-Fi signal over 24 hours, and how well the Wi-Fi works in four rooms, from a weak signal in the garage to an excellent one in the living room" class="h-auto w-full rounded-2xl ring-1 ring-slate-200 dark:ring-white/10 hidden dark:block" />
           </div>
         </section>
         <section id="checks" aria-labelledby="checks-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
@@ -225,6 +239,7 @@
             </div>
           </dl>
           <p class="mt-3 max-w-2xl">Each network you scan keeps its own history. You can also have a network scanned every hour, 6 hours or day, with a notification when something new turns up.</p>
+          <p class="mt-3 max-w-2xl">Between scans, it can check who’s here every few minutes and tell you when a device joins or leaves. Both are off until you turn them on.</p>
         </section>
         <section id="privacy" aria-labelledby="privacy-title" class="scroll-mt-28 lg:scroll-mt-16 border-t border-slate-200 pt-14 dark:border-slate-800">
           <h2 id="privacy-title" class="font-display text-2xl tracking-tight text-slate-900 dark:text-white">Your scans stay on your Mac</h2>
