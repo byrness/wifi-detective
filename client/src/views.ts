@@ -76,6 +76,7 @@ const SECTIONS: Partial<Record<View, [id: string, label: string][]>> = {
     ["router-details", "Router details"],
     ["trust", "Trusted devices"],
     ["wifi-names", "Wi-Fi names"],
+    ["error-log", "Error log"],
     ["updates", "App updates"],
   ],
 };

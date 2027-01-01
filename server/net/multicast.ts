@@ -2,6 +2,7 @@ import dgram from "node:dgram";
 import multicastDns from "multicast-dns";
 import { mapLimit } from "../scanner/util.ts";
 import { fetchText } from "./http.ts";
+import { noteProblems } from "./udp.ts";
 
 /** Asking the whole network at once which devices are there. */
 
@@ -19,10 +20,12 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
     let mdns: ReturnType<typeof multicastDns>;
     try {
       mdns = multicastDns();
-    } catch {
+    } catch (e) {
+      console.error("Bonjour search couldn't start:", (e as NodeJS.ErrnoException).code ?? (e as Error).name);
       resolve(hosts);
       return;
     }
+    const noteProblem = noteProblems("Bonjour");
     const get = (ip: string) => {
       let h = hosts.get(ip);
       if (!h) hosts.set(ip, (h = { services: new Set() }));
@@ -41,7 +44,7 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
           if (r.name === "_services._dns-sd._udp.local") {
             if (!queried.has(r.data)) {
               queried.add(r.data);
-              mdns.query({ questions: [{ name: r.data, type: "PTR" }] });
+              mdns.query({ questions: [{ name: r.data, type: "PTR" }] }, noteProblem);
             }
           } else {
             get(rinfo.address).services.add(r.name.replace(/\.local$/, ""));
@@ -53,10 +56,12 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
       // Any response at all tells us the source host speaks mDNS
       get(rinfo.address);
     });
-    mdns.on("error", () => {});
+    mdns.on("error", noteProblem);
+    mdns.on("warning", noteProblem);
 
-    mdns.query({ questions: [{ name: "_services._dns-sd._udp.local", type: "PTR" }] });
-    for (const t of [1000, 2500]) setTimeout(() => mdns.query({ questions: [{ name: "_services._dns-sd._udp.local", type: "PTR" }] }), t);
+    const ask = () => mdns.query({ questions: [{ name: "_services._dns-sd._udp.local", type: "PTR" }] }, noteProblem);
+    ask();
+    for (const t of [1000, 2500]) setTimeout(ask, t);
 
     setTimeout(() => {
       for (const { target, service } of pendingSrv) {
@@ -87,8 +92,8 @@ export interface SsdpDevice {
   model?: string;
 }
 
-/** Send UPnP M-SEARCH and collect replies; then fetch each device description XML. */
-export function ssdpDiscover(durationMs = 3000): Promise<Map<string, SsdpDevice>> {
+/** Send UPnP M-SEARCH and collect replies; then fetch each device description XML. If the search is cut short, gives what it found. */
+export function ssdpDiscover(durationMs = 3000, to = { address: "239.255.255.250", port: 1900 }): Promise<Map<string, SsdpDevice>> {
   return new Promise((resolve) => {
     const found = new Map<string, SsdpDevice>();
     const sock = dgram.createSocket({ type: "udp4", reuseAddr: true });
@@ -116,27 +121,34 @@ export function ssdpDiscover(durationMs = 3000): Promise<Map<string, SsdpDevice>
       const st = header("ST");
       if (st) d.st.add(st);
     });
-    sock.on("error", () => {
+    let again: NodeJS.Timeout | undefined;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(again); // sending on a closed socket throws, which would stop the app
+      clearTimeout(end);
       sock.close();
-      resolve(found);
+      void describe().finally(() => resolve(found));
+    };
+    const end = setTimeout(finish, durationMs);
+    sock.on("error", (e: NodeJS.ErrnoException) => {
+      console.error("UPnP search stopped early:", e.code ?? e.name); // not the message, which can include addresses
+      finish();
     });
 
+    const noteProblem = noteProblems("UPnP");
     const sendAll = () => {
       for (const st of ["ssdp:all", "upnp:rootdevice", "urn:schemas-upnp-org:device:InternetGatewayDevice:1"]) {
-        sock.send(search(st), 1900, "239.255.255.250", () => {});
+        sock.send(search(st), to.port, to.address, noteProblem);
       }
     };
     sock.bind(() => {
       sendAll();
-      setTimeout(sendAll, 1000); // UDP is lossy; a second round catches sleepy responders
+      again = setTimeout(sendAll, Math.min(1000, durationMs / 2)); // UDP is lossy; a second round catches sleepy responders
     });
 
     const describe = async () => {
-      try {
-        sock.close();
-      } catch {
-        /* ignore */
-      }
       await mapLimit([...found.values()], 8, async (d) => {
         if (!d.location) return;
         try {
@@ -152,6 +164,5 @@ export function ssdpDiscover(durationMs = 3000): Promise<Map<string, SsdpDevice>
         }
       });
     };
-    setTimeout(() => void describe().finally(() => resolve(found)), durationMs);
   });
 }

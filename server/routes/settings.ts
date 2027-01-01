@@ -2,12 +2,12 @@ import { Router } from "express";
 import { live, publishState } from "../live.ts";
 import { requestWifiAccess, wifiNameStatus } from "../scanner/wifi-name.ts";
 import { store } from "../store.ts";
-import { DEVICE_SECONDS, SIGNAL_MINUTES, USAGE_MINUTES } from "../../shared/types.ts";
+import { DEVICE_SECONDS, LOG_MEGABYTES, SIGNAL_MINUTES, USAGE_MINUTES } from "../../shared/types.ts";
 
 export const routes = Router();
 
 routes.patch("/api/settings", (req, res) => {
-  const { trustScope, wifiNames, signalMinutes, usageMinutes, deviceSeconds, routerDetails, notifications, menuBar, updateChecks } = req.body ?? {};
+  const { trustScope, wifiNames, signalMinutes, usageMinutes, deviceSeconds, routerDetails, notifications, menuBar, updateChecks, logMegabytes } = req.body ?? {};
   if (trustScope !== undefined && trustScope !== "shared" && trustScope !== "network")
     return res.status(400).json({ error: "trustScope must be shared or network" });
   if (wifiNames !== undefined && typeof wifiNames !== "boolean") return res.status(400).json({ error: "wifiNames must be boolean" });
@@ -24,7 +24,11 @@ routes.patch("/api/settings", (req, res) => {
     if (typeof value !== "boolean") return res.status(400).json({ error: `${key} must be boolean` });
     if (!live.desktop) return res.status(400).json({ error: "This is only available in the Mac app" });
   }
-  store.updateSettings({ trustScope, wifiNames, signalMinutes, usageMinutes, deviceSeconds, routerDetails, notifications, menuBar, updateChecks });
+  if (logMegabytes !== undefined) {
+    if (!LOG_MEGABYTES.includes(logMegabytes)) return res.status(400).json({ error: `logMegabytes must be one of ${LOG_MEGABYTES.join(", ")}` });
+    if (!live.desktop) return res.status(400).json({ error: "This is only available in the Mac app" });
+  }
+  store.updateSettings({ trustScope, wifiNames, signalMinutes, usageMinutes, deviceSeconds, routerDetails, notifications, menuBar, updateChecks, logMegabytes });
   publishState();
   res.json({ ok: true });
 });

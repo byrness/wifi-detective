@@ -349,6 +349,7 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
 | `server/current-network.ts` | Follows which network the Mac is on, and checks it hasn't changed before a result is saved |
 | `server/index.ts` | Starts the server for browser mode |
 | `server/store.ts`, `server/store/`, `server/db.ts` | Saving and reading scans, database setup, upgrades and backups. The rest of the app only uses `store.ts` |
+| `server/log.ts` | The Mac app's error log: its size limit, and taking out private details |
 | `server/updates.ts` | Finding, downloading and installing a new version of the Mac app |
 | `server/schedule.ts` | When an automatic scan or another timed check is due, and what a notification says |
 | `server/report.ts` | The saved report, with or without names and addresses |
@@ -391,6 +392,10 @@ A deep scan is a separate path for one device, in `server/scanner/deep.ts`. It c
   - The two don't share history. To start fresh, quit and delete the folder.
 - Before a new version changes the database structure, it saves a copy in `backups/` inside that folder and keeps the newest three. An older version won't open data from a newer one.
 - **Delete scans** under Settings erases a network from the database file, not just from view. It also deletes those copies and any nmap result files that aren't still being waited for, because they can hold the same details. Copies you've made yourself, including Time Machine's, aren't touched.
+- **The Mac app keeps an error log,** so a problem can be looked into afterwards. It's in `~/Library/Application Support/Wi-Fi Detective/logs`, and **Help > Show Error Log** opens the folder.
+  - It records errors and crashes, when scans start, reach each step and end, and when your Mac sleeps and wakes.
+  - It never takes up more than 10 MB. You can choose from 1 to 50 MB under **Settings > Error log**. When it's full, the oldest entries are deleted to make room.
+  - It stays on your Mac. IP and MAC addresses, web addresses, local network names and anything after a quotation mark are taken out before anything is written. An unusual error could still include a name, so look through it before you share it.
 - The data folder's files can only be opened by your own account on the Mac.
 - Only scan networks you own or have permission to test.
 

@@ -1,5 +1,6 @@
 import type { AppState } from "../../../shared/types.ts";
 import { AutoScanSetting } from "./settings/AutoScan.tsx";
+import { ErrorLogSetting } from "./settings/ErrorLog.tsx";
 import { Networks } from "./settings/Networks.tsx";
 import { PresenceSetting } from "./settings/Presence.tsx";
 import { SignalSetting, UsageSetting } from "./settings/Readings.tsx";
@@ -25,6 +26,7 @@ export function SettingsPanel({ state, busy, onForgot }: { state: AppState; busy
       <RouterSetting state={state} />
       <TrustSetting scope={state.settings.trustScope} />
       <WifiNameSetting state={state} />
+      {state.desktop && <ErrorLogSetting megabytes={state.settings.logMegabytes} />}
       {state.desktop?.update && <UpdateSetting update={state.desktop.update} state={state} busy={busy} />}
     </div>
   );
