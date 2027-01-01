@@ -121,6 +121,15 @@ describe("writing", () => {
     assert.deepEqual(printed.mock.calls.map((c) => c.arguments), [["still printed"]]);
   });
 
+  test("a large log that can't be shortened or deleted doesn't cause a problem either", (t) => {
+    fill(current(), 2 * MB);
+    fs.chmodSync(current(), 0o400);
+    fs.chmodSync(dir, 0o500);
+    t.after(() => fs.chmodSync(dir, 0o700));
+    assert.doesNotThrow(() => setLogLimit(1));
+    assert.equal(size(current()), 2 * MB);
+  });
+
   test("nothing is added when the full file can't be moved aside", () => {
     setLogLimit(1);
     fill(current(), 0.5 * MB);
@@ -148,7 +157,7 @@ describe("what's recorded", () => {
 
   test("an uncaught error, which still stops the app as before, and an unhandled rejection", () => {
     const run = (then: string) =>
-      spawnSync(process.execPath, ["--import", "tsx", "-e", `import("./server/log.ts").then((m) => { m.startLog(${JSON.stringify(dir)}); m.recordErrors(); m.recordCrashes(); setTimeout(() => { ${then} }); })`], { encoding: "utf8" });
+      spawnSync(process.execPath, ["--import", "tsx", "-e", `import("./server/log.ts").then((m) => { m.startLog(process.env.LOG_FOLDER); m.recordErrors(); m.recordCrashes(); setTimeout(() => { ${then} }); })`], { encoding: "utf8", env: { ...process.env, LOG_FOLDER: dir } });
     const crashed = run(`throw new Error("crashed")`);
     assert.notEqual(crashed.status, 0);
     assert.match(crashed.stderr, /crashed/);

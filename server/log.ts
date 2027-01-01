@@ -51,7 +51,11 @@ export function setLogLimit(megabytes: number) {
       const newest = fs.readFileSync(file).subarray(-each);
       fs.writeFileSync(file, newest.subarray(newest.indexOf("\n") + 1)); // from the start of a line
     } catch {
-      fs.rmSync(file, { force: true, recursive: true });
+      try {
+        fs.rmSync(file, { force: true, recursive: true });
+      } catch {
+        /* nor deleted, such as in a folder that can't be changed */
+      }
     }
   }
 }
