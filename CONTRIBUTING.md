@@ -184,7 +184,7 @@ These protect the people who use the app, so changes that break them won't be me
 
 Automated tests cover scoring, tracking and accepting findings, reviewing new devices, reports, reading a router's forwarded ports, automatic scan timing, keeping networks apart, following the connected network, discarding results when it changes, data usage readings, noticing devices come and go, signal history, reading a router's device list, updating the app, speed test results, finding a slowdown, database upgrades and the port-checking logic. They can't cover real devices, so please also check your change by hand and say in the pull request what you tested.
 
-1. Run `pnpm typecheck`, `pnpm lint` and `pnpm test`. If you change how something is scored or stored, add or update a test.
+1. Run `pnpm typecheck`, `pnpm lint` and `pnpm test`. If you change how something is scored or stored, add or update a test. Claude Code runs all three by itself before it finishes, and is sent back if one fails (`.claude/hooks/quality-checks.mjs`).
 2. Run the kind of scan your change affects, and compare the result with what you know about your network.
 3. For dashboard changes, run `pnpm check:dashboard`. It opens every page and device in the demo and fails on any browser error. Then check light and dark themes and a narrow window yourself. For changes to how networks are told apart or followed, switch Wi-Fi networks with the app open, including to one you haven't scanned.
 4. For database changes, add a made-up database in the current structure to `tests/fixtures/` before you change it, and test the upgrade from it. Never edit the existing ones.
