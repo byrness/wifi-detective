@@ -216,8 +216,8 @@ describe("in the app", () => {
   const set = (logMegabytes: unknown) => fetch(`${server.url}/api/settings`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ logMegabytes }) });
   const saved = async () => ((await (await fetch(`${server.url}/api/state`)).json()) as AppState).settings.logMegabytes;
 
-  test("the limit is 5 MB until it's changed, and only to a size on the list", async () => {
-    assert.equal(await saved(), 5);
+  test("the limit is 10 MB until it's changed, and only to a size on the list", async () => {
+    assert.equal(await saved(), 10);
     for (const mb of LOG_MEGABYTES) {
       assert.equal((await set(mb)).status, 200);
       assert.equal(await saved(), mb);
