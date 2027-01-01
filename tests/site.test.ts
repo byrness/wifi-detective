@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
+import { classifyDevice } from "../server/scanner/analyze.ts";
 import type { AppState, ScanResult } from "../shared/types.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -59,10 +60,17 @@ describe("the demo network", () => {
     await ended;
   });
 
-  test("has a camera recognized only by ONVIF and flagged, and a trusted one that isn't", () => {
+  test("has an untrusted camera that's flagged, and a trusted one that isn't", () => {
     const cameras = scan.devices.filter((d) => d.kind === "camera");
     assert.deepEqual(cameras.map((d) => [d.hostname, d.trusted, !!d.onvif?.video]), [["front-door-cam", true, false], ["device-5316", false, true]]);
     assert.deepEqual(scan.findings.filter((f) => f.id.startsWith("device-camera:")).map((f) => f.deviceMac), [cameras[1]!.mac]);
+  });
+
+  test("has a camera whose ONVIF answer is enough to recognize it, without its video port", () => {
+    const camera = scan.devices.find((d) => d.hostname === "device-5316")!;
+    const noVideoPort = { ...camera, openPorts: camera.openPorts.filter((p) => p.port !== 554) };
+    assert.equal(classifyDevice(noVideoPort), "camera");
+    assert.notEqual(classifyDevice({ ...noVideoPort, onvif: undefined }), "camera");
   });
 
   test("matches the overview drawn on the website", () => {
