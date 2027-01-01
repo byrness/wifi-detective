@@ -261,6 +261,8 @@ describe("what's recorded", () => {
       [`reply "${N}" end`], [`reply '${N}' end`], [`reply “${N}” end`], [`reply ‘${N}’ end`], [`reply \`${N}\` end`],
       [`reply "a\n${N}" end`], [`reply "a\r\n\r\n${N}`], [`a 5" screen "${N}" end`],
       [`reply ${JSON.stringify(`say "${N}" now`)} end`], [`reply 'it\\'s "x" ${N}' end`], [`reply "a`, `b\n${N}" end`],
+      // Every character that JavaScript, or a program showing the log, may take as the end of a line
+      ...["\r", "\u2028", "\u2029", "\u0085", "\v", "\f"].flatMap((end): [string, ...unknown[]][] => [[`reply "a${end}${N}" end`], ["message", new Error(`bad "a${end}${N}" end`)]]),
       ["object", { reply: N }], ["key", { [N]: 1 }], ["list", [N]], ["map", new Map([[N, 1]])], ["inside", { e: new Error(N) }],
       ["message", new Error(`bad "a\n${N}" end`)], ["like a place", new Error(`bad "\n    at ${N} (a.ts:1:2)`)],
       ["name", error({ name: `"a\n${N}"` })], ["code", error({ code: `"a\n${N}"` })], ["cause", error({ cause: `"a\n${N}"` })], ["cause", error({ cause: { N } })],

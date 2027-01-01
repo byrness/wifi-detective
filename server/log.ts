@@ -126,7 +126,7 @@ export function withoutPrivateDetails(text: string): string {
   return text
     // Everything after a quotation mark on its line. Pairs can't be told apart reliably: a device's name can have quotes in
     // it, and its end can be cut off. First, because an address could take the mark with it. An apostrophe isn't one
-    .replace(/(?:["“‘`]|(?<!\w)').*/g, '"…"')
+    .replace(/(?:["“‘`]|(?<!\w)')[^\n]*/g, '"…"')
     .replaceAll(os.homedir(), "~")
     .replaceAll(encodeURI(os.homedir()), "~")
     .replace(/\bhttps?:\/\/[^\s)]+/gi, "[address]")
@@ -138,8 +138,8 @@ export function withoutPrivateDetails(text: string): string {
     .replace(/(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:local|lan|home|internal|localdomain|arpa)\b/gi, "[name]");
 }
 
-/** On one line, so quoted text that runs over several is still found */
-const oneLine = (text: string) => text.replace(/\s*\n\s*/g, " ");
+/** On one line, whichever character ends its lines, so quoted text that runs over several is still found */
+const oneLine = (text: string) => text.replace(/\s*[\n\r\v\f\u0085\u2028\u2029]\s*/g, " ");
 
 /**
  * What an error says and where it came from. A failed command's own words are left out, because they can name anything,
