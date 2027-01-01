@@ -1,0 +1,23 @@
+tests/ssdp.test.ts
+  s_b987b6f1c2e51d::t_61d8cf453e6125 94,97-98,100-103
+server/log.ts
+  s_b987b6f1c2e51d::t_61d8cf453e6125 45-53,64,96,104
+tests/log.test.ts
+  s_b987b6f1c2e51d::t_61d8cf453e6125 114-134,305,319-328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "967f1192441f0d483c9af8c7cf4f84b74364d0a7",
+  "prompts": {},
+  "sessions": {
+    "s_b987b6f1c2e51d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3797e16-0c91-45df-a24d-78b1449992bb",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
