@@ -6,10 +6,18 @@ import { sameConnection, watchNetworkChanges } from "../server/scanner/connectio
 // A stand-in for scutil: prints what it's told to, when it's told to
 const fake = (script: string) => ({ command: process.execPath, args: ["-e", script], quietMs: 50, restartMs: 50 });
 
+/** Waits for something to happen, however slow the computer is. The check after it fails if it never does. */
+async function until(happened: () => boolean) {
+  for (const end = Date.now() + 10_000; !happened() && Date.now() < end; ) await sleep(10);
+}
+
 test("a burst of changes is reported once, after it settles", async () => {
   let calls = 0;
-  const w = watchNetworkChanges(() => calls++, fake(`for (let i = 0; i < 3; i++) setTimeout(() => console.log("changed key [0]"), i * 10); setTimeout(() => {}, 5000)`));
-  await sleep(400);
+  // Waits longer for quiet than the other tests, so a slow computer can't split the burst in two
+  const script = `for (let i = 0; i < 3; i++) setTimeout(() => console.log("changed key [0]"), i * 10); setTimeout(() => {}, 20000)`;
+  const w = watchNetworkChanges(() => calls++, { ...fake(script), quietMs: 250 });
+  await until(() => calls > 0);
+  await sleep(500); // long enough for a second report, if there were one
   w.stop();
   assert.equal(calls, 1);
 });
@@ -26,7 +34,7 @@ test("if the watcher stops, it's started again", async () => {
   let calls = 0;
   // Each run reports one change, then exits
   const w = watchNetworkChanges(() => calls++, fake(`console.log("changed"); setTimeout(() => process.exit(0), 10)`));
-  await sleep(500);
+  await until(() => calls >= 2);
   w.stop();
   assert.ok(calls >= 2, `reported ${calls} time(s)`);
 });
