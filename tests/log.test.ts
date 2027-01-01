@@ -84,17 +84,39 @@ describe("the size limit", () => {
     assert.match(read(), /kept\n.*added\n$/);
   });
 
-  test("starting the app doesn't shorten a large log before the limit is known, or let it grow past it", () => {
+  test("starting the app doesn't shorten a large log before the limit is known, or let it grow past it", (t) => {
+    recording(t);
     fill(previous(), 25 * MB);
     fill(current(), 20 * MB, "new");
     note("starting");
     assert.equal(size(previous()), 25 * MB);
     assert.ok(size(current()) > 20 * MB);
+    startLog(dir);
     fill(previous(), 0.5 * MB); // as full as the smallest limit allows
     fill(current(), 0.5 * MB, "new");
-    note("starting");
+    console.error("couldn't start");
     assert.ok(total() <= MB);
     assert.match(read(previous()), /^new/);
+    assert.match(read(), /ERROR couldn't start\n$/);
+  });
+
+  test("starting the app doesn't push out the older file, and its first entries are kept until the limit is known", () => {
+    fill(previous(), 0.5 * MB);
+    fill(current(), 2 * MB, "new"); // the limit was raised, so there's room for more
+    note("starting");
+    note("still starting");
+    assert.match(read(previous()), /^old/);
+    setLogLimit(10);
+    assert.match(read(previous()), /^old/);
+    assert.match(read(), /INFO starting\n.*INFO still starting\n$/);
+  });
+
+  test("an error before the limit is known is written at once, after what was waiting", (t) => {
+    recording(t);
+    fill(current(), 2 * MB);
+    note("starting");
+    console.error("couldn't start");
+    assert.match(read(), /^.*INFO starting\n.*ERROR couldn't start\n$/);
   });
 });
 
@@ -130,6 +152,13 @@ describe("writing", () => {
     assert.equal(size(current()), 2 * MB);
   });
 
+  test("a folder where the log should be is left alone, with what's in it", (t) => {
+    fs.mkdirSync(path.join(current(), "kept"), { recursive: true });
+    t.mock.method(fs, "statSync", () => ({ size: 2 * MB })); // too large, so it would be shortened or deleted
+    assert.doesNotThrow(() => setLogLimit(1));
+    assert.ok(fs.existsSync(path.join(current(), "kept")));
+  });
+
   test("nothing is added when the full file can't be moved aside", () => {
     setLogLimit(1);
     fill(current(), 0.5 * MB);
@@ -153,6 +182,15 @@ describe("what's recorded", () => {
     console.error("Failed:", new Error("Command failed: /usr/bin/example -x Hallway\nHallway is unknown"));
     assert.match(read(), /Command failed: \/usr\/bin\/example\n/);
     assert.doesNotMatch(read(), /Hallway/);
+  });
+
+  test("quoted text is taken out even where it's cut off or on several lines", (t) => {
+    recording(t);
+    for (const quote of [`"`, `'`]) console.error(`${"word ".repeat(1590)}${quote}Hallway ${"lamp ".repeat(100)}${quote}`);
+    console.error("Failed:", new SyntaxError(`Unexpected token, "Hallway\nlamp" is not valid JSON`));
+    assert.doesNotMatch(read(), /Hallway|lamp/);
+    assert.match(read(), /word '…'\[cut short\]\n/);
+    assert.match(read(), /Unexpected token, "…" is not valid JSON\n/);
   });
 
   test("an uncaught error, which still stops the app as before, and an unhandled rejection", () => {
@@ -184,6 +222,26 @@ describe("what's recorded", () => {
     assert.match(read(), /ERROR Camera search stopped early: ENETDOWN\n$/);
   });
 
+  test("camera and Bonjour questions that can't be sent, once each, and they're still asked again", async (t) => {
+    recording(t);
+    const sent: string[] = [];
+    const failing = (name: string) =>
+      Object.assign(new EventEmitter(), {
+        bind: (...args: unknown[]) => setImmediate(args.at(-1) as () => void),
+        close() {},
+        send(...args: unknown[]) {
+          sent.push(name);
+          (args.at(-1) as (e: Error) => void)(Object.assign(new Error("send ENETUNREACH 192.0.2.10"), { code: "ENETUNREACH", syscall: "send" }));
+        },
+      }) as unknown as dgram.Socket;
+    const sockets = [failing("camera"), failing("bonjour")];
+    t.mock.method(dgram, "createSocket", () => sockets.shift()!);
+    await Promise.all([onvifDiscover(100), mdnsBrowse(1200)]);
+    assert.equal(sent.filter((s) => s === "camera").length, 4);
+    assert.equal(sent.filter((s) => s === "bonjour").length, 2);
+    assert.deepEqual(read().trim().split("\n").map((l) => l.replace(/^\S+ /, "")).sort(), ["ERROR Bonjour search had a problem: ENETUNREACH", "ERROR Camera search had a problem: ENETUNREACH"]);
+  });
+
   test("each kind of problem in a Bonjour search once, but not garbled replies", async (t) => {
     recording(t);
     // Stands in for the real socket, so nothing is sent
@@ -204,10 +262,13 @@ test("addresses, names and the account's folder are taken out, and the rest is k
     ["at 00:00:5e:00:53:01 and 0:0:5e:0:53:1", "at [MAC] and [MAC]"],
     ["privileged/00-00-5e-00-53-01.xml and 00005e005301.xml", "privileged/[MAC].xml and [MAC].xml"],
     ["from fe80::1%en0 and 2001:db8:0:0:0:0:0:1", "from [IP] and [IP]"],
+    ["from ::ffff:192.0.2.10 and 64:ff9b::192.0.2.10%en0:80", "from [IP] and [IP]:80"],
+    ["ENOENT, open '/Volumes/Example/Sam's notes.txt'", "ENOENT, open '…'"],
+    ["Couldn't read what wasn't there", "Couldn't read what wasn't there"],
     ["getaddrinfo ENOTFOUND printer.example", "getaddrinfo ENOTFOUND [name]"],
     ["no answer from Living-Room.local", "no answer from [name]"],
     ["GET http://192.0.2.1/login?user=x failed", "GET [address] failed"],
-    [`Unexpected token 'E', "Example TV" is not valid JSON`, `Unexpected token 'E', "…" is not valid JSON`],
+    [`Unexpected token 'E', "Example TV" is not valid JSON`, `Unexpected token '…', "…" is not valid JSON`],
     [`${os.homedir()}/app.ts`, "~/app.ts"],
   ] as const) assert.equal(withoutPrivateDetails(from), to);
   for (const same of ["at healthCheck (node:dgram:1083:11)", "file:///Applications/Wi-Fi%20Detective.app/main.js:6027:12", "Wi-Fi Detective 0.7.0 started on macOS 26.2.0", "2027-01-01T13:38:00.000Z"]) assert.equal(withoutPrivateDetails(same), same);

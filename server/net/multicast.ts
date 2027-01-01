@@ -2,6 +2,7 @@ import dgram from "node:dgram";
 import multicastDns from "multicast-dns";
 import { mapLimit } from "../scanner/util.ts";
 import { fetchText } from "./http.ts";
+import { noteProblems } from "./udp.ts";
 
 /** Asking the whole network at once which devices are there. */
 
@@ -24,13 +25,7 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
       resolve(hosts);
       return;
     }
-    // Once for each kind of problem. Only the Mac's own errors have a syscall: a garbled reply isn't worth noting
-    const noted = new Set<string>();
-    const noteProblem = ({ code, syscall }: NodeJS.ErrnoException) => {
-      if (!code || !syscall || noted.has(code)) return;
-      noted.add(code);
-      console.error("Bonjour search had a problem:", code);
-    };
+    const noteProblem = noteProblems("Bonjour");
     const get = (ip: string) => {
       let h = hosts.get(ip);
       if (!h) hosts.set(ip, (h = { services: new Set() }));
@@ -49,7 +44,7 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
           if (r.name === "_services._dns-sd._udp.local") {
             if (!queried.has(r.data)) {
               queried.add(r.data);
-              mdns.query({ questions: [{ name: r.data, type: "PTR" }] });
+              mdns.query({ questions: [{ name: r.data, type: "PTR" }] }, noteProblem);
             }
           } else {
             get(rinfo.address).services.add(r.name.replace(/\.local$/, ""));
@@ -64,8 +59,9 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
     mdns.on("error", noteProblem);
     mdns.on("warning", noteProblem);
 
-    mdns.query({ questions: [{ name: "_services._dns-sd._udp.local", type: "PTR" }] });
-    for (const t of [1000, 2500]) setTimeout(() => mdns.query({ questions: [{ name: "_services._dns-sd._udp.local", type: "PTR" }] }), t);
+    const ask = () => mdns.query({ questions: [{ name: "_services._dns-sd._udp.local", type: "PTR" }] }, noteProblem);
+    ask();
+    for (const t of [1000, 2500]) setTimeout(ask, t);
 
     setTimeout(() => {
       for (const { target, service } of pendingSrv) {
@@ -141,9 +137,10 @@ export function ssdpDiscover(durationMs = 3000, to = { address: "239.255.255.250
       finish();
     });
 
+    const noteProblem = noteProblems("UPnP");
     const sendAll = () => {
       for (const st of ["ssdp:all", "upnp:rootdevice", "urn:schemas-upnp-org:device:InternetGatewayDevice:1"]) {
-        sock.send(search(st), to.port, to.address, () => {});
+        sock.send(search(st), to.port, to.address, noteProblem);
       }
     };
     sock.bind(() => {

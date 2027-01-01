@@ -3,7 +3,6 @@ import dgram from "node:dgram";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
-import { setTimeout as wait } from "node:timers/promises";
 import { ssdpDiscover } from "../server/net/multicast.ts";
 
 /** A stand-in UPnP device on this Mac, which answers every search and describes itself */
@@ -29,13 +28,30 @@ function searchSocket(t: TestContext) {
   return () => create.mock.calls[0]!.result!;
 }
 
-const broken = () => Object.assign(new Error("recvmsg ENETDOWN 192.0.2.10"), { code: "ENETDOWN" });
+/** Waits for replies to reach the search, however long that takes */
+const replies = (socket: dgram.Socket, count: number) =>
+  new Promise<void>((resolve) => {
+    let n = 0;
+    socket.on("message", () => ++n === count && resolve());
+  });
+
+const problem = (syscall: string) => Object.assign(new Error(`${syscall} ENETDOWN 192.0.2.10`), { code: "ENETDOWN", syscall });
 const TYPES = ["ssdp:all", "upnp:rootdevice", "urn:schemas-upnp-org:device:InternetGatewayDevice:1"];
+
+// The search's own timers only move when a test says so, so nothing depends on how fast the computer is
 
 test("searches twice and reads each device's description", async (t) => {
   const { asked, to } = await fakeDevice(t);
-  const found = await ssdpDiscover(400, to);
+  const socket = searchSocket(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const search = ssdpDiscover(4000, to);
+  await replies(socket(), 3);
+  assert.deepEqual([...asked].sort(), [...TYPES].sort());
+  t.mock.timers.tick(1000);
+  await replies(socket(), 3);
   assert.deepEqual([...asked].sort(), [...TYPES, ...TYPES].sort());
+  t.mock.timers.tick(3000);
+  const found = await search;
   assert.deepEqual([...found.keys()], ["127.0.0.1"]);
   assert.equal(found.get("127.0.0.1")!.friendlyName, "Example TV");
   assert.equal(found.get("127.0.0.1")!.model, "EX-200");
@@ -45,31 +61,32 @@ test("a socket error before the second search stops it, and keeps what was found
   const { asked, to } = await fakeDevice(t);
   const logged = t.mock.method(console, "error", () => {});
   const socket = searchSocket(t);
-  const search = ssdpDiscover(1000, to); // the second search is due after 500 ms
-  await wait(200);
-  socket().emit("error", broken());
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const search = ssdpDiscover(4000, to);
+  await replies(socket(), 3);
+  socket().emit("error", problem("recvmsg"));
+  assert.doesNotThrow(() => t.mock.timers.tick(5000)); // past when the second search and the end were due
   const found = await search;
   assert.equal(found.get("127.0.0.1")?.friendlyName, "Example TV");
-  await wait(1000); // past when the second search and the end were due. Sending then would throw, and fail this test
   assert.equal(asked.length, 3);
   assert.deepEqual(logged.mock.calls.map((c) => c.arguments), [["UPnP search stopped early:", "ENETDOWN"]]);
 });
 
-test("a second socket error does no harm", async (t) => {
-  const { to } = await fakeDevice(t);
-  t.mock.method(console, "error", () => {});
-  const socket = searchSocket(t);
-  const search = ssdpDiscover(1000, to);
-  await wait(200);
-  socket().emit("error", broken());
-  assert.doesNotThrow(() => socket().emit("error", broken()));
-  assert.equal((await search).size, 1);
-});
-
-test("finds nothing, rather than failing, if the socket breaks before any reply", async (t) => {
+test("finds nothing, rather than failing, if the socket breaks before any reply, even twice", async (t) => {
   t.mock.method(console, "error", () => {});
   const socket = searchSocket(t);
   const search = ssdpDiscover(1000, { address: "127.0.0.1", port: 9 });
-  socket().emit("error", broken());
+  socket().emit("error", problem("recvmsg"));
+  assert.doesNotThrow(() => socket().emit("error", problem("recvmsg")));
   assert.equal((await search).size, 0);
+});
+
+test("a search that can't be sent is logged once, without the address, and still tried again", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const socket = searchSocket(t);
+  const search = ssdpDiscover(100, { address: "127.0.0.1", port: 9 });
+  const send = t.mock.method(socket(), "send", (...args: unknown[]) => (args.at(-1) as (e: Error) => void)(problem("send")));
+  assert.equal((await search).size, 0);
+  assert.equal(send.mock.callCount(), 6);
+  assert.deepEqual(logged.mock.calls.map((c) => c.arguments), [["UPnP search had a problem:", "ENETDOWN"]]);
 });

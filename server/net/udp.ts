@@ -1,5 +1,19 @@
 import dgram from "node:dgram";
 
+/**
+ * For a search of the network: says what went wrong, once for each kind of problem. Only the Mac's own errors have a
+ * syscall, and a garbled reply isn't worth noting. Gives the code alone, because the message can include addresses.
+ */
+export function noteProblems(search: string) {
+  const noted = new Set<string>();
+  return (e?: Error | null) => {
+    const { code, syscall } = (e ?? {}) as NodeJS.ErrnoException;
+    if (!code || !syscall || noted.has(code)) return;
+    noted.add(code);
+    console.error(`${search} search had a problem:`, code);
+  };
+}
+
 /** Sends one packet and waits for the device's answer. Null if there isn't one in time. */
 export function udpQuery(ip: string, port: number, payload: Buffer, timeoutMs = 2000): Promise<Buffer | null> {
   return new Promise((resolve) => {

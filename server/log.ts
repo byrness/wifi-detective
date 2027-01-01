@@ -20,6 +20,8 @@ const LONGEST_ENTRY = 8_000;
 
 let folder: string | null = null;
 let limit: number | null = null;
+/** Ordinary entries that wouldn't fit before the limit was known */
+let waiting = "";
 
 const current = () => path.join(folder!, "wifi-detective.log");
 const previous = () => path.join(folder!, "wifi-detective.previous.log");
@@ -35,6 +37,7 @@ const roomPerFile = () => limit ?? Math.max((LOG_MEGABYTES[0] * MB) / 2, sizeOf(
 export function startLog(to: string) {
   folder = to;
   limit = null;
+  waiting = "";
 }
 
 /** The log file, for showing in Finder. */
@@ -52,45 +55,61 @@ export function setLogLimit(megabytes: number) {
       fs.writeFileSync(file, newest.subarray(newest.indexOf("\n") + 1)); // from the start of a line
     } catch {
       try {
-        fs.rmSync(file, { force: true, recursive: true });
+        fs.rmSync(file, { force: true });
       } catch {
         /* nor deleted, such as in a folder that can't be changed */
       }
     }
   }
+  if (waiting) append("");
 }
 
 /** Cut before private details are looked for, which is slow in a very long text, and between words, so no address is left half there */
-const shortened = (text: string) => (text.length <= LONGEST_ENTRY ? text : `${text.slice(0, LONGEST_ENTRY).replace(/\S+$/, "")}[cut short]`);
+const clean = (text: string) =>
+  text.length <= LONGEST_ENTRY ? withoutPrivateDetails(text) : `${withoutPrivateDetails(text.slice(0, LONGEST_ENTRY).replace(/\S+$/, ""))}[cut short]`;
 
-/** Writes at once, so the entry is there even if the app is about to stop. A log that can't be written never causes a problem itself. */
-function write(kind: "ERROR" | "INFO", text: string) {
-  if (!folder) return;
-  const entry = `${new Date().toISOString()} ${kind} ${withoutPrivateDetails(shortened(text)).trimEnd().replaceAll("\n", "\n    ")}\n`;
+/** Adds what was waiting, then this, making room first if it's needed. */
+function append(entry: string) {
+  const text = waiting + entry;
+  waiting = "";
   try {
-    privateFolder(folder);
-    if (sizeOf(current()) + Buffer.byteLength(entry) > roomPerFile()) fs.renameSync(current(), previous());
-    fs.appendFileSync(current(), entry, { mode: 0o600 });
+    privateFolder(folder!);
+    if (sizeOf(current()) + Buffer.byteLength(text) > roomPerFile()) fs.renameSync(current(), previous());
+    fs.appendFileSync(current(), text, { mode: 0o600 });
   } catch {
     /* such as a full disk */
   }
 }
 
+/**
+ * Writes at once, so the entry is there even if the app is about to stop. A log that can't be written never causes a
+ * problem itself. Until the limit is known, only an error is worth losing the older file for.
+ */
+function write(kind: "ERROR" | "INFO", text: string) {
+  if (!folder) return;
+  const entry = `${new Date().toISOString()} ${kind} ${clean(text).trimEnd().replaceAll("\n", "\n    ")}\n`;
+  const fits = sizeOf(current()) + Buffer.byteLength(waiting + entry) <= roomPerFile();
+  if (limit === null && kind === "INFO" && !fits) waiting += entry;
+  else append(entry);
+}
+
 /** Records something ordinary that helps explain a later error. Never include a name or an address. */
 export const note = (text: string) => write("INFO", text);
 
-/** Takes out what could identify someone's network or devices. Text in quotes may be something a device said. */
+/** Takes out what could identify someone's network or devices. Text in quotes may be something a device said, even if the end was cut off. */
 export function withoutPrivateDetails(text: string): string {
   return text
     .replaceAll(os.homedir(), "~")
     .replaceAll(encodeURI(os.homedir()), "~")
     .replace(/\bhttps?:\/\/[^\s)]+/gi, "[address]")
     .replace(/(getaddrinfo \w+) \S+/g, "$1 [name]")
+    .replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}\d{1,3}(?:\.\d{1,3}){3}(?:%\w+)?/gi, "[IP]") // IPv6 with an IPv4 address in it
     .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?:%\w+)?(?![\w:])/gi, "[IP]")
     .replace(/\b[0-9a-f]{1,2}(?:[:-][0-9a-f]{1,2}){5}\b|\b[0-9a-f]{12}\b/gi, "[MAC]")
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[IP]")
     .replace(/(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:local|lan|home|internal|localdomain|arpa)\b/gi, "[name]")
-    .replace(/"[^"\n]*"|“[^”\n]*”/g, '"…"');
+    .replace(/"[^"\n]*(?:"|$)|“[^”\n]*(?:”|$)/g, '"…"')
+    .replace(/(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*(?:'|$)/g, "'…'"); // but not an apostrophe
 }
 
 /** What an error says and where it came from. A failed command's own words are left out, because they can name anything. */
@@ -98,7 +117,7 @@ function describe(e: unknown, depth = 0): string {
   if (typeof e === "string") return e;
   if (!(e instanceof Error)) return inspect(e, { depth: 1 });
   const { code } = e as NodeJS.ErrnoException;
-  const message = e.message.replace(/^(Command failed: \S+)[\s\S]*/, "$1");
+  const message = e.message.replace(/^(Command failed: \S+)[\s\S]*/, "$1").replace(/\s*\n\s*/g, " ");
   const from = (e.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line)).map((line) => line.trim());
   const cause = e.cause !== undefined && depth < 3 ? [`caused by ${describe(e.cause, depth + 1)}`] : [];
   return [`${e.name}${code ? ` [${code}]` : ""}: ${message}`, ...from, ...cause].join("\n");
@@ -117,7 +136,8 @@ export function recordErrors(): () => void {
 /** Records what stops or disturbs the app. It only watches crashes, so Electron still tells the person about one. */
 export function recordCrashes(app: Pick<EventEmitter, "on"> = process) {
   app.on("uncaughtExceptionMonitor", (e: unknown) => write("ERROR", `Uncaught error: ${describe(e)}`));
-  // Having a listener stops Electron printing these, so print them here
+  // Electron only prints a warning for these and carries on, so they never reach the event above. A listener replaces the
+  // warning, so print it here
   app.on("unhandledRejection", (e: unknown) => console.error("Unhandled rejection:", e));
 }
 

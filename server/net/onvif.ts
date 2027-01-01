@@ -1,6 +1,6 @@
 import dgram from "node:dgram";
 import { randomUUID } from "node:crypto";
-import { udpQuery } from "./udp.ts";
+import { noteProblems, udpQuery } from "./udp.ts";
 
 /**
  * ONVIF is the standard most IP cameras share. A camera says it's there, with its name and model, to anyone who asks the
@@ -75,8 +75,9 @@ export function onvifDiscover(durationMs: number, to = { address: "239.255.255.2
       console.error("Camera search stopped early:", e.code ?? e.name);
       finish();
     });
+    const noteProblem = noteProblems("Camera");
     const ask = () => {
-      for (const type of ["video", "device"] as const) sock.send(question(type), to.port, to.address, () => {});
+      for (const type of ["video", "device"] as const) sock.send(question(type), to.port, to.address, noteProblem);
     };
     sock.bind(() => {
       ask();
