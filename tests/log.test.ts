@@ -8,7 +8,7 @@ import path from "node:path";
 import { after, before, beforeEach, describe, test, type TestContext } from "node:test";
 import { startServer, type RunningServer } from "../server/app.ts";
 import { live } from "../server/live.ts";
-import { logFile, note, recordErrors, recordSleep, setLogLimit, startLog, withoutPrivateDetails } from "../server/log.ts";
+import { logFile, note, recordErrors, recordSleep, setLogLimit, startLog, withoutPrivateDetails, wholeNames } from "../server/log.ts";
 import { mdnsBrowse } from "../server/net/multicast.ts";
 import { onvifDiscover } from "../server/net/onvif.ts";
 import { LOG_MEGABYTES, type AppState } from "../shared/types.ts";
@@ -402,7 +402,28 @@ test("addresses, names and the account's folder are taken out, and the rest is k
     [`Unexpected token 'E', "Example TV" is not valid JSON`, `Unexpected token "…"`],
     [`${os.homedir()}/app.ts`, "~/app.ts"],
   ] as const) assert.equal(withoutPrivateDetails(from), to);
-  for (const same of ["at healthCheck (node:dgram:1083:11)", "file:///Applications/Wi-Fi%20Detective.app/main.js:6027:12", "Wi-Fi Detective 0.7.0 started on macOS 26.2.0", "2027-01-01T13:38:00.000Z"]) assert.equal(withoutPrivateDetails(same), same);
+  for (const same of ["at healthCheck (node:dgram:1083:11)", "file:///Applications/Wi-Fi%20Detective.app/main.js:6027:12", "Wi-Fi Detective 0.7.0 started on macOS 26.2.0", "2027-01-01T13:38:00.000Z", "at Socket.emit (node:events:508:28)", "at async Promise.all (index 0)", "Cannot read properties of undefined", "The app couldn't say what it's doing"]) assert.equal(withoutPrivateDetails(same), same);
+});
+
+test("private details are taken out however they're written, or whatever they're next to", () => {
+  const account = path.basename(os.homedir());
+  for (const [secret, ...texts] of [
+    ["192", "host_192.0.2.10_x", "v192.0.2.10", "192.0.2.10x", "192.0.2.0/24", "10.2.0.192.in-addr.arpa"],
+    ["192-0", "ip-192-0-2-10"],
+    ["db8", "at 2001:db8::5: failed", "2001:db8:0:0:1:2:3:4: failed", "addr:2001:db8::5", "[2001:db8::1]:443", "2001:db8::1:443", "x_2001:db8::1"],
+    ["5e", "0000.5e00.5301", "dev_00005e005301", "0x00005e005301", "mac:00:00:5e:00:53:01:", "00-00-5E-00-53-01".toLowerCase()],
+    ["Hallw", "Hallwäy-TV.local", "Sam’s-Hallway.local", "Sam's-Hallway.local:80", "Hallway TV._airplay._tcp.local", "no answer from Hallway.fritz.box"],
+    ["Hallw", "queryA ENOTFOUND Hallway.example", "getHostByAddr ENOTFOUND Hallway", "rtsp://Hallway:pw@cam/1", "ws://Hallway/x", "smb://Hallway/x", "http://cam/a(b)Hallway", "Hallway@example.com"],
+    ["Hallw", "/Users/Hallway/x", "file:///Users/Hallway/x", "/Volumes/Hallway Disk/x"],
+    ["Hallw", "b'Hallway'", "name'Hallway'", "„Hallway“", "«Hallway»", "‹Hallway›", "’Hallway’", "”Hallway”", "″Hallway″", "＂Hallway＂", "「Hallway」", "&quot;Hallway&quot;", "&#39;Hallway&#39;"],
+    [account, `user ${account} failed`, `${os.homedir()}/x`, `/System/Volumes/Data${os.homedir()}/x`],
+  ] as const) for (const text of texts) assert.ok(!withoutPrivateDetails(text).includes(secret), `${text} gives ${withoutPrivateDetails(text)}`);
+});
+
+test("the account's and this Mac's names can have any characters in them, but aren't looked for if they're very short", () => {
+  const names = wholeNames(["Sams-Mac (2)", "j.doe+x", "[a]\\$^|{1}*?/", "Zoë"])!;
+  assert.equal("at sams-mac (2), j.doe+x, [a]\\$^|{1}*?/ and Zoë, not Zoës or jxdoe+x".replace(names, "_"), "at _, _, _ and _, not Zoës or jxdoe+x");
+  assert.equal(wholeNames(["", "al"]), null);
 });
 
 describe("in the app", () => {

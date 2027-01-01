@@ -121,21 +121,39 @@ function write(kind: "ERROR" | "INFO", text: string) {
 /** Records something ordinary that helps explain a later error. Never include a name or an address. */
 export const note = (text: string) => write("INFO", text);
 
-/** Takes out what could identify someone's network or devices. Text in quotes may be something a device said. */
+const HOME = os.homedir();
+/** Matches any of these names as whole words. Not a very short one, which could be part of anything. */
+export function wholeNames(names: string[]): RegExp | null {
+  const escaped = names.filter((name) => name.length > 2).map((name) => name.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"));
+  return escaped.length ? new RegExp(`(?<![\\p{L}\\d])(?:${escaped.join("|")})(?![\\p{L}\\d])`, "giu") : null;
+}
+/** The account's name and this Mac's own */
+const OWN = wholeNames([path.basename(HOME), os.hostname().replace(/\..*/, "")]);
+
+/**
+ * Takes out what could identify someone's network or devices. It takes out too much rather than too little, but it can't
+ * know a name that's written like any other word.
+ */
 export function withoutPrivateDetails(text: string): string {
-  return text
+  const safe = text
     // Everything after a quotation mark on its line. Pairs can't be told apart reliably: a device's name can have quotes in
     // it, and its end can be cut off. First, because an address could take the mark with it. An apostrophe isn't one
-    .replace(/(?:["“‘`]|(?<!\w)')[^\n]*/g, '"…"')
-    .replaceAll(os.homedir(), "~")
-    .replaceAll(encodeURI(os.homedir()), "~")
-    .replace(/\bhttps?:\/\/[^\s)]+/gi, "[address]")
-    .replace(/(getaddrinfo \w+) \S+/g, "$1 [name]")
-    .replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}\d{1,3}(?:\.\d{1,3}){3}(?:%\w+)?/gi, "[IP]") // IPv6 with an IPv4 address in it
-    .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?:%\w+)?(?![\w:])/gi, "[IP]")
-    .replace(/\b[0-9a-f]{1,2}(?:[:-][0-9a-f]{1,2}){5}\b|\b[0-9a-f]{12}\b/gi, "[MAC]")
-    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[IP]")
-    .replace(/(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:local|lan|home|internal|localdomain|arpa)\b/gi, "[name]");
+    .replace(/(?:["“”„‟‘‚‛`«»‹›″′＂＇「」『』]|&(?:quot|apos|#0*3[49]|#x2[27]);|(?<!\p{L})['’]|['’](?!(?:t|s|re|ve|ll|d|m)(?!\p{L})))[^\n]*/giu, '"…"')
+    .replaceAll(HOME, "~")
+    .replaceAll(encodeURI(HOME), "~")
+    .replace(/\/Users\/[^/\s)]+/gi, "~")
+    .replace(/\/Volumes\/[^/\n]+/gi, "/Volumes/[name]")
+    .replace(/\b(?!file:)[a-z][a-z\d+.-]*:\/\/\S+/gi, "[address]")
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi, "[address]")
+    .replace(/\b((?:getaddrinfo|getHostByAddr|query[A-Z]\w*) \w+) \S+/g, "$1 [name]")
+    .replace(/^.*\._(?:tcp|udp)\b\S*/gm, "[name]") // a Bonjour name, which can have spaces
+    .replace(/(?<![\da-f:])[\da-f]{1,2}(?::[\da-f]{1,2}){5}(?![\da-f]|:[\da-f])/gi, "[MAC]")
+    .replace(/(?<![\da-f])(?:[\da-f]{1,2}(?:-[\da-f]{1,2}){5}|[\da-f]{4}\.[\da-f]{4}\.[\da-f]{4}|[\da-f]{12})(?![\da-f])/gi, "[MAC]")
+    // IPv6, which has "::" or more colons than a time or a place in the code. It can end with an IPv4 address
+    .replace(/(?<![\da-f:])[\da-f:]*(?:::|(?::[\da-f]{1,4}){4})[\da-f:]*(?:(?:\.\d{1,3}){3})?(?:%\w+)?/gi, "[IP]")
+    .replace(/(?<!\d)\d{1,3}(?:([.-])\d{1,3})(?:\1\d{1,3}){2}(?!\d)/g, "[IP]")
+    .replace(/(?<![^\s/:()[\],;=])[^\s/:()[\],;=]+\.(?:local|lan|home|internal|localdomain|localnet|intranet|corp|box|arpa)(?![\p{L}\d])/giu, "[name]");
+  return OWN ? safe.replace(OWN, "[name]") : safe;
 }
 
 /** On one line, whichever character ends its lines, so quoted text that runs over several is still found */
