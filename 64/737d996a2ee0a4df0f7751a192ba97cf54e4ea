@@ -1,0 +1,30 @@
+tests/site.test.ts
+  s_33ace44b248465::t_b51a13f662783d 1-86
+scripts/screenshots.mjs
+  s_33ace44b248465::t_9041b02467e94f 17
+server/demo.ts
+  s_33ace44b248465::t_9041b02467e94f 70
+  s_33ace44b248465::t_62d0f546fab1a2 43,71,132
+site/index.html
+  s_33ace44b248465::t_9041b02467e94f 7,11,49,62,65,68,80,88,101,113,122,136,149,180-188,205-206,242
+  s_33ace44b248465::t_b51a13f662783d 163-164,208-209
+README.md
+  s_33ace44b248465::t_9041b02467e94f 13
+  s_33ace44b248465::t_b51a13f662783d 24,33,77,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "64737d996a2ee0a4df0f7751a192ba97cf54e4ea",
+  "prompts": {},
+  "sessions": {
+    "s_33ace44b248465": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "589d8f7c-5197-42f9-ac10-28c77be091d5",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
