@@ -1,0 +1,23 @@
+site/index.html
+  s_33ace44b248465::t_b197f1e3ad2674 49
+server/demo.ts
+  s_33ace44b248465::t_e04f0afe4f7b0b 70
+tests/site.test.ts
+  s_33ace44b248465::t_a26a2827f3e9d2 6,63,69-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a6e52f19ee2d972f156886873d8248dc04882f9c",
+  "prompts": {},
+  "sessions": {
+    "s_33ace44b248465": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "589d8f7c-5197-42f9-ac10-28c77be091d5",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
