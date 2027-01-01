@@ -19,10 +19,18 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
     let mdns: ReturnType<typeof multicastDns>;
     try {
       mdns = multicastDns();
-    } catch {
+    } catch (e) {
+      console.error("Bonjour search couldn't start:", (e as NodeJS.ErrnoException).code ?? (e as Error).name);
       resolve(hosts);
       return;
     }
+    // Once for each kind of problem. Only the Mac's own errors have a syscall: a garbled reply isn't worth noting
+    const noted = new Set<string>();
+    const noteProblem = ({ code, syscall }: NodeJS.ErrnoException) => {
+      if (!code || !syscall || noted.has(code)) return;
+      noted.add(code);
+      console.error("Bonjour search had a problem:", code);
+    };
     const get = (ip: string) => {
       let h = hosts.get(ip);
       if (!h) hosts.set(ip, (h = { services: new Set() }));
@@ -53,7 +61,8 @@ export function mdnsBrowse(durationMs = 4000): Promise<Map<string, MdnsHost>> {
       // Any response at all tells us the source host speaks mDNS
       get(rinfo.address);
     });
-    mdns.on("error", () => {});
+    mdns.on("error", noteProblem);
+    mdns.on("warning", noteProblem);
 
     mdns.query({ questions: [{ name: "_services._dns-sd._udp.local", type: "PTR" }] });
     for (const t of [1000, 2500]) setTimeout(() => mdns.query({ questions: [{ name: "_services._dns-sd._udp.local", type: "PTR" }] }), t);

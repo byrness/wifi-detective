@@ -71,7 +71,10 @@ export function onvifDiscover(durationMs: number, to = { address: "239.255.255.2
       const device = parseOnvif(msg.toString());
       if (device) found.set(from.address, combine(found.get(from.address), device));
     });
-    sock.once("error", finish);
+    sock.once("error", (e: NodeJS.ErrnoException) => {
+      console.error("Camera search stopped early:", e.code ?? e.name);
+      finish();
+    });
     const ask = () => {
       for (const type of ["video", "device"] as const) sock.send(question(type), to.port, to.address, () => {});
     };

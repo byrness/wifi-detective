@@ -1,7 +1,8 @@
 import path from "node:path";
-import { app, autoUpdater, BrowserWindow, dialog, nativeTheme, Notification, safeStorage, session, shell } from "electron";
+import { app, autoUpdater, BrowserWindow, dialog, nativeTheme, Notification, powerMonitor, safeStorage, session, shell } from "electron";
 import { KEY_HEADER, newKey } from "../server/access-key.ts";
 import { startServer, type RunningServer } from "../server/app.ts";
+import { logFile, note, recordCrashes, recordErrors, recordSleep, setLogLimit, startLog } from "../server/log.ts";
 import type { Vault } from "../server/router-logins.ts";
 import type { News } from "../server/schedule.ts";
 import { releasePage } from "../shared/release.ts";
@@ -31,6 +32,11 @@ const staysOpen = () => !!server?.state().settings.menuBar;
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // First, so it has anything that goes wrong while starting. Only here, because two copies would write to one file
+  startLog(path.join(app.getPath("userData"), "logs"));
+  recordErrors();
+  recordCrashes();
+  note(`Wi-Fi Detective ${app.getVersion()} started on macOS ${process.getSystemVersion()}`);
   app.on("second-instance", showWindow);
   app.on("activate", showWindow);
   app.on("window-all-closed", () => {
@@ -52,9 +58,12 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true;
   });
   app.on("will-quit", () => {
+    note("Wi-Fi Detective quit");
     server?.close();
     server = null;
   });
+  app.on("child-process-gone", (_e, { type, reason }) => console.error(`Part of the app stopped: ${type}, ${reason}`));
+  app.on("render-process-gone", (_e, _wc, { reason }) => console.error(`The window's page stopped: ${reason}`));
   app
     .whenReady()
     .then(start)
@@ -99,6 +108,7 @@ const trayActions = { open: showWindow, scan: () => void server?.startScan(), qu
 
 function onState(state: AppState) {
   if (quitting) return;
+  setLogLimit(state.settings.logMegabytes);
   updateTray(state, trayActions);
 }
 
@@ -150,7 +160,8 @@ async function start() {
     desktop: { onState, onNews, vault, updater: createUpdater() },
   });
   onState(server.state());
-  setMenu({ scan: () => server?.startScan(), checkForUpdates: app.isPackaged ? () => void checkForUpdates() : undefined });
+  recordSleep(powerMonitor);
+  setMenu({ scan: () => server?.startScan(), showLog, checkForUpdates: app.isPackaged ? () => void checkForUpdates() : undefined });
   // Added here rather than given to the page, so nothing on the page can read it, and it's only ever sent to our own server
   const { url } = server;
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1/*"] }, ({ url: target, requestHeaders }, send) =>
@@ -161,6 +172,11 @@ async function start() {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, allow) => allow(allowed(permission)));
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed(permission));
   await openWindow(server);
+}
+
+function showLog() {
+  const file = logFile();
+  if (file) shell.showItemInFolder(file);
 }
 
 /** From the menu, so it always answers, unlike the daily check */

@@ -7,9 +7,10 @@ interface Actions {
   scan: () => void;
   /** Missing when it's run from source, which can't update itself */
   checkForUpdates?: () => void;
+  showLog: () => void;
 }
 
-export function setMenu({ scan, checkForUpdates }: Actions) {
+export function setMenu({ scan, checkForUpdates, showLog }: Actions) {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
@@ -49,6 +50,7 @@ export function setMenu({ scan, checkForUpdates }: Actions) {
         role: "help",
         submenu: [
           { label: "Wi-Fi Detective on GitHub", click: () => void shell.openExternal("https://github.com/byrness/wifi-detective") },
+          { label: "Show Error Log", click: showLog },
           { label: "Third-Party Licenses", click: () => void shell.openPath(path.join(licenses, "THIRD-PARTY-NOTICES.txt")) },
         ],
       },

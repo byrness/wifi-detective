@@ -290,6 +290,10 @@ export type UsageMinutes = (typeof USAGE_MINUTES)[number];
 export const DEVICE_SECONDS = [10, 30, 60, 120] as const;
 export type DeviceSeconds = (typeof DEVICE_SECONDS)[number];
 
+/** The most the Mac app's error log may take up, in MB, smallest first */
+export const LOG_MEGABYTES = [1, 5, 10, 25, 50] as const;
+export type LogMegabytes = (typeof LOG_MEGABYTES)[number];
+
 /** Something that went wrong in the background, for the dashboard to show */
 export interface Problem {
   /** What failed. A command is one the person ran in Terminal */
@@ -314,6 +318,8 @@ export interface Settings {
   menuBar: boolean;
   /** Mac app only: look for a new version each day */
   updateChecks: boolean;
+  /** Mac app only: the error log never grows past this */
+  logMegabytes: LogMegabytes;
 }
 
 export interface UpdateStatus {

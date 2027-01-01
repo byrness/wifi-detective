@@ -23,6 +23,7 @@ For screenshots, use the demo instead of your own scans. `pnpm demo` serves the 
 - your macOS version, and whether you use the Mac app or run from source
 - whether nmap is installed, and its version
 - any error message, with the details above removed
+- in the Mac app, the part of the error log from when it happened (**Help > Show Error Log**). Addresses are taken out of it, but check it for names
 
 **Found a security problem in Wi-Fi Detective itself?** Don't describe it in public. Report it privately, as the [security policy](SECURITY.md) explains.
 

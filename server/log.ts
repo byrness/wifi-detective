@@ -1,0 +1,124 @@
+import type { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { inspect } from "node:util";
+import { privateFolder } from "./db.ts";
+import { LOG_MEGABYTES } from "../shared/types.ts";
+
+/**
+ * A log of what went wrong, so a problem can be looked into afterwards. Only the Mac app keeps one: browser mode prints
+ * to the terminal. It never leaves this Mac, and addresses and names are taken out before anything is written.
+ *
+ * It can't outgrow its limit. There are two files, each allowed half of it. When one more entry wouldn't fit, the older
+ * file is replaced by the newer one, and a new one is started. If that fails, the entry isn't written.
+ */
+
+const MB = 1_000_000; // as Finder counts them
+/** Far more than any real entry, so one can't push out everything else */
+const LONGEST_ENTRY = 8_000;
+
+let folder: string | null = null;
+let limit: number | null = null;
+
+const current = () => path.join(folder!, "wifi-detective.log");
+const previous = () => path.join(folder!, "wifi-detective.previous.log");
+const sizeOf = (file: string) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+
+/**
+ * The most one file may hold. The limit is a setting, so it isn't known until the database is open. Until then, neither
+ * file may grow past the larger one, which was within the limit, or half of the smallest limit there is.
+ */
+const roomPerFile = () => limit ?? Math.max((LOG_MEGABYTES[0] * MB) / 2, sizeOf(current()), sizeOf(previous()));
+
+/** Starts the log, or moves it. Nothing is written anywhere until this is called. */
+export function startLog(to: string) {
+  folder = to;
+  limit = null;
+}
+
+/** The log file, for showing in Finder. */
+export const logFile = () => folder && current();
+
+/** Sets the most both files may take up together, and cuts them down now if they're over it. */
+export function setLogLimit(megabytes: number) {
+  const each = Math.floor((megabytes * MB) / 2);
+  if (!folder || each === limit) return;
+  limit = each;
+  for (const file of [current(), previous()]) {
+    try {
+      if (sizeOf(file) <= each) continue;
+      const newest = fs.readFileSync(file).subarray(-each);
+      fs.writeFileSync(file, newest.subarray(newest.indexOf("\n") + 1)); // from the start of a line
+    } catch {
+      fs.rmSync(file, { force: true, recursive: true });
+    }
+  }
+}
+
+/** Cut before private details are looked for, which is slow in a very long text, and between words, so no address is left half there */
+const shortened = (text: string) => (text.length <= LONGEST_ENTRY ? text : `${text.slice(0, LONGEST_ENTRY).replace(/\S+$/, "")}[cut short]`);
+
+/** Writes at once, so the entry is there even if the app is about to stop. A log that can't be written never causes a problem itself. */
+function write(kind: "ERROR" | "INFO", text: string) {
+  if (!folder) return;
+  const entry = `${new Date().toISOString()} ${kind} ${withoutPrivateDetails(shortened(text)).trimEnd().replaceAll("\n", "\n    ")}\n`;
+  try {
+    privateFolder(folder);
+    if (sizeOf(current()) + Buffer.byteLength(entry) > roomPerFile()) fs.renameSync(current(), previous());
+    fs.appendFileSync(current(), entry, { mode: 0o600 });
+  } catch {
+    /* such as a full disk */
+  }
+}
+
+/** Records something ordinary that helps explain a later error. Never include a name or an address. */
+export const note = (text: string) => write("INFO", text);
+
+/** Takes out what could identify someone's network or devices. Text in quotes may be something a device said. */
+export function withoutPrivateDetails(text: string): string {
+  return text
+    .replaceAll(os.homedir(), "~")
+    .replaceAll(encodeURI(os.homedir()), "~")
+    .replace(/\bhttps?:\/\/[^\s)]+/gi, "[address]")
+    .replace(/(getaddrinfo \w+) \S+/g, "$1 [name]")
+    .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?:%\w+)?(?![\w:])/gi, "[IP]")
+    .replace(/\b[0-9a-f]{1,2}(?:[:-][0-9a-f]{1,2}){5}\b|\b[0-9a-f]{12}\b/gi, "[MAC]")
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[IP]")
+    .replace(/(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:local|lan|home|internal|localdomain|arpa)\b/gi, "[name]")
+    .replace(/"[^"\n]*"|“[^”\n]*”/g, '"…"');
+}
+
+/** What an error says and where it came from. A failed command's own words are left out, because they can name anything. */
+function describe(e: unknown, depth = 0): string {
+  if (typeof e === "string") return e;
+  if (!(e instanceof Error)) return inspect(e, { depth: 1 });
+  const { code } = e as NodeJS.ErrnoException;
+  const message = e.message.replace(/^(Command failed: \S+)[\s\S]*/, "$1");
+  const from = (e.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line)).map((line) => line.trim());
+  const cause = e.cause !== undefined && depth < 3 ? [`caused by ${describe(e.cause, depth + 1)}`] : [];
+  return [`${e.name}${code ? ` [${code}]` : ""}: ${message}`, ...from, ...cause].join("\n");
+}
+
+/** Also records everything the app reports with console.error. Gives a function that stops it. */
+export function recordErrors(): () => void {
+  const print = console.error;
+  console.error = (...args: unknown[]) => {
+    print(...args);
+    write("ERROR", args.map((a) => describe(a)).join(" "));
+  };
+  return () => void (console.error = print);
+}
+
+/** Records what stops or disturbs the app. It only watches crashes, so Electron still tells the person about one. */
+export function recordCrashes(app: Pick<EventEmitter, "on"> = process) {
+  app.on("uncaughtExceptionMonitor", (e: unknown) => write("ERROR", `Uncaught error: ${describe(e)}`));
+  // Having a listener stops Electron printing these, so print them here
+  app.on("unhandledRejection", (e: unknown) => console.error("Unhandled rejection:", e));
+}
+
+/** Records when the Mac sleeps and wakes, which breaks connections that were open. */
+export function recordSleep(power: Pick<EventEmitter, "on">) {
+  power.on("suspend", () => note("The Mac is going to sleep"));
+  power.on("resume", () => note("The Mac woke up"));
+}

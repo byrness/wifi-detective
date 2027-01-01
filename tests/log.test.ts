@@ -1,0 +1,250 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import dgram from "node:dgram";
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, before, beforeEach, describe, test, type TestContext } from "node:test";
+import { startServer, type RunningServer } from "../server/app.ts";
+import { live } from "../server/live.ts";
+import { logFile, note, recordErrors, recordSleep, setLogLimit, startLog, withoutPrivateDetails } from "../server/log.ts";
+import { mdnsBrowse } from "../server/net/multicast.ts";
+import { onvifDiscover } from "../server/net/onvif.ts";
+import { LOG_MEGABYTES, type AppState } from "../shared/types.ts";
+import { resetMac } from "./fake-mac.ts";
+import { tempDir } from "./helpers.ts";
+
+const MB = 1_000_000;
+const base = tempDir();
+let dir: string;
+let n = 0;
+beforeEach(() => startLog((dir = path.join(base, `log-${n++}`))));
+
+const current = () => path.join(dir, "wifi-detective.log");
+const previous = () => path.join(dir, "wifi-detective.previous.log");
+const read = (file = current()) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+const size = (file: string) => (fs.existsSync(file) ? fs.statSync(file).size : 0);
+const total = () => size(current()) + size(previous());
+/** Fills a file with numbered lines of 100 bytes */
+const fill = (file: string, bytes: number, label = "old") => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, Array.from({ length: bytes / 100 }, (_, i) => `${label} ${i} `.padEnd(99, ".") + "\n").join(""));
+};
+/** Records console.error for one test, without printing it */
+function recording(t: TestContext) {
+  const printed = t.mock.method(console, "error", () => {});
+  const stop = recordErrors();
+  t.after(stop);
+  return printed;
+}
+
+describe("the size limit", () => {
+  test("is never passed, and the newest entries are kept", () => {
+    setLogLimit(1);
+    let most = 0;
+    for (let i = 0; i < 400; i++) {
+      note(`entry ${i} ${"é".repeat(3000)}`); // 2 bytes each, so counting characters would go over
+      most = Math.max(most, total());
+    }
+    assert.ok(most <= MB, `${most} bytes`);
+    assert.ok(most > MB / 2, "it uses the space it's given");
+    assert.match(read(), /entry 399 /);
+    assert.ok(!(read(previous()) + read()).includes("entry 0 "));
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["wifi-detective.log", "wifi-detective.previous.log"]);
+  });
+
+  test("cuts an entry that's far too long, quickly and without leaving part of an address", () => {
+    setLogLimit(1);
+    const from = Date.now();
+    note("x".repeat(3 * MB));
+    note(`${"word ".repeat(1598)}a 192.0.2.10 ${"word ".repeat(MB)}`); // the limit falls inside the address
+    assert.ok(Date.now() - from < 500);
+    assert.ok(size(current()) < 10_000);
+    assert.match(read(), /word a \[cut short\]\n$/);
+    assert.doesNotMatch(read(), /192/);
+  });
+
+  test("applies at once when it's made smaller, and keeps the newest whole lines", () => {
+    setLogLimit(10);
+    fill(previous(), 4 * MB);
+    fill(current(), 4 * MB, "new");
+    setLogLimit(1);
+    assert.ok(total() <= MB);
+    assert.match(read(), /^new \d+ /);
+    assert.ok(read().includes("new 39999 "));
+    assert.match(read(previous()), /^old \d+ /);
+  });
+
+  test("leaves the log alone when it's made larger", () => {
+    setLogLimit(1);
+    note("kept");
+    setLogLimit(50);
+    note("added");
+    assert.match(read(), /kept\n.*added\n$/);
+  });
+
+  test("starting the app doesn't shorten a large log before the limit is known, or let it grow past it", () => {
+    fill(previous(), 25 * MB);
+    fill(current(), 20 * MB, "new");
+    note("starting");
+    assert.equal(size(previous()), 25 * MB);
+    assert.ok(size(current()) > 20 * MB);
+    fill(previous(), 0.5 * MB); // as full as the smallest limit allows
+    fill(current(), 0.5 * MB, "new");
+    note("starting");
+    assert.ok(total() <= MB);
+    assert.match(read(previous()), /^new/);
+  });
+});
+
+describe("writing", () => {
+  test("does nothing until the log is started", () => {
+    const run = spawnSync(process.execPath, ["--import", "tsx", "-e", `import("./server/log.ts").then((m) => { m.note("x"); m.setLogLimit(1); console.log(m.logFile()); })`], { encoding: "utf8" });
+    assert.equal(run.stdout.trim(), "null", run.stderr);
+  });
+
+  test("gives each entry a time and a kind, and only this account can open it", () => {
+    note("one\ntwo");
+    assert.match(read(), /^\d{4}-\d\d-\d\dT[\d:.]+Z INFO one\n {4}two\n$/);
+    assert.equal(fs.statSync(current()).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    assert.equal(logFile(), current());
+  });
+
+  test("a log that can't be written doesn't cause a problem, and the error is still printed", (t) => {
+    const printed = recording(t);
+    fs.writeFileSync(dir, "a file where the folder should be");
+    assert.doesNotThrow(() => note("x"));
+    assert.doesNotThrow(() => setLogLimit(1));
+    console.error("still printed");
+    assert.deepEqual(printed.mock.calls.map((c) => c.arguments), [["still printed"]]);
+  });
+
+  test("nothing is added when the full file can't be moved aside", () => {
+    setLogLimit(1);
+    fill(current(), 0.5 * MB);
+    fs.mkdirSync(path.join(previous(), "in the way"), { recursive: true });
+    note("too much");
+    assert.equal(size(current()), 0.5 * MB);
+  });
+});
+
+describe("what's recorded", () => {
+  test("errors the app reports, with their code, place and cause", (t) => {
+    recording(t);
+    const cause = Object.assign(new Error("connect failed"), { code: "ENETDOWN" });
+    console.error("Couldn't check the network:", Object.assign(new TypeError("fetch failed", { cause }), { code: "EXAMPLE" }));
+    assert.match(read(), /ERROR Couldn't check the network: TypeError \[EXAMPLE\]: fetch failed\n {4}at .*log\.test\.ts/);
+    assert.match(read(), /caused by Error \[ENETDOWN\]: connect failed\n {4}at /);
+  });
+
+  test("a failed command, without what it said or was given", (t) => {
+    recording(t);
+    console.error("Failed:", new Error("Command failed: /usr/bin/example -x Hallway\nHallway is unknown"));
+    assert.match(read(), /Command failed: \/usr\/bin\/example\n/);
+    assert.doesNotMatch(read(), /Hallway/);
+  });
+
+  test("an uncaught error, which still stops the app as before, and an unhandled rejection", () => {
+    const run = (then: string) =>
+      spawnSync(process.execPath, ["--import", "tsx", "-e", `import("./server/log.ts").then((m) => { m.startLog(${JSON.stringify(dir)}); m.recordErrors(); m.recordCrashes(); setTimeout(() => { ${then} }); })`], { encoding: "utf8" });
+    const crashed = run(`throw new Error("crashed")`);
+    assert.notEqual(crashed.status, 0);
+    assert.match(crashed.stderr, /crashed/);
+    assert.match(read(), /ERROR Uncaught error: Error: crashed\n {4}at /);
+    const rejected = run(`Promise.reject(new Error("rejected"))`);
+    assert.match(rejected.stderr, /rejected/);
+    assert.match(read(), /ERROR Unhandled rejection: Error: rejected\n {4}at /);
+  });
+
+  test("when the Mac sleeps and wakes", () => {
+    const power = new EventEmitter();
+    recordSleep(power);
+    power.emit("suspend");
+    power.emit("resume");
+    assert.match(read(), /INFO The Mac is going to sleep\n.*INFO The Mac woke up\n$/);
+  });
+
+  test("a camera search that breaks, which still ends", async (t) => {
+    recording(t);
+    const create = t.mock.method(dgram, "createSocket");
+    const search = onvifDiscover(1000, { address: "127.0.0.1", port: 9 });
+    create.mock.calls[0]!.result!.emit("error", Object.assign(new Error("recvmsg"), { code: "ENETDOWN" }));
+    assert.equal((await search).size, 0);
+    assert.match(read(), /ERROR Camera search stopped early: ENETDOWN\n$/);
+  });
+
+  test("each kind of problem in a Bonjour search once, but not garbled replies", async (t) => {
+    recording(t);
+    // Stands in for the real socket, so nothing is sent
+    const socket = Object.assign(new EventEmitter(), { bind() {}, close() {} });
+    t.mock.method(dgram, "createSocket", () => socket as unknown as dgram.Socket);
+    const search = mdnsBrowse(50);
+    const problem = (code: string) => Object.assign(new Error(code), { code, syscall: "recvmsg" });
+    for (const code of ["ENETDOWN", "ENETDOWN", "EACCES"]) socket.emit("error", problem(code));
+    socket.emit("message", Buffer.from("garbled"), { address: "192.0.2.2" });
+    await search;
+    assert.deepEqual(read().trim().split("\n").map((l) => l.replace(/^\S+ /, "")), ["ERROR Bonjour search had a problem: ENETDOWN", "ERROR Bonjour search had a problem: EACCES"]);
+  });
+});
+
+test("addresses, names and the account's folder are taken out, and the rest is kept", () => {
+  for (const [from, to] of [
+    ["connect EHOSTUNREACH 192.0.2.10:80", "connect EHOSTUNREACH [IP]:80"],
+    ["at 00:00:5e:00:53:01 and 0:0:5e:0:53:1", "at [MAC] and [MAC]"],
+    ["privileged/00-00-5e-00-53-01.xml and 00005e005301.xml", "privileged/[MAC].xml and [MAC].xml"],
+    ["from fe80::1%en0 and 2001:db8:0:0:0:0:0:1", "from [IP] and [IP]"],
+    ["getaddrinfo ENOTFOUND printer.example", "getaddrinfo ENOTFOUND [name]"],
+    ["no answer from Living-Room.local", "no answer from [name]"],
+    ["GET http://192.0.2.1/login?user=x failed", "GET [address] failed"],
+    [`Unexpected token 'E', "Example TV" is not valid JSON`, `Unexpected token 'E', "…" is not valid JSON`],
+    [`${os.homedir()}/app.ts`, "~/app.ts"],
+  ] as const) assert.equal(withoutPrivateDetails(from), to);
+  for (const same of ["at healthCheck (node:dgram:1083:11)", "file:///Applications/Wi-Fi%20Detective.app/main.js:6027:12", "Wi-Fi Detective 0.7.0 started on macOS 26.2.0", "2027-01-01T13:38:00.000Z"]) assert.equal(withoutPrivateDetails(same), same);
+});
+
+describe("in the app", () => {
+  let server: RunningServer;
+  const data = tempDir();
+  before(async () => {
+    resetMac();
+    const vault = { encrypt: async (s: string) => s, decrypt: async (s: string) => s };
+    server = await startServer({ port: 0, accessKey: null, dataDir: data, distDir: `${data}/none`, desktop: { onState() {}, onNews() {}, vault } });
+  });
+  after(() => server.close());
+  const set = (logMegabytes: unknown) => fetch(`${server.url}/api/settings`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ logMegabytes }) });
+  const saved = async () => ((await (await fetch(`${server.url}/api/state`)).json()) as AppState).settings.logMegabytes;
+
+  test("the limit is 5 MB until it's changed, and only to a size on the list", async () => {
+    assert.equal(await saved(), 5);
+    for (const mb of LOG_MEGABYTES) {
+      assert.equal((await set(mb)).status, 200);
+      assert.equal(await saved(), mb);
+    }
+    for (const bad of [0, -1, 1000, "5", null, true]) assert.equal((await set(bad)).status, 400, String(bad));
+    assert.equal(await saved(), 50);
+  });
+
+  test("browser mode keeps no log, so it refuses the setting", async () => {
+    const { desktop } = live;
+    live.desktop = null;
+    try {
+      assert.equal((await set(1)).status, 400);
+    } finally {
+      live.desktop = desktop;
+    }
+  });
+
+  test("a scan that fails leaves its steps and the reason", async (t) => {
+    recording(t);
+    process.env.FAKE_VPN = "default";
+    t.after(resetMac);
+    assert.ok(server.startScan());
+    while (live.scanning) await new Promise((r) => setTimeout(r, 10));
+    const lines = read().split("\n").filter((l) => / (INFO|ERROR) /.test(l)).map((l) => l.replace(/^\S+ /, ""));
+    assert.deepEqual(lines.slice(0, 2), ["INFO Scan started", "INFO Scan: start"]);
+    assert.match(lines.at(-2)!, /^INFO Scan stopped after \d+ s$/);
+    assert.match(lines.at(-1)!, /^ERROR scan failed: .*VPN/);
+  });
+});

@@ -160,7 +160,7 @@ export const store = {
   },
   updateSettings(patch: Partial<Settings>) {
     if (patch.trustScope) setTrustScope(patch.trustScope);
-    for (const key of ["wifiNames", "signalMinutes", "usageMinutes", "deviceSeconds", "routerDetails", "notifications", "menuBar", "updateChecks"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
+    for (const key of ["wifiNames", "signalMinutes", "usageMinutes", "deviceSeconds", "routerDetails", "notifications", "menuBar", "updateChecks", "logMegabytes"] as const) if (patch[key] !== undefined) saveSetting(key, patch[key]);
   },
   setAutoScan(networkId: string, hours: AutoScanHours) {
     return db().prepare("UPDATE networks SET auto_scan_hours = ? WHERE id = ?").run(hours, networkId).changes > 0;
