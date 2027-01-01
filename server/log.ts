@@ -139,13 +139,21 @@ export function withoutPrivateDetails(text: string): string {
 }
 
 /** On one line, whichever character ends its lines, so quoted text that runs over several is still found */
-const oneLine = (text: string) => text.replace(/\s*[\n\r\v\f\u0085\u2028\u2029]\s*/g, " ");
+const oneLine = (text: string) => text.replace(/[\s\u0085]+/g, (space) => (/[\n\r\v\f\u0085\u2028\u2029]/.test(space) ? " " : space));
 
 /**
  * What an error says and where it came from. A failed command's own words are left out, because they can name anything,
- * and so is what's in any other object.
+ * and so is what's in any other object. Any part of an error can be something unexpected, which mustn't cause another.
  */
 function describe(e: unknown, depth = 0): string {
+  try {
+    return describeParts(e, depth);
+  } catch {
+    return "[an error that can't be read]";
+  }
+}
+
+function describeParts(e: unknown, depth: number): string {
   if (!(e instanceof Error)) return typeof e === "object" && e ? "[object]" : oneLine(String(e));
   const { code } = e as NodeJS.ErrnoException;
   const message = oneLine(e.message.replace(/^(Command failed: \S+)[\s\S]*/, "$1"));

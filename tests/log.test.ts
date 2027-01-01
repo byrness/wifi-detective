@@ -284,6 +284,30 @@ describe("what's recorded", () => {
     }
   });
 
+  test("an error that can't be read, without causing another", (t) => {
+    const printed = recording(t);
+    const odd = (over: object) => Object.assign(new Error("x"), over);
+    const unreadable = Object.defineProperty(new Error("x"), "message", {
+      get() {
+        throw new Error("no");
+      },
+    });
+    const errors = [odd({ message: undefined }), odd({ message: { a: 1 } }), odd({ stack: {} }), odd({ name: Symbol("n") }), odd({ code: Symbol("c") }), unreadable];
+    for (const e of errors) assert.doesNotThrow(() => console.error("Scan failed:", e));
+    assert.equal(printed.mock.callCount(), errors.length);
+    assert.equal(read().match(/ERROR Scan failed: \[an error that can't be read\]\n/g)?.length, errors.length);
+    console.error(new Error("outer", { cause: unreadable }));
+    assert.match(read(), /ERROR Error: outer\n[^]*caused by \[an error that can't be read\]\n$/);
+  });
+
+  test("a very long run of spaces, quickly", (t) => {
+    recording(t);
+    const from = Date.now();
+    console.error(`a${" ".repeat(100_000)}b`);
+    assert.ok(Date.now() - from < 500, `${Date.now() - from} ms`);
+    assert.match(read(), /ERROR a/);
+  });
+
   test("an uncaught error, which still stops the app as before, and an unhandled rejection", () => {
     const run = (then: string) =>
       spawnSync(process.execPath, ["--import", "tsx", "-e", `import("./server/log.ts").then((m) => { m.startLog(process.env.LOG_FOLDER); m.recordErrors(); m.recordCrashes(); setTimeout(() => { ${then} }); })`], { encoding: "utf8", env: { ...process.env, LOG_FOLDER: dir } });
