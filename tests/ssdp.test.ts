@@ -38,9 +38,11 @@ const replies = (socket: dgram.Socket, count: number) =>
 const problem = (syscall: string) => Object.assign(new Error(`${syscall} ENETDOWN 192.0.2.10`), { code: "ENETDOWN", syscall });
 const TYPES = ["ssdp:all", "upnp:rootdevice", "urn:schemas-upnp-org:device:InternetGatewayDevice:1"];
 
-// The search's own timers only move when a test says so, so nothing depends on how fast the computer is
+// The search's own timers only move when a test says so, so nothing depends on how fast the computer is. A reply that
+// never comes fails the test, rather than leaving it waiting
+const timeout = 20_000;
 
-test("searches twice and reads each device's description", async (t) => {
+test("searches twice and reads each device's description", { timeout }, async (t) => {
   const { asked, to } = await fakeDevice(t);
   const socket = searchSocket(t);
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -57,7 +59,7 @@ test("searches twice and reads each device's description", async (t) => {
   assert.equal(found.get("127.0.0.1")!.model, "EX-200");
 });
 
-test("a socket error before the second search stops it, and keeps what was found", async (t) => {
+test("a socket error before the second search stops it, and keeps what was found", { timeout }, async (t) => {
   const { asked, to } = await fakeDevice(t);
   const logged = t.mock.method(console, "error", () => {});
   const socket = searchSocket(t);

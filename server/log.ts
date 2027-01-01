@@ -43,28 +43,34 @@ export function startLog(to: string) {
 /** The log file, for showing in Finder. */
 export const logFile = () => folder && current();
 
+const tooLarge = (file: string) => limit !== null && sizeOf(file) > limit;
+
+/** Cuts a file that's over its share of the limit down to its newest lines, or deletes it if that fails. */
+function shorten(file: string) {
+  try {
+    if (!tooLarge(file)) return;
+  } catch {
+    return; // it can't be read, so nothing is added to it either
+  }
+  try {
+    const newest = fs.readFileSync(file).subarray(-limit!);
+    fs.writeFileSync(file, newest.subarray(newest.indexOf("\n") + 1)); // from the start of a line
+  } catch {
+    try {
+      fs.rmSync(file, { force: true });
+    } catch {
+      /* nor deleted, such as in a folder that can't be changed. Nothing is added until it can be */
+    }
+  }
+}
+
 /** Sets the most both files may take up together, and cuts them down now if they're over it. */
 export function setLogLimit(megabytes: number) {
   const each = Math.floor((megabytes * MB) / 2);
   if (!folder || each === limit) return;
   limit = each;
-  for (const file of [current(), previous()]) {
-    try {
-      if (sizeOf(file) <= each) continue;
-    } catch {
-      continue; // it can't be read, so nothing is added to it either
-    }
-    try {
-      const newest = fs.readFileSync(file).subarray(-each);
-      fs.writeFileSync(file, newest.subarray(newest.indexOf("\n") + 1)); // from the start of a line
-    } catch {
-      try {
-        fs.rmSync(file, { force: true });
-      } catch {
-        /* nor deleted, such as in a folder that can't be changed */
-      }
-    }
-  }
+  shorten(current());
+  shorten(previous());
   if (waiting) append("");
 }
 
@@ -81,6 +87,10 @@ function append(entry: string) {
   waiting = "";
   try {
     privateFolder(folder!);
+    for (const file of [current(), previous()]) {
+      shorten(file); // in case it couldn't be before
+      if (tooLarge(file)) return;
+    }
     if (!fits(text)) fs.renameSync(current(), previous());
     fs.appendFileSync(current(), text, { mode: 0o600 });
   } catch {
@@ -109,6 +119,9 @@ export const note = (text: string) => write("INFO", text);
 /** Takes out what could identify someone's network or devices. Text in quotes may be something a device said, even if the end was cut off. */
 export function withoutPrivateDetails(text: string): string {
   return text
+    // Quotes first, because an address could take one of a pair with it
+    .replace(/"[^"\n]*(?:"|$)|“[^”\n]*(?:”|$)/g, '"…"')
+    .replace(/(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*(?:'|$)/g, "'…'") // but not an apostrophe
     .replaceAll(os.homedir(), "~")
     .replaceAll(encodeURI(os.homedir()), "~")
     .replace(/\bhttps?:\/\/[^\s)]+/gi, "[address]")
@@ -117,9 +130,7 @@ export function withoutPrivateDetails(text: string): string {
     .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?:%\w+)?(?![\w:])/gi, "[IP]")
     .replace(/\b[0-9a-f]{1,2}(?:[:-][0-9a-f]{1,2}){5}\b|\b[0-9a-f]{12}\b/gi, "[MAC]")
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[IP]")
-    .replace(/(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:local|lan|home|internal|localdomain|arpa)\b/gi, "[name]")
-    .replace(/"[^"\n]*(?:"|$)|“[^”\n]*(?:”|$)/g, '"…"')
-    .replace(/(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*(?:'|$)/g, "'…'"); // but not an apostrophe
+    .replace(/(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:local|lan|home|internal|localdomain|arpa)\b/gi, "[name]");
 }
 
 /** What an error says and where it came from. A failed command's own words are left out, because they can name anything. */

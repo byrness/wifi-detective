@@ -165,6 +165,23 @@ describe("writing", () => {
     assert.equal(size(current()), 2 * MB);
   });
 
+  test("nothing is added while the older file is too large to fit, until it can be shortened", (t) => {
+    fill(previous(), 2 * MB);
+    fs.chmodSync(previous(), 0o400);
+    const remove = t.mock.method(fs, "rmSync", () => {
+      throw new Error("can't be deleted");
+    });
+    setLogLimit(1);
+    note("too much");
+    assert.equal(total(), 2 * MB);
+    remove.mock.restore();
+    fs.chmodSync(previous(), 0o600);
+    note("there's room now");
+    assert.ok(total() <= MB);
+    assert.match(read(previous()), /^old/);
+    assert.match(read(), /^.*INFO there's room now\n$/);
+  });
+
   test("a folder where the log should be is left alone, with what's in it", (t) => {
     fs.mkdirSync(path.join(current(), "kept"), { recursive: true });
     t.mock.method(fs, "statSync", () => ({ size: 2 * MB })); // too large, so it would be shortened or deleted
@@ -276,6 +293,9 @@ test("addresses, names and the account's folder are taken out, and the rest is k
     ["privileged/00-00-5e-00-53-01.xml and 00005e005301.xml", "privileged/[MAC].xml and [MAC].xml"],
     ["from fe80::1%en0 and 2001:db8:0:0:0:0:0:1", "from [IP] and [IP]"],
     ["from ::ffff:192.0.2.10 and 64:ff9b::192.0.2.10%en0:80", "from [IP] and [IP]:80"],
+    [`GET "https://example.com/path" from "Living Room TV"`, `GET "…" from "…"`],
+    ["GET 'http://192.0.2.1/' from 'Living Room TV'", "GET '…' from '…'"],
+    ["GET https://example.com/it's-mine failed", "GET [address] failed"],
     ["ENOENT, open '/Volumes/Example/Sam's notes.txt'", "ENOENT, open '…'"],
     ["Couldn't read what wasn't there", "Couldn't read what wasn't there"],
     ["getaddrinfo ENOTFOUND printer.example", "getaddrinfo ENOTFOUND [name]"],
