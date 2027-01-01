@@ -14,6 +14,7 @@ const SHOTS = [
   { name: "findings", hash: "findings", height: 720 },
   { name: "devices", hash: "devices", height: 1000 },
   { name: "device", hash: "devices", height: 1000, click: "office-printer" },
+  { name: "camera", hash: "devices", height: 1000, click: "device-5316" },
   { name: "deep-scan", hash: "devices", height: 1000, click: "office-printer", scroll: "Deep scan" },
   { name: "health", hash: "health", height: 1580 },
   { name: "slowdown", hash: "health", height: 610, scroll: "slowdown" },
