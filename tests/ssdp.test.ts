@@ -97,7 +97,10 @@ test("a search that can't be sent is logged once, without the address, and still
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const search = ssdpDiscover(4000, { address: "127.0.0.1", port: 9 });
   const send = t.mock.method(socket(), "send", (...args: unknown[]) => (args.at(-1) as (e: Error) => void)(problem("send")));
-  while (send.mock.callCount() < 3) await new Promise(setImmediate);
+  while (send.mock.callCount() < 3) {
+    t.signal.throwIfAborted(); // or this would keep the whole run going after the time limit
+    await new Promise(setImmediate);
+  }
   t.mock.timers.tick(1000);
   assert.equal(send.mock.callCount(), 6);
   t.mock.timers.tick(3000);

@@ -76,6 +76,15 @@ describe("the size limit", () => {
     assert.match(read(previous()), /^old \d+ /);
   });
 
+  test("keeps an entry that only just fits, and stays within the limit if there are no whole ones", () => {
+    fill(current(), 0.6 * MB); // 100 bytes each, so the cut falls exactly between two
+    fs.writeFileSync(previous(), "x".repeat(0.6 * MB));
+    setLogLimit(1);
+    assert.equal(size(current()), MB / 2);
+    assert.match(read(), /^old 1000 /);
+    assert.ok(size(previous()) <= MB / 2, `${size(previous())} bytes`);
+  });
+
   test("leaves the log alone when it's made larger", () => {
     setLogLimit(1);
     note("kept");
@@ -322,9 +331,15 @@ describe("what's recorded", () => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const count = (name: string) => sent.filter((s) => s === name).length;
     const searches = Promise.all([onvifDiscover(2000), mdnsBrowse(2000)]);
-    while (count("camera") < 2 || count("bonjour") < 1) await new Promise(setImmediate);
+    const until = async (camera: number, bonjour: number) => {
+      while (count("camera") < camera || count("bonjour") < bonjour) {
+        t.signal.throwIfAborted(); // or this would keep the whole run going after the time limit
+        await new Promise(setImmediate);
+      }
+    };
+    await until(2, 1);
     t.mock.timers.tick(1000);
-    while (count("camera") < 4 || count("bonjour") < 2) await new Promise(setImmediate);
+    await until(4, 2);
     t.mock.timers.tick(1000);
     await searches;
     assert.deepEqual([count("camera"), count("bonjour")], [4, 2]);

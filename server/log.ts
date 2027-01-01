@@ -45,10 +45,10 @@ export const logFile = () => folder && current();
 /** The newest whole entries that fit. Only an entry's first line starts without a space. */
 function newest(log: Buffer, bytes: number): Buffer {
   if (log.length <= bytes) return log;
-  const end = log.subarray(-bytes);
+  const end = log.subarray(-bytes - 1); // with the byte before, which shows whether an entry starts right at the cut
   let at = end.indexOf("\n");
   while (at >= 0 && end[at + 1] === 0x20) at = end.indexOf("\n", at + 1);
-  return end.subarray(at + 1);
+  return end.subarray(Math.max(at, 0) + 1);
 }
 
 const tooLarge = (file: string) => limit !== null && sizeOf(file) > limit;
