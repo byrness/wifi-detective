@@ -1,0 +1,21 @@
+pnpm-workspace.yaml
+  s_af83dfe97900ca::t_ae9b8e197178eb 10-11
+pnpm-lock.yaml
+  s_af83dfe97900ca::t_1d9b43afc5d171 185-186,485-486,1883-1884,2286-2287,2568,2666,3150,3156,3967,3969,4018,4417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2c883f7add1bff794a52d2ed4cfd992f3f499733",
+  "prompts": {},
+  "sessions": {
+    "s_af83dfe97900ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1d278c-2e00-4333-b72e-2323f0ff8996",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "byrness <5213402+byrness@users.noreply.github.com>"
+    }
+  }
+}
